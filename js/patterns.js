@@ -1,0 +1,78 @@
+/* Everything that can be done to a variation. Pure functions: they return a new pattern and never change the old one. */
+export const SLOTS = 8, LETTERS = 'ABCDEFGH';
+
+const copyStep = s => ({ tie: s.tie, notes: s.notes.map(x => ({ ...x })) });
+const emptyStep = () => ({ tie: 0, notes: [] });
+export const hit = (n, a = 0, c = 1, r = 1) => ({ n, a, c, r });
+
+export const blank = (bars = 1) => ({ bars, steps: Array.from({ length: bars * 16 }, emptyStep), motion: {} });
+export const copy = p => ({ bars: p.bars, steps: p.steps.map(copyStep), motion: Object.fromEntries(Object.entries(p.motion).map(([k, v]) => [k, [...v]])) });
+export const isEmpty = p => !p || (p.steps.every(s => !s.notes.length) && !Object.keys(p.motion).length);
+
+// Changes one copy in place and returns it
+const edit = (p, fn) => { const q = p ? copy(p) : blank(); fn(q); return q; };
+
+export const addNote = (p, step, n, limit = 8) => edit(p, q => {
+  const s = q.steps[step]; if (!s || s.notes.some(x => x.n === n)) return;
+  if (s.notes.length >= limit) s.notes.shift();
+  s.notes.push(hit(n)); s.tie = 0;
+});
+export const removeNote = (p, step, n) => edit(p, q => { const s = q.steps[step]; s.notes = s.notes.filter(x => x.n !== n); if (!s.notes.length) s.tie = 0; });
+export const setStep = (p, step, notes, tie = 0) => edit(p, q => { q.steps[step] = { tie, notes: notes.map(x => ({ ...x })) }; });
+
+/* Holds a note over the steps that follow, up to but not including a full lap */
+export const holdNote = (p, step, n, length) => edit(p, q => {
+  for (let i = 1; i < Math.min(length, q.steps.length); i++) {
+    const s = q.steps[(step + i) % q.steps.length];
+    if (!s.tie) { s.notes = []; s.tie = 1; }
+    if (!s.notes.some(x => x.n === n)) s.notes.push(hit(n));
+  }
+});
+
+// Brushes: each acts on one step, for one note or for all of them when n is null
+const each = (s, n, fn) => s.notes.forEach(x => { if (n === null || x.n === n) fn(x); });
+export const toggleAccent = (p, step, n = null) => edit(p, q => { const s = q.steps[step], on = s.notes.some(x => (n === null || x.n === n) && x.a); each(s, n, x => { x.a = on ? 0 : 1; }); });
+export const nextChance = (p, step, n = null) => edit(p, q => each(q.steps[step], n, x => { x.c = x.c > .75 ? .75 : x.c > .5 ? .5 : x.c > .25 ? .25 : 1; }));
+export const nextRepeat = (p, step, n = null) => edit(p, q => each(q.steps[step], n, x => { x.r = x.r % 4 + 1; }));
+/* A tie joins a step to the one before it, so it takes over that step's notes */
+export const toggleTie = (p, step) => edit(p, q => {
+  const s = q.steps[step], before = q.steps[(step + q.steps.length - 1) % q.steps.length];
+  if (s.tie) { q.steps[step] = emptyStep(); return; }
+  if (before.notes.length) q.steps[step] = { tie: 1, notes: before.notes.map(x => hit(x.n)) };
+});
+
+export const setMotion = (p, name, step, value) => edit(p, q => { (q.motion[name] ||= Array(q.steps.length).fill(null))[step] = value; });
+export const clearMotion = (p, name) => edit(p, q => { if (name) delete q.motion[name]; else q.motion = {}; });
+
+export const setBars = (p, bars) => edit(p, q => {
+  const len = bars * 16, old = q.steps.length; // longer lengths repeat what is there
+  q.steps = Array.from({ length: len }, (_, i) => copyStep(q.steps[i % old]));
+  for (const k in q.motion) q.motion[k] = Array.from({ length: len }, (_, i) => q.motion[k][i % old]);
+  q.bars = bars;
+});
+export const shift = (p, by) => edit(p, q => {
+  const len = q.steps.length, from = i => ((i - by) % len + len) % len, steps = q.steps;
+  q.steps = steps.map((_, i) => steps[from(i)]);
+  for (const k in q.motion) { const v = q.motion[k]; q.motion[k] = v.map((_, i) => v[from(i)]); }
+});
+/* Drops some of the quieter hits: never an accent, rarely one on the beat */
+export const thin = (p, rnd = Math.random) => edit(p, q => {
+  let dropped = 0;
+  q.steps.forEach((s, i) => { s.notes = s.notes.filter(x => { const keep = x.a || rnd() > (i % 4 === 0 ? .08 : .35); if (!keep) dropped++; return keep; }); if (!s.notes.length) s.tie = 0; });
+  if (!dropped) { const i = q.steps.findLastIndex((s, j) => j % 4 && s.notes.length); if (i > 0) { q.steps[i].notes.pop(); if (!q.steps[i].notes.length) q.steps[i].tie = 0; } }
+});
+/* Changes a few steps a little. Drums gain or lose light hits; notes trade places with notes already in the pattern. */
+export const stir = (p, drums, rnd = Math.random) => edit(p, q => {
+  const len = q.steps.length, used = [...new Set(q.steps.flatMap(s => s.notes.map(x => x.n)))];
+  if (!used.length) return;
+  const pick = a => a[Math.floor(rnd() * a.length)];
+  for (let k = 0; k < 2 + q.bars; k++) {
+    const i = Math.floor(rnd() * len), s = q.steps[i];
+    if (drums) {
+      const n = pick(used), at = s.notes.findIndex(x => x.n === n);
+      if (at >= 0 && i % 4) s.notes.splice(at, 1); else if (at < 0 && n !== 0) s.notes.push(hit(n, 0, rnd() < .5 ? .5 : 1));
+      else if (at >= 0) s.notes[at].r = s.notes[at].r === 1 && n > 1 ? 2 : 1;
+    } else if (s.notes.length && !s.tie) { const n = pick(used); s.notes = [{ ...s.notes[0], n }]; const next = q.steps[(i + 1) % len]; if (next.tie) next.tie = 0; }
+    else if (!s.notes.length) s.notes = [hit(pick(used), 0, .5)];
+  }
+});

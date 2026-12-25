@@ -1,0 +1,141 @@
+/* Steps: write the variation that is playing on this track. A brush decides what a tap does. */
+import * as box from '../box.js';
+import { canMove, CONTROLS, fullName, noteName, SOUND_KEYS, SOUND_NAMES } from '../controls.js';
+import * as P from '../patterns.js';
+import { buzz, choices, h } from './dom.js';
+import { makeKeyboard } from './keyboard.js';
+
+const wide = matchMedia('(orientation: landscape) and (max-height: 500px)');
+const chanceText = c => c < 1 ? `${Math.round(c * 100)}%` : '';
+
+export function makeSteps(i, openTools) {
+  const drums = box.track(i).type === 'drums', controls = CONTROLS[box.track(i).type];
+  let brush = 'notes', page = 0, picked = 0, lastNote = 45, octave = 3, lane = drums ? 'closed.decay' : 'cut', slot = -1;
+  const pattern = () => box.patternOf(i), length = () => (pattern()?.bars || 1) * 16;
+  const perPage = () => drums && !wide.matches && brush !== 'move' ? 8 : 16;
+  const edit = (label, fn, merge) => box.editPattern(i, label, fn, merge);
+
+  const letter = h('b', { class: 'letter' }), pages = h('div', { class: 'pages' }), body = h('div', { class: 'body' });
+  const brushes = choices('What a tap does', [['notes', drums ? 'Hits' : 'Notes'], ...(drums ? [] : [['tie', 'Tie']]), ['accent', 'Accent'], ['chance', 'Chance'], ['repeat', 'Repeat'], ['move', 'Knobs']], v => { brush = v; page = Math.min(page, Math.ceil(length() / perPage()) - 1); build(); });
+  const el = h('div', { class: 'view steps' }, h('div', { class: 'row' }, letter, pages, h('button', { type: 'button', class: 'strong', onclick: openTools }, 'Edit')), brushes, body);
+  let refresh = () => {};
+
+  const use = (step, n) => { // a brush on one step
+    const label = { tie: 'Tie', accent: 'Accent', chance: 'Chance', repeat: 'Repeat' }[brush];
+    const has = pattern()?.steps[step].notes.some(x => n === null || x.n === n);
+    if (brush === 'tie') { if (!pattern()) return; const before = pattern(); edit(label, p => P.toggleTie(p, step)); if (!before.steps[step].tie && !pattern().steps[step].tie) box.say('Nothing to tie', 'The step before is empty'); return; }
+    if (!has) return box.say(label, drums ? 'Tap a hit' : 'Tap a step with a note');
+    edit(label, p => ({ accent: P.toggleAccent, chance: P.nextChance, repeat: P.nextRepeat })[brush](p, step, n));
+    const x = pattern().steps[step].notes.find(y => n === null || y.n === n);
+    box.say(label, brush === 'accent' ? (x.a ? 'On' : 'Off') : brush === 'chance' ? `${Math.round(x.c * 100)}%` : x.r === 1 ? 'Off' : `${x.r} times`);
+  };
+
+  function drumGrid() {
+    const n = perPage(), cells = [];
+    const grid = h('div', { class: 'drumgrid' }); grid.style.setProperty('--cols', n);
+    SOUND_KEYS.forEach((s, sound) => {
+      grid.append(h('button', { class: 'name', type: 'button', onpointerdown: () => box.noteOn(i, sound) }, SOUND_NAMES[s]));
+      for (let c = 0; c < n; c++) { const cell = h('button', { class: `cell${c % 4 === 0 ? ' beat' : ''}`, type: 'button', data: { sound, col: c } }, h('em')); cells.push(cell); grid.append(cell); }
+    });
+    // Drag to paint: the first cell decides whether this stroke adds or removes
+    let adding = null, stroke = 0; const seen = new Set();
+    const paint = cell => {
+      const sound = +cell.dataset.sound, step = page * n + +cell.dataset.col, key = `${sound} ${step}`; if (seen.has(key) || step >= length()) return; seen.add(key);
+      if (brush !== 'notes') return use(step, sound);
+      const on = !!pattern()?.steps[step].notes.some(x => x.n === sound); adding ??= !on;
+      if (on === adding) return;
+      edit(adding ? 'Hit' : 'Remove hit', p => adding ? P.addNote(p, step, sound) : P.removeNote(p, step, sound), `paint ${stroke}`);
+      if (adding && !box.live.playing) box.noteOn(i, sound);
+    };
+    grid.onpointerdown = e => { const c = e.target.closest('.cell'); if (!c) return; grid.setPointerCapture(e.pointerId); adding = null; stroke = Date.now(); seen.clear(); paint(c); };
+    grid.onpointermove = e => { if (!grid.hasPointerCapture(e.pointerId) || brush !== 'notes') return; const c = document.elementFromPoint(e.clientX, e.clientY)?.closest('.cell'); if (c && grid.contains(c)) paint(c); };
+    grid.onkeydown = e => { const c = e.target.closest('.cell'); if (c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); adding = null; stroke = Date.now(); seen.clear(); paint(c); } };
+    body.replaceChildren(grid);
+    refresh = () => cells.forEach(cell => {
+      const sound = +cell.dataset.sound, step = page * n + +cell.dataset.col, x = pattern()?.steps[step]?.notes.find(y => y.n === sound);
+      cell.classList.toggle('full', !!x); cell.classList.toggle('accent', !!x?.a); cell.classList.toggle('maybe', !!x && x.c < 1); cell.classList.toggle('now', box.live.steps[i] === step);
+      cell.firstChild.textContent = !x ? '' : brush === 'chance' ? chanceText(x.c) : x.r > 1 ? `×${x.r}` : '';
+      cell.setAttribute('aria-label', `${SOUND_NAMES[SOUND_KEYS[sound]]}, step ${step + 1}${x ? ', on' : ''}`);
+    });
+  }
+
+  function noteGrid() {
+    const cells = Array.from({ length: 16 }, (_, c) => h('button', { class: `step${c % 4 === 0 ? ' beat' : ''}`, type: 'button', onclick: () => tap(page * 16 + c) }, h('b'), h('small'), h('em')));
+    const reading = h('output'), holder = h('div', { class: 'holder' }); let board = null;
+    const tap = step => {
+      if (brush !== 'notes') { picked = step; return use(step, null); }
+      const s = pattern()?.steps[step];
+      if (!s?.notes.length) edit('Note', p => P.addNote(p, step, lastNote, 3)); // an empty step takes the last note played
+      else if (picked === step) edit('Remove note', p => P.setStep(p, step, [])); // a second tap empties it
+      picked = step; buzz(6); refresh();
+    };
+    const press = n => { // the keys change the picked step
+      lastNote = n; const has = pattern()?.steps[picked]?.notes.some(x => x.n === n);
+      edit(has ? 'Remove note' : 'Note', p => has ? P.removeNote(p, picked, n) : P.addNote(p, picked, n, 3));
+      if (!box.live.playing && !has) { box.noteOn(i, n); setTimeout(() => box.noteOff(i, n), 180); }
+    };
+    const setOctave = d => { octave = Math.max(1, Math.min(6, octave + d)); keys(); refresh(); };
+    const keys = () => { const c = (octave + 1) * 12; board = makeKeyboard([[c, c + (wide.matches ? 11 : 12)]], { press, slide: false }); holder.replaceChildren(board); reading.textContent = `Octave ${octave}`; };
+    keys();
+    body.replaceChildren(h('div', { class: 'stepgrid' }, cells), h('div', { class: 'under' }, h('div', { class: 'row' }, h('button', { type: 'button', 'aria-label': 'Octave down', onclick: () => setOctave(-1) }, '−'), reading, h('button', { type: 'button', 'aria-label': 'Octave up', onclick: () => setOctave(1) }, '+')), holder));
+    refresh = () => {
+      if (picked >= length()) picked = 0;
+      cells.forEach((cell, c) => {
+        const step = page * 16 + c, s = pattern()?.steps[step], x = s?.notes[0], many = (s?.notes.length || 0) > 1;
+        cell.classList.toggle('full', !!x); cell.classList.toggle('tied', !!s?.tie && !!x); cell.classList.toggle('accent', !!x?.a); cell.classList.toggle('maybe', !!x && x.c < 1);
+        cell.classList.toggle('now', box.live.steps[i] === step); cell.classList.toggle('picked', picked === step);
+        cell.children[0].textContent = !x ? '' : s.tie ? '–' : noteName(Math.min(...s.notes.map(y => y.n))); cell.children[1].textContent = many && !s.tie ? `+${s.notes.length - 1}` : '';
+        cell.children[2].textContent = !x ? '' : [chanceText(x.c), x.r > 1 ? `×${x.r}` : ''].filter(Boolean).join(' ');
+        cell.setAttribute('aria-label', `Step ${step + 1}${x ? `, ${s.notes.map(y => noteName(y.n)).join(' ')}` : ', empty'}`);
+      });
+      board.light(new Set(pattern()?.steps[picked]?.notes.map(x => x.n) || []));
+    };
+  }
+
+  function knobLane() {
+    const names = Object.keys(controls).filter(k => canMove(controls[k]));
+    const select = h('select', { 'aria-label': 'Which knob', onchange: () => { lane = select.value; refresh(); } }, names.map(k => h('option', { value: k }, fullName(controls[k]))));
+    const bars = Array.from({ length: 16 }, () => h('i')), area = h('div', { class: 'lane', role: 'img', 'aria-label': 'Knob movement by step' }, bars);
+    const clear = h('button', { type: 'button', onclick: () => edit('Clear movement', p => P.clearMotion(p, lane)) }, 'Clear');
+    let last = null, stroke = 0;
+    const draw = e => {
+      const r = area.getBoundingClientRect(), c = controls[lane], x = Math.max(0, Math.min(15, Math.floor((e.clientX - r.left) / r.width * 16))), v = c.low + (c.high - c.low) * Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height));
+      const from = last ?? { x, v }, d = Math.sign(x - from.x) || 1; // fill in the steps a fast finger jumped over
+      edit('Knob movement', p => { for (let k = from.x; ; k += d) { const q = k === x ? 1 : (k - from.x) / (x - from.x); p = P.setMotion(p, lane, page * 16 + k, from.v + (v - from.v) * q); if (k === x) return p; } }, `draw ${stroke}`);
+      last = { x, v }; box.say(fullName(c), c.read(v));
+    };
+    area.onpointerdown = e => { area.setPointerCapture(e.pointerId); last = null; stroke = Date.now(); draw(e); };
+    area.onpointermove = e => { if (area.hasPointerCapture(e.pointerId)) draw(e); };
+    body.replaceChildren(h('div', { class: 'row' }, select, clear), area);
+    refresh = () => {
+      const values = pattern()?.motion[lane], c = controls[lane], rest = box.track(i).patch[lane];
+      [...select.options].forEach(o => { const t = fullName(controls[o.value]) + (pattern()?.motion[o.value] ? ' •' : ''); if (o.textContent !== t) o.textContent = t; }); select.value = lane; clear.disabled = !values;
+      bars.forEach((b, k) => { const v = values?.[page * 16 + k]; b.style.height = `${((v ?? rest) - c.low) / (c.high - c.low) * 100}%`; b.classList.toggle('set', v !== null && v !== undefined); b.classList.toggle('now', box.live.steps[i] === page * 16 + k); });
+    };
+  }
+
+  const showPages = () => {
+    const count = Math.ceil(length() / perPage()); if (page >= count) page = 0;
+    if (pages.children.length !== count) pages.replaceChildren(...Array.from({ length: count }, (_, k) => h('button', { type: 'button', 'aria-label': `Part ${k + 1}`, onclick: () => { page = k; picked = k * 16; all(); } }, String(k + 1))));
+    [...pages.children].forEach((b, k) => { b.setAttribute('aria-pressed', k === page); b.classList.toggle('now', box.live.playing && Math.floor(box.live.steps[i] / perPage()) === k); });
+  };
+  const all = () => { if (slot !== box.slotOf(i)) slot = box.slotOf(i); letter.textContent = P.LETTERS[slot]; brushes.show(brush); showPages(); refresh(); };
+  function build() { if (brush === 'move') knobLane(); else if (drums) drumGrid(); else noteGrid(); all(); }
+  wide.addEventListener('change', build); build();
+  return { el, show: all, update(what) { if (['step', 'slot', 'variation', 'project', 'patch'].includes(what)) all(); } };
+}
+
+/* The tools behind Edit: length, copying and quick changes, all on the variation that is playing */
+export function makeTools(i) {
+  const drums = box.track(i).type === 'drums', edit = (label, fn) => { box.editPattern(i, label, fn); box.say(label); };
+  const only = (label, fn) => () => P.isEmpty(box.patternOf(i)) ? box.say('This one is empty') : edit(label, fn);
+  const bars = choices('Length in bars', [['1', '1 bar'], ['2', '2 bars'], ['4', '4 bars']], v => edit('Length', p => P.setBars(p, +v)));
+  const b = (label, onclick) => h('button', { type: 'button', onclick }, label), paste = b('Paste', () => box.pastePattern(i));
+  const title = h('h2');
+  const el = h('div', { class: 'tools' }, title, bars,
+    h('div', { class: 'toolgrid' }, b('Copy', () => { box.copyPattern(i); show(); }), paste, b('Clear', only('Clear', () => null)),
+      b('Shift left', only('Shift left', p => P.shift(p, -1))), b('Shift right', only('Shift right', p => P.shift(p, 1))), b('Thin out', only('Thin out', p => P.thin(p))),
+      b('Stir a little', only('Stir', p => P.stir(p, drums))), b('Clear knobs', only('Clear knob movement', p => P.clearMotion(p))), b('Branch', () => { box.branch(i); show(); })));
+  const show = () => { title.textContent = `Edit ${drums ? 'Drums' : 'Glöd'} ${P.LETTERS[box.slotOf(i)]}`; bars.show(box.patternOf(i)?.bars || 1); paste.disabled = !box.canPaste(i); };
+  show(); return { el, show };
+}

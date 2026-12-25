@@ -1,74 +1,169 @@
-/* Start-up: switch-on, keys, offline copy, install. */
+/* Start-up and everything that is always on screen: transport, tracks, readout, views and sheets. */
 import { audio } from './audio.js';
+import { keepAwake } from './awake.js';
+import * as box from './box.js';
+import { loadSaved, startSaving } from './saving.js';
 import { drawScope } from './scope.js';
+import { Store } from './store.js';
 import { initStress, openStress } from './stress.js';
+import { buzz, choices, h, icon, pressed, tapOrHold } from './ui/dom.js';
+import { makeJam, TRACK_NAMES } from './ui/jam.js';
+import { makeKnob } from './ui/knob.js';
+import { makePlay } from './ui/play.js';
+import { makeSound } from './ui/sound.js';
+import { makeSteps, makeTools } from './ui/steps.js';
 
 const $ = id => document.getElementById(id);
-const NOTES = [['C', 48], ['E♭', 51], ['F', 53], ['G', 55], ['B♭', 58], ['C', 60], ['E♭', 63], ['F', 65]];
-let version = 'online';
+const { live } = box;
+
+// The project. If the saved one cannot be read, the box still starts, and nothing is written over it.
+let saved = null, readable = true;
+try { saved = await loadSaved(); } catch { readable = false; }
+const store = new Store(saved?.project, saved?.userPatches);
+box.initBox(store);
+const problem = on => { $('unsaved').hidden = !on; };
+if (readable) startSaving(store, problem); else problem(true);
+
+// Transport
+const PLAY = '<path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/>', STOP = '<path d="M6 6h12v12H6z" fill="currentColor"/>';
+const playing = $('playing'), record = $('record'), tempo = $('tempo');
+$('undo').append(icon('<path d="M9 5 4.5 9.5 9 14M5 9.5h9a5.5 5.5 0 0 1 0 11h-3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>'));
+record.append(icon('<circle cx="12" cy="12" r="6.5" fill="currentColor"/>'));
+$('menu').append(icon('<path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>'));
+playing.onclick = () => { box.play(!live.playing); buzz(8); };
+record.onclick = () => { box.setRecording(!live.recording); box.say('Record', live.recording ? (live.playing ? 'On' : 'On, press play') : 'Off'); };
+tapOrHold($('undo'), { tap: box.undo, hold: box.redo, ms: 450 });
+
+// Tempo: drag for quick changes, tap for the whole sheet
+const setTempo = v => { v = Math.round(Math.max(40, Math.min(220, v))); if (v !== store.project.bpm) box.setClock({ bpm: v }); box.say('Tempo', `${v} bpm`); };
+let drag = null;
+tempo.onpointerdown = e => { drag = { id: e.pointerId, y: e.clientY, from: store.project.bpm, moved: false }; tempo.setPointerCapture(e.pointerId); };
+tempo.onpointermove = e => { if (drag?.id !== e.pointerId) return; const d = drag.y - e.clientY; if (Math.abs(d) > 5) drag.moved = true; if (drag.moved) setTempo(drag.from + d / 4); };
+tempo.onpointerup = tempo.onpointercancel = e => { if (drag?.id !== e.pointerId) return; const { moved } = drag; drag = null; if (!moved && e.type === 'pointerup') openSheet(tempoSheet()); };
+tempo.onkeydown = e => { const d = { ArrowUp: 1, ArrowDown: -1 }[e.key]; if (d) { e.preventDefault(); setTempo(store.project.bpm + d); } else if (e.key === 'Enter') openSheet(tempoSheet()); };
+
+// Readout: the scope, until there is a value to show
+let sayUntil = 0;
+box.onReadout((label, value) => { $('say-label').textContent = label; $('say-value').textContent = value; $('readout').classList.add('saying'); sayUntil = performance.now() + 1500; });
+
+// Tracks
+let selected = 1, view = 'jam';
+const tracks = store.project.tracks.map((t, i) => {
+  const lamp = h('i'), b = h('button', { type: 'button' }, lamp, TRACK_NAMES[t.type]); b.lamp = lamp;
+  tapOrHold(b, { tap: () => select(i), hold: () => box.toggleMute(i), ms: 380 });
+  $('tracks').append(b); return b;
+});
+function select(i) { selected = i; showView(); }
+
+// Views: made once per track and kept, so changing between them is instant
+const made = {}, makers = { jam: () => makeJam(), play: makePlay, steps: i => makeSteps(i, () => openSheet(makeTools(i))), sound: makeSound };
+let current = null;
+function showView() {
+  const key = view === 'jam' ? 'jam' : `${view}${selected}`;
+  current?.hide?.();
+  made[key] ||= makers[view](selected);
+  current = made[key]; $('stage').replaceChildren(current.el); current.show();
+  for (const b of $('views').children) b.setAttribute('aria-current', b.dataset.view === view ? 'page' : 'false');
+  tracks.forEach((b, i) => { b.classList.toggle('selected', i === selected); b.setAttribute('aria-pressed', i === selected); });
+}
+function setView(v) { view = v; showView(); }
+for (const b of $('views').children) b.onclick = () => setView(b.dataset.view);
+addEventListener('resize', () => current?.show());
+
+// Sheets slide over the lower part and never stop anything
+let sheet = null;
+function openSheet(s) { sheet = s; $('sheet-body').replaceChildren(s.el); $('sheet').hidden = false; $('shade').hidden = false; $('sheet-close').focus({ preventScroll: true }); }
+function closeSheet() { sheet = null; $('sheet').hidden = $('shade').hidden = true; }
+$('shade').onclick = $('sheet-close').onclick = closeSheet;
+addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); else if (e.key === ' ' && e.target === document.body) { e.preventDefault(); playing.click(); } });
+
+function tempoSheet() {
+  const p = () => store.project, value = h('output'); let taps = [];
+  const tapIt = () => {
+    const now = performance.now(); if (taps.length && now - taps.at(-1) > 2000) taps = [];
+    taps.push(now); taps = taps.slice(-6);
+    if (taps.length > 2) setTempo(60000 / ((taps.at(-1) - taps[0]) / (taps.length - 1))); else box.say('Tap', 'Keep going');
+  };
+  const swing = makeKnob({ label: 'Swing', read: v => `${Math.round(v * 100)}%`, get: () => p().swing, set: v => box.setClock({ swing: v }), reset: () => 0, say: box.say });
+  const when = choices('When a variation takes over', [['now', 'Now'], ['beat', 'Next beat'], ['bar', 'Next bar'], ['end', 'Pattern end']], v => box.setClock({ when: v }));
+  const click = h('button', { type: 'button', class: 'flip', onclick: () => box.setClock({ click: !p().click }) }, 'Metronome');
+  const el = h('div', { class: 'tools' }, h('h2', {}, 'Tempo'),
+    h('div', { class: 'temporow' }, h('button', { type: 'button', 'aria-label': 'Slower', onclick: () => setTempo(p().bpm - 1) }, '−'), value, h('button', { type: 'button', 'aria-label': 'Faster', onclick: () => setTempo(p().bpm + 1) }, '+'), h('button', { type: 'button', class: 'strong', onpointerdown: tapIt }, 'Tap')),
+    h('div', { class: 'temporow' }, swing, click), h('p', {}, 'Variations take over on'), when);
+  const show = () => { value.textContent = `${p().bpm} bpm`; swing.show(); when.show(p().when); pressed(click, p().click); };
+  show(); return { el, show };
+}
+
+function boxSheet() {
+  const line = h('p', { role: 'status' }), update = h('p', { hidden: !waiting }, 'A new version is ready. It takes over the next time you open Härd.');
+  const el = h('div', { class: 'tools' }, h('h2', {}, 'Härd'), line, update,
+    h('div', { class: 'toolgrid two' },
+      h('button', { type: 'button', onclick: () => { box.newJam(); closeSheet(); box.say('New jam', 'Undo brings it back'); } }, 'New jam'),
+      h('button', { type: 'button', onclick: () => { closeSheet(); box.play(false); $('box').hidden = true; openStress(version); } }, 'Stress test'),
+      installer ? h('button', { type: 'button', onclick: install }, 'Install') : null));
+  const show = () => { line.textContent = `${offlineText}. Version ${version}.`; };
+  show(); return { el, show };
+}
+$('menu').onclick = () => openSheet(boxSheet());
+
+// What changes on screen when something happens
+const showTransport = () => {
+  playing.replaceChildren(icon(live.playing ? STOP : PLAY)); playing.setAttribute('aria-label', live.playing ? 'Stop' : 'Play');
+  playing.classList.toggle('on', live.playing); pressed(record, live.recording); keepAwake('groove', live.playing);
+};
+const showTempo = () => { tempo.firstElementChild.textContent = store.project.bpm; };
+const showMutes = () => tracks.forEach((b, i) => { const m = !store.audible(i); b.classList.toggle('silent', m); b.setAttribute('aria-label', `${TRACK_NAMES[box.track(i).type]}${m ? ', muted' : ''}`); });
+let wasPlaying = null;
+box.watch(what => {
+  if (what === 'levels') { tracks.forEach((b, i) => { b.lamp.style.opacity = Math.min(1, live.peaks[i] * 2.2); }); return; }
+  if (what === 'recording' || (what === 'step' && live.playing !== wasPlaying)) { wasPlaying = live.playing; showTransport(); }
+  if (what === 'step' && live.playing) { playing.style.setProperty('--beat', live.step % 4 === 0 ? 1 : .55); }
+  if (what === 'clock' || what === 'project') showTempo();
+  if (what === 'mix' || what === 'project') showMutes();
+  if (what === 'project' || what === 'patches') sheet?.show?.();
+  if (what === 'clock' || what === 'variation' || what === 'slot') sheet?.show?.();
+  current?.update(what);
+});
+const animate = now => {
+  requestAnimationFrame(animate);
+  if (sayUntil && now > sayUntil) { sayUntil = 0; $('readout').classList.remove('saying'); }
+  if (audio.running && !sayUntil && !$('box').hidden) drawScope($('scope'));
+};
 
 // Switch-on
 function showState() {
-  document.body.classList.toggle('live', audio.running);
-  $('power').hidden = audio.running;
+  $('start').hidden = audio.running || !$('stress').hidden;
   $('power').textContent = audio.started ? 'Tap to bring the sound back' : 'Switch on';
   $('update').hidden = !waiting || audio.started;
-  if (waiting) $('offline').textContent = audio.started ? 'A new version is ready for next time' : 'A new version is ready';
 }
 $('power').onclick = async () => {
+  $('power').disabled = true;
   try { await audio.start(); $('problem').hidden = true; } catch { $('problem').hidden = false; }
-  showState();
+  $('power').disabled = false; showState();
 };
 document.addEventListener('visibilitychange', () => { if (!document.hidden) audio.wake(); });
-
-// Keys: each finger is followed on its own, and can slide from key to key
-const fingers = new Map(), keys = $('keys');
-const lit = () => { const on = new Set([...fingers.values()].map(k => k?.dataset.note)); for (const k of keys.children) k.classList.toggle('down', on.has(k.dataset.note)); };
-function moveFinger(id, key) {
-  const before = fingers.get(id);
-  if (before === key) return;
-  fingers.set(id, key);
-  const others = [...fingers].filter(([k]) => k !== id).map(([, k]) => k);
-  if (key && !others.includes(key)) audio.noteOn(+key.dataset.note);
-  if (before && !others.includes(before)) audio.noteOff(+before.dataset.note);
-  lit();
-}
-const liftFinger = id => { if (fingers.has(id)) { moveFinger(id, null); fingers.delete(id); } };
-keys.append(...NOTES.map(([name, note]) => { const b = document.createElement('button'); b.textContent = name; b.dataset.note = note; b.setAttribute('aria-label', `Play ${name}${note < 60 ? ', low' : ', high'}`); return b; }));
-keys.onpointerdown = e => { if (!audio.running) return; keys.setPointerCapture(e.pointerId); moveFinger(e.pointerId, e.target.closest('[data-note]')); };
-keys.onpointermove = e => { if (fingers.has(e.pointerId)) moveFinger(e.pointerId, document.elementFromPoint(e.clientX, e.clientY)?.closest('#keys [data-note]') || null); };
-keys.onpointerup = keys.onpointercancel = keys.onlostpointercapture = e => liftFinger(e.pointerId);
-document.addEventListener('contextmenu', e => e.preventDefault());
-
-// Scope
-let scopeFrame = 0;
-const animate = () => { scopeFrame = requestAnimationFrame(animate); if (audio.running) drawScope($('scope')); };
-animate();
-
-// Stress test: hold the name for two seconds
-let hold = 0;
-const name = $('name'), release = () => { clearTimeout(hold); name.classList.remove('holding'); };
-name.onpointerdown = () => {
-  name.classList.add('holding');
-  hold = setTimeout(() => { release(); for (const id of [...fingers.keys()]) liftFinger(id); cancelAnimationFrame(scopeFrame); $('play').hidden = true; openStress(version); }, 2000);
-};
-name.onpointerup = name.onpointercancel = name.onpointerleave = release;
-initStress({ onclose() { $('play').hidden = false; cancelAnimationFrame(scopeFrame); animate(); showState(); }, onstate: showState });
+document.addEventListener('contextmenu', e => { if (e.target.tagName !== 'INPUT') e.preventDefault(); });
+const stressListeners = [];
+audio.onstate(() => { showState(); stressListeners.forEach(fn => fn()); });
+initStress({ onclose() { $('box').hidden = false; showState(); current.show(); }, onstate: fn => stressListeners.push(fn) });
 
 // Offline copy. A new version waits until the app is next opened, so it can never interrupt playing.
-let waiting = null;
+let waiting = null, version = 'online', offlineText = 'Saving an offline copy';
+const offlineSays = text => { offlineText = text; $('offline').textContent = text; sheet?.show?.(); };
 const askVersion = worker => new Promise(done => { const c = new MessageChannel(); c.port1.onmessage = e => done(e.data); worker.postMessage('version', [c.port2]); });
 async function offline() {
-  if (!('serviceWorker' in navigator)) { $('offline').textContent = 'This browser cannot keep an offline copy'; return; }
+  if (!('serviceWorker' in navigator)) return offlineSays('This browser cannot keep an offline copy');
   try {
     const reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
-    const found = () => { if (reg.waiting && reg.active) { waiting = reg.waiting; showState(); } };
+    const found = () => { if (reg.waiting && reg.active) { waiting = reg.waiting; $('menu').classList.add('news'); showState(); } };
     reg.addEventListener('updatefound', () => { const w = reg.installing; w?.addEventListener('statechange', found); });
     const { active } = await navigator.serviceWorker.ready;
     version = await askVersion(active);
-    $('version').textContent = `Version ${version}`; $('offline').textContent = 'Ready to use offline'; document.body.classList.add('offline-ready');
+    $('version').textContent = `Version ${version}`; offlineSays('Ready to use offline'); document.body.classList.add('offline-ready');
     found();
-  } catch { $('offline').textContent = navigator.onLine ? 'The offline copy could not be saved' : 'Connect once to save an offline copy'; }
+    // Look for a new version when the app is brought back, not only when it is opened afresh
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+  } catch { offlineSays(navigator.onLine ? 'The offline copy could not be saved' : 'Connect once to save an offline copy'); }
 }
 $('update').onclick = () => { // only shown before switch-on
   navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
@@ -76,10 +171,11 @@ $('update').onclick = () => { // only shown before switch-on
 };
 
 // Install
-addEventListener('beforeinstallprompt', e => {
-  e.preventDefault(); $('install').hidden = false;
-  $('install').onclick = () => { $('install').hidden = true; e.prompt(); };
-});
-addEventListener('appinstalled', () => { $('install').hidden = true; });
+let installer = null;
+const install = () => { installer?.prompt(); installer = null; $('install').hidden = true; };
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; $('install').hidden = false; });
+addEventListener('appinstalled', () => { installer = null; $('install').hidden = true; });
+$('install').onclick = install;
 
-showState(); offline();
+showTransport(); showTempo(); showMutes(); showView(); showState(); offline(); requestAnimationFrame(animate);
+document.fonts.ready.then(() => current.show());

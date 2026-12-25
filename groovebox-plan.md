@@ -311,6 +311,13 @@ Song timeline, cloud sync, sharing between users, plugin formats, more than five
 | 2026-12-25 | Tested steps go straight to `main`, the live version, without André approving code |
 | 2026-12-25 | Stress test: find the limit, hold three quarters of it for 10 minutes. The plan fits if 9 Glöds use 50% or less with no gaps |
 | 2026-12-25 | Phone test, as André reported it: 30 to 40 Glöds at about 60% load with no trouble. The budget of 9 fits, so no engine savings are needed. The 10-minute hold was not confirmed; check heat again once stage 1 can be jammed on |
+| 2026-12-25 | Stages follow each other without waiting for a go-ahead |
+| 2026-12-25 | The fast sound setting is the standard one; André noticed no delay on the phone |
+| 2026-12-25 | Accent, chance and repeat belong to each note in a step, not to the whole step, so every drum has its own |
+| 2026-12-25 | A mute stops new notes and lets drums ring out. A muted track can still be played by hand |
+| 2026-12-25 | Turning a knob while recording writes into the variation and leaves the patch alone |
+| 2026-12-25 | Upright, the drum steps show 8 of 16 at a time so they are wide enough to hit; sideways shows all 16 |
+| 2026-12-25 | Look: a tiled stove. Pale glaze, cobalt for what is written, ember only for what is alive right now |
 
 ---
 

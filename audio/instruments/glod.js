@@ -2,7 +2,7 @@
    Oscillators, mixer and filter run at twice the sample rate.
 
    Instrument contract, shared by every instrument in the box:
-     noteOn(note), noteOff(note), set(name, value), render(out, n)
+     noteOn(note, accent), noteOff(note), set(name, value), allNotesOff(), render(out, n)
    Nothing here allocates memory after the constructor, and nothing here knows about Web Audio,
    so the same file runs in the AudioWorklet and in Node. */
 
@@ -14,7 +14,7 @@ const SILENT = 1e-12;   // below this the envelope is zero; tiny leftovers are s
 const POLY = 0, UNISON = 1, OCTAVE = 2, FIFTH = 3, RING = 4, POLY_RING = 5;
 const ATTACK = 0, DECAY = 1, RELEASE = 2, OFF = 3;
 
-const DEFAULTS = {
+export const DEFAULTS = {
   o1on: 1, o1oct: 2, o1wav: 2, o1tun: 0, o1lvl: .8,
   o2on: 1, o2oct: 2, o2wav: 2, o2tun: .1, o2lvl: .8,
   o3on: 1, o3oct: 1, o3wav: 3, o3tun: -.1, o3lvl: .7,
@@ -31,10 +31,10 @@ const PARTS = [
   { off: 3.1, scale: .02, warm: -15, rc: .93 }
 ];
 
-const attackTime = v => 0.001 * Math.pow(10000, v);
-const decayTime = v => 0.004 * Math.pow(3500, v);
-const lfoHz = v => 0.08 * Math.pow(2, 8.3 * v);
-const tuneSemis = v => 0.3 * v + 6.7 * v * v * v; // fine around the centre
+export const attackTime = v => 0.001 * Math.pow(10000, v);
+export const decayTime = v => 0.004 * Math.pow(3500, v);
+export const lfoHz = v => 0.08 * Math.pow(2, 8.3 * v);
+export const tuneSemis = v => 0.3 * v + 6.7 * v * v * v; // fine around the centre
 
 const sat = x => x > 3 ? 1 : x < -3 ? -1 : x * (27 + x * x) / (27 + 9 * x * x);
 const satGain = x => { const a = x < 0 ? -x : x; return a > 3 ? 1 / a : (27 + x * x) / (27 + 9 * x * x); }; // tanh(x)/x
@@ -56,7 +56,7 @@ export class Glod {
     }));
     this.held = new Int16Array(MAX_HELD); this.heldCount = 0; this.last = 0; this.clock = 0;
     this.common = 0; this.fdrift = 0; this.pwd = 0;
-    this.bend = 0; this.bendS = 0;
+    this.bend = 0; this.bendS = 0; this.accent = 0; this.accentS = 0;
     this.env = 0; this.stage = OFF; this.ca = this.cd = this.cr = .01; this.tol = 1;
     this.lph = 0; this.lrnd = 0; this.lfo = 0;
     this.s1 = this.s2 = this.s3 = this.s4 = 0; this.ul = 0; this.g = .01; this.dg = 0;
@@ -111,7 +111,8 @@ export class Glod {
     return free || oldest;
   }
 
-  noteOn(note) {
+  noteOn(note, accent = 0) {
+    this.accent = accent;
     const O = this.osc, fresh = this.heldCount === 0;
     this.dropHeld(note); this.pushHeld(note); this.clock++;
     if (this.isPoly()) {
@@ -161,6 +162,7 @@ export class Glod {
     this.fdrift += -this.fdrift * dt / 3 + this.rnd() * R * .03;
     this.pwd += -this.pwd * dt / 5 + this.rnd() * R * .02;
     this.bendS += (this.bend - this.bendS) * .05;
+    this.accentS += (this.accent - this.accentS) * .3; // an accent opens the filter and lifts the level
     const warm = Math.exp(-this.t / 28), any = this.heldCount > 0;
     const gl = p.glide < .01 ? 0 : .004 + p.glide * p.glide * .5;
     for (let i = 0; i < 3; i++) {
@@ -190,12 +192,12 @@ export class Glod {
 
     // Filter cutoff in octaves above 16 Hz
     const oct = 10 * m.cut + m.cont * this.env * 8 + m.trk * ((O[0].held || !any ? O[0].pit : this.last || 60) - 60) / 12
-      + (p.lflt ? mod * 3.5 : 0) + this.fdrift * (.2 + age * 2) - .12 * age * warm;
+      + (p.lflt ? mod * 3.5 : 0) + this.fdrift * (.2 + age * 2) - .12 * age * warm + 1.1 * this.accentS;
     const fc = Math.max(12, Math.min(20500, 16 * Math.pow(2, oct)));
     this.dg = (Math.tan(Math.PI * fc / this.fs) - this.g) / CR;
     this.res = 4.4 * Math.pow(m.emp, .85);
     this.pre = .32 * Math.pow(16, m.drv); this.post = 1.5 / Math.pow(this.pre / .32, .37);
-    this.vol = m.vol * m.vol * 2.1;
+    this.vol = m.vol * m.vol * 2.1 * (1 + .4 * this.accentS);
   }
 
   wave(o, w, bend) {

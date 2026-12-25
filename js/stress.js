@@ -1,5 +1,6 @@
 /* The stress test screen. The rules are in stress-run.js; this file shows them and moves the sound along. */
 import { audio } from './audio.js';
+import { keepAwake } from './awake.js';
 import { drawScope } from './scope.js';
 import { StressRun } from './stress-run.js';
 
@@ -14,12 +15,10 @@ const VERDICTS = {
   over: ['Glöd needs to get cheaper first', 'Fewer than 9 Glöds held for 10 minutes.']
 };
 
-let run = null, timer = 0, frame = 0, lock = null, version = '', onclose = () => {};
+let run = null, timer = 0, frame = 0, version = '', onclose = () => {};
 
 const show = part => { for (const id of ['stress-setup', 'stress-live', 'stress-result']) $(id).hidden = id !== part; $('stress').scrollTop = 0; };
 const load = () => { try { return JSON.parse(localStorage.getItem(SAVED)) || {}; } catch { return {}; } };
-
-async function keepAwake() { try { lock = await navigator.wakeLock.request('screen'); } catch { lock = null; } }
 
 function resultText(r) {
   return [
@@ -66,7 +65,7 @@ function draw() {
 }
 
 function endSound() {
-  clearInterval(timer); cancelAnimationFrame(frame); lock?.release().catch(() => {}); lock = null;
+  clearInterval(timer); cancelAnimationFrame(frame); keepAwake('test', false);
   audio.onload(() => {});
   audio.send({ t: 'stress', count: 0 }); // fade out first, then let go of the test Glöds
   setTimeout(() => { if (!run) audio.send({ t: 'stress', count: null }); }, 500);
@@ -86,7 +85,7 @@ async function begin() {
   $('begin').disabled = true;
   try { await audio.restart(setting); } catch { $('begin').disabled = false; return showSetup('The sound could not start. Close the app, open it again and retry.'); }
   $('begin').disabled = false;
-  keepAwake();
+  keepAwake('test', true);
   const mine = run = new StressRun(MAX); let sent = 0, latest = 0;
   audio.onload(x => { latest = x; });
   const t0 = performance.now();
@@ -112,7 +111,7 @@ export function initStress(options) {
   $('again').onclick = () => showSetup();
   for (const b of document.querySelectorAll('.stress-close')) b.onclick = () => { $('stress').hidden = true; onclose(); };
   document.addEventListener('visibilitychange', () => { if (document.hidden) cancel('The test stopped because the app left the screen. Keep it open and try again.'); });
-  audio.onstate(() => { options.onstate(); if (run && audio.started && !audio.running) cancel('The phone paused the sound, so the test stopped. Try again.'); });
+  options.onstate(() => { if (run && audio.started && !audio.running) cancel('The phone paused the sound, so the test stopped. Try again.'); });
 }
 
 export function openStress(appVersion) { version = appVersion; $('stress').hidden = false; showSetup(); }

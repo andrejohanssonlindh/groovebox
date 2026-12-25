@@ -1,0 +1,38 @@
+/* Every control on every instrument: its label, range and how its value reads.
+   kind: knob, pick (a few choices) or switch. */
+import { attackTime, decayTime, lfoHz, tuneSemis } from '../audio/instruments/glod.js';
+import { OWN, SOUNDS } from '../audio/instruments/drums.js';
+
+export const percent = v => `${Math.round(v * 100)}%`;
+const hertz = v => { const h = 16 * 2 ** (10 * v); return h < 1000 ? `${Math.round(h)} Hz` : `${(h / 1000).toFixed(1)} kHz`; };
+const seconds = s => s < 1 ? `${Math.round(s * 1000)} ms` : `${s.toFixed(1)} s`;
+const tuning = v => { const s = tuneSemis(v), t = Math.abs(s) < .95 ? `${Math.round(s * 100)} ct` : `${s.toFixed(1)} st`; return (s > 0 ? '+' : '') + t.replace('-', '−'); };
+const knob = (label, read = percent, low = 0, high = 1) => ({ kind: 'knob', label, read, low, high });
+const pick = (label, options) => ({ kind: 'pick', label, options, read: v => options[v], low: 0, high: options.length - 1 });
+const flip = label => ({ kind: 'switch', label, read: v => v ? 'On' : 'Off', low: 0, high: 1 });
+
+const WAVES = ['Triangle', 'Shark fin', 'Saw', 'Square', 'Wide pulse', 'Slim pulse'];
+const GLOD = {
+  cut: knob('Cutoff', hertz), emp: knob('Emphasis'), cont: knob('Contour'), trk: knob('Key track'), drv: knob('Drive'),
+  atk: knob('Attack', v => seconds(attackTime(v))), dec: knob('Decay', v => seconds(decayTime(v))), sus: knob('Sustain'), rel: flip('Release'), glide: knob('Glide'),
+  rate: knob('Rate', v => `${lfoHz(v).toFixed(1)} Hz`), depth: knob('Depth'), lwav: pick('Wave', ['Triangle', 'Saw', 'Square', 'Random']), lpit: flip('To pitch'), lflt: flip('To filter'),
+  noise: knob('Noise'), pink: flip('Pink noise'), mode: pick('Voices', ['Poly', 'Unison', 'Octave', 'Fifth', 'Ring', 'Poly ring']), gate: knob('Note length'), vol: knob('Volume')
+};
+for (const i of [1, 2, 3]) Object.assign(GLOD, {
+  [`o${i}on`]: flip(`Oscillator ${i}`), [`o${i}oct`]: pick(`Osc ${i} octave`, ['32′', '16′', '8′', '4′', '2′', '1′']), [`o${i}wav`]: pick(`Osc ${i} wave`, WAVES),
+  [`o${i}tun`]: knob(`Osc ${i} tune`, tuning, -1, 1), [`o${i}lvl`]: knob(`Osc ${i} level`)
+});
+
+export const SOUND_NAMES = { kick: 'Kick', snare: 'Snare', clap: 'Clap', closed: 'Closed hat', open: 'Open hat', low: 'Low tom', high: 'High tom', metal: 'Metal' };
+const OWN_NAMES = { punch: 'Punch', wires: 'Wires', spread: 'Spread', grit: 'Grit', bend: 'Bend', clang: 'Clang' };
+const DRUMS = {};
+for (const s of SOUNDS) for (const [f, label] of [['tune', 'Tune'], ['decay', 'Decay'], ['tone', 'Tone'], ['own', OWN_NAMES[OWN[s]]], ['level', 'Level']]) DRUMS[`${s}.${f}`] = { ...knob(label), sound: SOUND_NAMES[s] };
+
+export const CONTROLS = { glod: GLOD, drums: DRUMS };
+export const SOUND_KEYS = SOUNDS;
+/* What the readout calls a control, with its sound where the label alone is not enough */
+export const fullName = c => c.sound ? `${c.sound} ${c.label.toLowerCase()}` : c.label;
+export const canMove = c => c.kind === 'knob' && c.label !== 'Note length';
+
+const NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+export const noteName = n => NAMES[n % 12] + (Math.floor(n / 12) - 1);

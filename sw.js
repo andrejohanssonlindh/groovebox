@@ -2,11 +2,15 @@
    always belong to the same version. A new version is fetched beside it and waits until the app
    has been closed, unless the person asks for it before switching the sound on.
    Run `node tests/stamp.js` after changing any file: it updates VERSION. */
-const VERSION = '0.1-94bdd0';
+const VERSION = '0.2-cb5e6c';
 const FILES = [
   './', 'manifest.webmanifest', 'css/app.css',
-  'js/main.js', 'js/audio.js', 'js/scope.js', 'js/stress.js', 'js/stress-run.js',
-  'audio/worklet.js', 'audio/engine.js', 'audio/limiter.js', 'audio/stress-rig.js', 'audio/instruments/glod.js',
+  'fonts/familjen-grotesk.woff2',
+  'js/main.js', 'js/audio.js', 'js/awake.js', 'js/box.js', 'js/controls.js', 'js/patches.js', 'js/patterns.js',
+  'js/saving.js', 'js/scope.js', 'js/store.js', 'js/stress.js', 'js/stress-run.js',
+  'js/ui/dom.js', 'js/ui/jam.js', 'js/ui/keyboard.js', 'js/ui/knob.js', 'js/ui/mini.js', 'js/ui/play.js', 'js/ui/sound.js', 'js/ui/steps.js',
+  'audio/worklet.js', 'audio/engine.js', 'audio/limiter.js', 'audio/sequencer.js', 'audio/stress-rig.js',
+  'audio/instruments/drums.js', 'audio/instruments/glod.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'
 ];
 const CACHE = `hard-${VERSION}`;

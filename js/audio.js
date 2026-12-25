@@ -2,7 +2,7 @@
 const LATENCY = { fast: 'interactive', safe: .06 };
 
 let ctx = null, node = null, analyser = null, reportedLoss = 0;
-let stateListener = () => {}, loadListener = () => {};
+let stateListener = () => {}, loadListener = () => {}, startListener = () => {}, eventListener = () => {};
 
 export const audio = {
   setting: 'fast',
@@ -17,6 +17,9 @@ export const audio = {
 
   onstate(fn) { stateListener = fn; },
   onload(fn) { loadListener = fn; },
+  /* A new engine has just been made and needs to be told everything */
+  onstart(fn) { startListener = fn; },
+  onevent(fn) { eventListener = fn; },
 
   /* Must be called from a real tap */
   async start(setting = this.setting) {
@@ -29,9 +32,14 @@ export const audio = {
       await mine.audioWorklet.addModule('audio/worklet.js');
       if (ctx !== mine) return;
       node = new AudioWorkletNode(mine, 'groovebox', { numberOfInputs: 0, outputChannelCount: [2] });
-      node.port.onmessage = e => { if (e.data.lostMs > 8) reportedLoss++; loadListener(e.data.load); };
+      node.port.onmessage = ({ data }) => {
+        if (data.t !== 'load') return eventListener(data);
+        if (data.lostMs > 8) reportedLoss++;
+        loadListener(data.load);
+      };
       analyser = mine.createAnalyser(); analyser.fftSize = 1024;
       node.connect(analyser); node.connect(mine.destination);
+      startListener();
       await resumed;
     } catch (err) { if (ctx === mine) { ctx = node = analyser = null; } mine.close(); throw err; }
     stateListener();
@@ -46,7 +54,5 @@ export const audio = {
 
   wake() { if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); },
   send(message) { node?.port.postMessage(message); },
-  noteOn(note, track = 0) { this.send({ t: 'on', track, note }); },
-  noteOff(note, track = 0) { this.send({ t: 'off', track, note }); },
   scope(target) { if (analyser) analyser.getFloatTimeDomainData(target); else target.fill(0); return target; }
 };

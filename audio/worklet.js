@@ -8,7 +8,9 @@ registerProcessor('groovebox', class extends AudioWorkletProcessor {
   constructor() {
     super();
     this.engine = new Engine(sampleRate);
-    this.report = { load: 0, lostMs: 0 };
+    this.engine.onevent = event => this.port.postMessage(event);
+    this.report = { t: 'load', load: 0, lostMs: 0 };
+    this.meters = { t: 'levels', peaks: this.engine.tracks.map(() => 0) }; this.sinceMeters = 0;
     this.busy = 0; this.frames = 0; this.origin = now() - currentTime * 1000; this.lag = Infinity; this.lastLag = null;
     this.port.onmessage = e => this.engine.message(e.data);
   }
@@ -19,6 +21,11 @@ registerProcessor('groovebox', class extends AudioWorkletProcessor {
     this.lag = Math.min(this.lag, start - this.origin - currentTime * 1000);
     this.engine.render(left, right, left.length);
     this.busy += now() - start; this.frames += left.length;
+    if ((this.sinceMeters += left.length) >= sampleRate / 20) {
+      this.sinceMeters = 0; let any = false;
+      this.engine.tracks.forEach((t, i) => { if (t.peak > .001 || this.meters.peaks[i] > 0) any = true; this.meters.peaks[i] = t.peak > .001 ? t.peak : 0; t.peak = 0; });
+      if (any) this.port.postMessage(this.meters);
+    }
     if (this.frames >= sampleRate) {
       this.report.load = this.busy / (this.frames / sampleRate * 1000);
       this.report.lostMs = this.lastLag === null ? 0 : Math.max(0, this.lag - this.lastLag);

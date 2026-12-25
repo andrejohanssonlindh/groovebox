@@ -37,8 +37,8 @@ for (let mode = 0; mode < 6; mode++) test(`Glöd sounds the same as the original
 
 test('a key sounds, stays below the ceiling and fades to near silence', () => {
   const e = new Engine(SR), l = new Float32Array(B), r = new Float32Array(B), run = s => { let p = 0; for (let i = 0; i < s * SR / B; i++) { e.render(l, r, B); p = Math.max(p, peakOf(l), peakOf(r)); } return p; };
-  e.message({ t: 'on', note: 45 }); const loud = run(1);
-  e.message({ t: 'off', note: 45 }); run(4); const quiet = run(1);
+  e.message({ t: 'on', track: 1, note: 45 }); const loud = run(1);
+  e.message({ t: 'off', track: 1, note: 45 }); run(4); const quiet = run(1);
   assert.ok(loud > .1 && loud <= .951, `peak ${loud}`); assert.ok(quiet < .001, `tail ${quiet}`);
 });
 
