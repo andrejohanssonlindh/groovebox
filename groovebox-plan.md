@@ -310,6 +310,7 @@ Song timeline, cloud sync, sharing between users, plugin formats, more than five
 | 2026-12-25 | A new app version waits until the app is next opened, so it never interrupts playing |
 | 2026-12-25 | Tested steps go straight to `main`, the live version, without André approving code |
 | 2026-12-25 | Stress test: find the limit, hold three quarters of it for 10 minutes. The plan fits if 9 Glöds use 50% or less with no gaps |
+| 2026-12-25 | Phone test, as André reported it: 30 to 40 Glöds at about 60% load with no trouble. The budget of 9 fits, so no engine savings are needed. The 10-minute hold was not confirmed; check heat again once stage 1 can be jammed on |
 
 ---
 
