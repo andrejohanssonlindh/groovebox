@@ -43,3 +43,10 @@ test('the mix page moves all drums together and keeps their proportions', () => 
   const now = () => [box.track(i).patch['snare.reverb'], box.track(i).patch['clap.reverb'], box.track(i).patch['kick.reverb']].map(v => +v.toFixed(3));
   assert.equal(box.amount(i, 'reverb'), .8); box.setAmount(i, 'reverb', .4); assert.deepEqual(now(), [.4, .2, 0]); box.setAmount(i, 'reverb', 0); box.setAmount(i, 'reverb', .6); assert.deepEqual(now(), [.6, .3, 0]);
 });
+
+test('a sampler track from the last version keeps its pads, and only the tuned ones play as tape', () => {
+  const p = newProject(true), i = p.tracks.findIndex(t => t.type === 'sampler'), old = structuredClone(p), t = old.tracks[i], was = ['start', 'end', 'tune', 'tone', 'decay', 'level', 'mode', 'back']; old.version = 8;
+  t.patch = Object.fromEntries(Object.entries(t.patch).filter(([k]) => was.includes(k.split('.')[1]))); Object.assign(t.patch, { 'pad2.tune': .5, 'pad3.start': .2 }); t.samples[1] = { id: 'aaaaaaaa1', name: 'Room' }; t.variations[0] = { bars: 1, steps: [], motion: { 'pad4.tune': [.1] } };
+  const now = upgrade({ project: old }).project.tracks[i]; for (const k in t.patch) assert.equal(now.patch[k], t.patch[k]); assert.deepEqual(now.samples, t.samples); assert.deepEqual(Object.keys(now.patch).sort(), Object.keys(p.tracks[i].patch).sort());
+  assert.deepEqual([1, 2, 3, 4].map(k => now.patch[`pad${k}.way`]), [1, 0, 1, 0]);
+});

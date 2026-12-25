@@ -1,6 +1,7 @@
 /* Brings a saved jam up to date, one version at a time, as the format changes.
    Returns null for anything this version cannot read. */
-import { EFFECT_DEFAULTS, makeTrack, MIX_DEFAULTS, pipesOf } from './patches.js';
+import { PADS, TAPE } from '../audio/instruments/sampler.js';
+import { defaultsFor, EFFECT_DEFAULTS, makeTrack, MIX_DEFAULTS, pipesOf } from './patches.js';
 import { isEmpty, SLOTS } from './patterns.js';
 import { makeId } from './sampling.js';
 
@@ -16,9 +17,15 @@ const STEPS = {
     return { ...p, version: 7, tracks: only(p.tracks).map((t, i) => ({ ...t, id: makeId(), colour: i })), scenes: p.scenes.map(s => s && { pick: only(s.pick), mutes: only(s.mutes) }) };
   },
   // each drum got its own way through the mix, and starts with what all of them had
-  7: p => ({ ...p, version: 8, effects: { ...p.effects, 'duck.length': EFFECT_DEFAULTS['duck.length'] }, tracks: p.tracks.map(t => t.type !== 'drums' ? t : { ...t, patch: { ...pipesOf({ drive: t.drive, delay: t.delay, reverb: t.reverb, duck: t.duck, pan: .5 }), ...t.patch }, drive: 0, delay: 0, reverb: 0, duck: 0 }) })
+  7: p => ({ ...p, version: 8, effects: { ...p.effects, 'duck.length': EFFECT_DEFAULTS['duck.length'] }, tracks: p.tracks.map(t => t.type !== 'drums' ? t : { ...t, patch: { ...pipesOf({ drive: t.drive, delay: t.delay, reverb: t.reverb, duck: t.duck, pan: .5 }), ...t.patch }, drive: 0, delay: 0, reverb: 0, duck: 0 }) }),
+  // pads can be played in several ways. One that was tuned goes on sounding as it did; on the others, tape and stretch are the same until a key is played
+  8: p => ({ ...p, version: 9, tracks: p.tracks.map(t => {
+    if (t.type !== 'sampler') return t; const patch = { ...defaultsFor('sampler'), ...t.patch };
+    for (let k = 1; k <= PADS; k++) if (Math.round((patch[`pad${k}.tune`] || 0) * 24) || t.variations?.some(v => v?.motion?.[`pad${k}.tune`])) patch[`pad${k}.way`] = TAPE;
+    return { ...t, patch };
+  }) })
 };
-export const LATEST = 8;
+export const LATEST = 9;
 
 export function upgrade(saved) {
   let project = saved?.project;

@@ -5,7 +5,7 @@ import { OWN, SOUNDS } from '../audio/instruments/drums.js';
 import * as fold from '../audio/instruments/fold.js';
 import { duckTime } from '../audio/effects/duck.js';
 import * as poly from '../audio/instruments/poly.js';
-import { PADS } from '../audio/instruments/sampler.js';
+import * as sampler from '../audio/instruments/sampler.js';
 import { KEYS } from './harmony.js';
 
 export const percent = v => `${Math.round(v * 100)}%`;
@@ -45,10 +45,16 @@ export const EFFECTS = {
 
 const PAD = {
   start: knob('Start'), end: knob('End'), tune: knob('Tune', v => { const s = Math.round(v * 24); return `${s > 0 ? '+' : ''}${s} st`.replace('-', '−'); }, -1, 1), tone: knob('Tone'), decay: knob('Decay', v => v > .985 ? 'Whole sound' : percent(v)), level: knob('Level'),
-  mode: pick('Plays', ['Once', 'While held', 'Looping']), back: flip('Backwards')
+  mode: pick('Plays', ['Once', 'While held', 'Looping']), back: flip('Backwards'),
+  way: pick('Way of playing', ['Tape', 'Stretch', 'Grains']), fine: knob('Fine', v => `${v > 0 ? '+' : ''}${Math.round(v * 50)} ct`.replace('-', '−'), -1, 1),
+  atk: knob('Attack', v => v < .005 ? 'At once' : seconds(sampler.attackTime(v))), rel: knob('Release', v => v < .005 ? 'At once' : seconds(sampler.releaseTime(v))), cut: pick('Cuts off', ['Nothing', 'Itself', 'Each other']),
+  root: { kind: 'note', label: 'Its note', read: v => v ? noteName(Math.round(v)) : 'Found by itself', low: 0, high: 108 },
+  pace: knob('Speed', v => percent(sampler.paceOf(v)), -1, 1), fit: pick('Lasts', ['As it is', '1 beat', '2 beats', '1 bar', '2 bars', '4 bars']),
+  place: knob('Place'), travel: knob('Travel', v => sampler.travelOf(v) ? `${percent(sampler.travelOf(v))} of its speed` : 'Stands still'), size: knob('Size', v => seconds(sampler.grainTime(v))), dense: knob('Density', v => `${sampler.overlapOf(v).toFixed(1)} at a time`),
+  scatter: knob('Scatter'), width: knob('Width'), sparkle: knob('Sparkle', v => v < .01 ? 'Off' : percent(v))
 };
 const SAMPLER = {};
-for (let i = 1; i <= PADS; i++) for (const f in PAD) SAMPLER[`pad${i}.${f}`] = { ...PAD[f], sound: `Pad ${i}` };
+for (let i = 1; i <= sampler.PADS; i++) for (const f in PAD) SAMPLER[`pad${i}.${f}`] = { ...PAD[f], sound: `Pad ${i}` };
 
 const VOICE_WAVES = ['Saw', 'Pulse', 'Triangle'];
 const POLY = {
@@ -68,8 +74,8 @@ const FOLD = {
 };
 
 export const CONTROLS = { fold: FOLD, poly: POLY, glod: GLOD, drums: DRUMS, sampler: SAMPLER };
-/* What each kind of track is called, how many rows its steps have (none means notes on a keyboard) and how many notes fit in a step */
-export const TRACKS = { drums: { name: 'Drums', rows: SOUNDS.length, most: 8 }, glod: { name: 'Glöd', rows: 0, most: 3 }, fold: { name: 'Plåt', rows: 0, most: 1 }, poly: { name: 'Kör', rows: 0, most: 4 }, sampler: { name: 'Sampler', rows: PADS, most: 8 } };
+/* What each kind of track is called, how many rows its steps have (none means notes on a keyboard), how many notes there are when each row has several, and how many notes fit in a step */
+export const TRACKS = { drums: { name: 'Drums', rows: SOUNDS.length, most: 8 }, glod: { name: 'Glöd', rows: 0, most: 3 }, fold: { name: 'Plåt', rows: 0, most: 1 }, poly: { name: 'Kör', rows: 0, most: 4 }, sampler: { name: 'Sampler', rows: sampler.PADS, notes: sampler.NOTES, most: 8 } };
 export const SOUND_KEYS = SOUNDS;
 /* What the readout calls a control, with its sound where the label alone is not enough */
 export const fullName = c => c.sound ? `${c.sound} ${c.label.toLowerCase()}` : c.label;

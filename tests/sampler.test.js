@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Engine } from '../audio/engine.js';
-import { HELD, LOOP, Sampler } from '../audio/instruments/sampler.js';
+import { GRAINS, HELD, LOOP, noteFor, NOTES, padOf, pitchOf, REACH, Sampler, STRETCH, TAPE } from '../audio/instruments/sampler.js';
 import * as P from '../js/patterns.js';
-import { equalSlices, findSound, hitSlices, makeId, makeSample } from '../js/sampling.js';
+import { equalSlices, findNote, findSound, hitSlices, makeId, makeSample, marksOf } from '../js/sampling.js';
 
 const SR = 48000, B = 16, sine = (hz, s, rate = SR) => Float32Array.from({ length: s * rate }, (_, i) => .9 * Math.sin(2 * Math.PI * hz * i / rate));
 const mono = (x, rate = SR) => makeSample([x], rate);
@@ -45,4 +45,44 @@ test('quiet recordings are made loud', () => assert.ok(loudest(mono(sine(100, .1
 test('slicing: equal parts, and by hits', () => {
   assert.deepEqual(equalSlices(.2, .6, 2).map(p => p.map(v => +v.toFixed(6))), [[.2, .4], [.4, .6]]); const x = new Float32Array(SR), hits = [0, .22, .5, .81]; hits.forEach((h, k) => { for (let i = 0; i < 5000; i++) x[h * SR + i] += [1, .5, .8, .6][k] * Math.sin(i * .2) * Math.exp(-i / 1200); });
   const parts = hitSlices(mono(x), 0, 1, 12); assert.equal(parts.length, 4); parts.forEach(([a], k) => assert.ok(Math.abs(a - hits[k]) < .012, `${a}`)); assert.equal(parts[3][1], 1); assert.equal(hitSlices(mono(x), 0, 1, 2).length, 2); assert.match(makeId(), /^[a-z0-9]{8,40}$/);
+});
+
+/* How strong one frequency is, 1 being a sine as loud as the signal can be */
+const tone = (x, hz) => { let a = 0, b = 0, w = 0; x.forEach((v, i) => { const g = .5 - .5 * Math.cos(2 * Math.PI * i / x.length); a += g * v * Math.cos(2 * Math.PI * hz * i / SR); b += g * v * Math.sin(2 * Math.PI * hz * i / SR); w += g; }); return 2 * Math.hypot(a, b) / w; };
+const power = x => x.reduce((s, v) => s + v * v, 0) / x.length, lasts = x => x.findLastIndex(v => Math.abs(v) > .02) / SR;
+const strikes = x => { const e = [], out = []; for (let i = 0; i + 96 <= x.length; i += 96) e.push(Math.sqrt(power(x.subarray(i, i + 96)))); e.forEach((v, i) => { if (v > .1 && v > Math.max(0, ...e.slice(Math.max(0, i - 5), i)) * 2.2 && !(i * .002 - out.at(-1) < .03)) out.push(i * .002); }); return out; };
+
+test('a note is a pad and a distance in semitones, and plain pads keep their numbers', () => { for (let pad = 0; pad < 12; pad++) { assert.equal(noteFor(pad, 0), pad); for (let s = -REACH; s <= REACH; s++) { const n = noteFor(pad, s); assert.ok(n < NOTES && padOf(n) === pad && pitchOf(n) === s); } } });
+test('stretch: every key lasts as long and is in tune; on tape a higher key is shorter', () => {
+  const rich = mono(Float32Array.from({ length: SR * 1.5 }, (_, i) => [1, 2, 3].reduce((s, k) => s + .25 / k * Math.sin(2 * Math.PI * 220 * k * i / SR), 0)));
+  for (const keys of [-12, -5, 4, 7, 12]) {
+    const s = setup(rich); s.noteOn(noteFor(0, keys)); const [x] = run(s, 3.2), f = 220 * 2 ** (keys / 12), mid = x.subarray(9600, 57600), pure = [1, 2, 3].reduce((e, k) => e + tone(mid, f * k) ** 2 / 2, 0);
+    assert.ok(Math.abs(lasts(x) - 1.5) < .01, `${keys}: ${lasts(x)}`); assert.ok(pure > .95 * power(mid), `${keys}: ${pure / power(mid)}`);
+    const t = setup(rich, { way: TAPE }); t.noteOn(noteFor(0, keys)); assert.ok(Math.abs(lasts(run(t, 3.2)[0]) - 1.5 / 2 ** (keys / 12)) < .01);
+  }
+});
+test('stretch: untouched, a sound is exactly what was recorded', () => { const s = mono(sine(330, .5)), a = play(setup(s), .6)[0], b = play(setup(s, { way: TAPE }), .6)[0]; a.forEach((v, i) => { if (Math.abs(v - b[i]) > 1e-6) assert.fail(`${i}`); }); });
+test('stretch: speed changes the length and not the pitch, and a part lasts as many beats as asked at any tempo', () => {
+  const s = setup(mono(sine(440, 1)), { pace: -.5 }), [x] = play(s, 2.4); assert.ok(Math.abs(lasts(x) - 2) < .01); assert.ok(tone(x.subarray(9600, 57600), 440) ** 2 / 2 > .95 * power(x.subarray(9600, 57600)));
+  for (const bpm of [80, 120, 174]) { const s = setup(mono(sine(440, 1)), { fit: 3 }); s.setTempo(bpm); assert.ok(Math.abs(lasts(play(s, 3.2)[0]) - 240 / bpm) < .01, `${bpm}`); }
+  const e = new Engine(SR); e.message({ t: 'clock', bpm: 90 }); assert.equal(e.tracks[4].instrument.bpm, 90); e.message({ t: 'tracks', rev: 1, list: [{ id: 'new', type: 'sampler' }] }); assert.equal(e.tracks[0].instrument.bpm, 90);
+});
+test('stretch: attacks stay in time and are heard once', () => {
+  const at = [0, .25, .5, .75, 1.1], x = new Float32Array(SR * 1.5); at.forEach(h => { for (let i = 0; i < 9000; i++) x[Math.round(h * SR) + i] += .8 * Math.sin(i * .05) * Math.exp(-i / 2000); }); const s = mono(x); s.marks = marksOf(s); assert.equal(s.marks.length, 5);
+  for (const keys of [-12, -4, 5, 12]) { const p = setup(s); p.noteOn(noteFor(0, keys)); const heard = strikes(run(p, 1.5)[0]); assert.equal(heard.length, 5, `${keys}: ${heard}`); heard.forEach((h, k) => assert.ok(Math.abs(h - at[k]) < .006, `${keys}: ${h}`)); }
+});
+test('grains: sound for as long as they are held, in tune, evenly loud, and can stand still', () => {
+  const s = mono(sine(300, 1)), tape = power(play(setup(s, { way: TAPE }), .9)[0]);
+  for (const v of [{}, { travel: 0 }, { scatter: 0, dense: 1, travel: .5 }, { scatter: 1 }, { size: 1 }]) { const p = setup(s, { way: GRAINS, ...v }), [l, r] = play(p, 3), late = power(l.subarray(SR * 2)); assert.ok(late > tape * .2 && late < tape * 1.6, `${JSON.stringify(v)} ${late / tape}`); assert.ok(power(r) > tape * .2); p.noteOff(0); run(p, .5); assert.ok(loudest(run(p, .1)[0]) < 1e-3); }
+  const p = setup(s, { way: GRAINS, size: .8 }); p.noteOn(noteFor(0, 12)); const x = run(p, 1)[0]; assert.ok(Math.abs(rises(x) - 600) < 25, `${rises(x)}`);
+});
+test('pads can cut themselves or each other off', () => {
+  const long = mono(sine(200, 2)), sounding = s => s.voices.filter(v => v.pad >= 0).length; let s = setup(long); s.noteOn(0); s.noteOn(noteFor(0, 7)); run(s, .1); assert.equal(sounding(s), 2);
+  s = setup(long, { cut: 1 }); s.noteOn(0); s.noteOn(noteFor(0, 7)); run(s, .1); assert.equal(sounding(s), 1);
+  s = new Sampler(SR); s.assign([long, long, long]); s.set('pad1.cut', 2); s.set('pad2.cut', 2); for (const n of [0, 2, 1]) s.noteOn(n); run(s, .1); assert.deepEqual(s.voices.filter(v => v.pad >= 0).map(v => v.pad).sort(), [1, 2]);
+});
+test('every way of playing survives its extremes', () => { for (const way of [STRETCH, GRAINS]) for (const v of [0, 1]) for (const tune of [-1, 1]) for (const back of [0, 1]) for (const mode of [0, 2]) { const s = setup(mono(sine(400, .2)), { way, start: v / 2, end: .5 + v / 2000, pace: tune, fit: v * 5, mode, back, tune, place: v, travel: v, size: v, dense: v, scatter: v, width: v, sparkle: v, atk: v * .3, rel: v * .3 }); s.set('bend', tune); for (const n of [0, 36, -36]) s.noteOn(noteFor(0, n), 1); assert.ok(run(s, .3)[0].every(Number.isFinite)); s.allNotesOff(); run(s, 1.5); assert.ok(loudest(run(s, .1)[0]) < 1e-3, `${way} ${v} ${tune} ${back} ${mode}`); } });
+test('the note of a sound is found, and a noise has none', () => {
+  for (const rate of [16000, 44100, 48000]) for (const note of [38, 57, 70, 81]) { const hz = 440 * 2 ** ((note - 69) / 12), s = mono(Float32Array.from({ length: rate }, (_, i) => [1, 2, 3, 4].reduce((a, k) => a + Math.sin(2 * Math.PI * hz * k * i / rate + k) / k, 0) * .3 * Math.exp(-i / rate)), rate); assert.ok(Math.abs(findNote(s) - note) < .2, `${rate} ${note} ${findNote(s)}`); }
+  let k = 1; const noise = mono(Float32Array.from({ length: SR }, () => (k = k * 16807 % 2147483647) / 1073741823 - 1)); assert.equal(findNote(noise), null); assert.equal(findNote(mono(new Float32Array(100))), null);
 });

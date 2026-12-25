@@ -18,7 +18,7 @@ export function drawMini(canvas, pattern, type, colour) {
   pattern.steps.forEach((s, i) => s.notes.forEach(x => {
     g.globalAlpha = x.a ? 1 : .35 + .4 * x.c;
     const joined = s.tie ? gap + 1 : 0;
-    g.fillRect(i * sx - joined, h - (x.n - low + .5) * rh - size / 2, sx - gap + joined, size);
+    g.fillRect(i * sx - joined, h - ((lanes ? x.n % lanes : x.n) - low + .5) * rh - size / 2, sx - gap + joined, size);
   }));
   g.globalAlpha = 1;
 }

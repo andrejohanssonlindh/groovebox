@@ -8,7 +8,7 @@
    counts from, so switching mid-bar keeps the place in the bar. */
 export const CHUNK = 16; // samples between checks: a third of a millisecond
 export const SLOTS = 8;
-const MAX_NOTES = 8;
+const MAX_NOTES = 8, MAX_OFFS = 32, MOST = 1024; // MOST: note numbers go up to here, the sampler having the highest
 
 class TrackSequence {
   constructor() {
@@ -18,9 +18,9 @@ class TrackSequence {
     this.muted = false; this.gate = .55;
     this.sounding = new Int16Array(MAX_NOTES); this.count = 0;
     this.rNote = new Int16Array(MAX_NOTES); this.rAccent = new Float32Array(MAX_NOTES); this.rTimes = new Uint8Array(MAX_NOTES); this.rNext = new Uint8Array(MAX_NOTES); this.rCount = 0;
-    this.overlap = false; this.offs = new Float64Array(16).fill(-1); // when each overlapping note ends
+    this.overlap = false; this.offNote = new Int16Array(MAX_OFFS); this.offAt = new Float64Array(MAX_OFFS); this.offs = 0; // overlapping notes that sound, and when each ends
     this.skipStep = -1; this.skipNote = -1;
-    this.pressed = new Float64Array(128).fill(-1); this.pressedSlot = new Int8Array(128); this.pressedAt = new Int16Array(128);
+    this.pressed = new Float64Array(MOST).fill(-1); this.pressedSlot = new Int8Array(MOST); this.pressedAt = new Int16Array(MOST);
   }
   get pattern() { return this.patterns[this.slot]; }
   get length() { const p = this.pattern; return p ? p.bars * 16 : 16; }
@@ -121,7 +121,13 @@ export class Sequencer {
     const t = this.tracks[i];
     for (let k = 0; k < t.count; k++) this.out.noteOff(i, t.sounding[k]);
     t.count = 0; t.rCount = 0;
-    if (t.overlap) for (let n = 0; n < 16; n++) if (t.offs[n] >= 0) { t.offs[n] = -1; this.out.noteOff(i, n); }
+    while (t.offs) this.out.noteOff(i, t.offNote[--t.offs]);
+  }
+  /* An overlapping note ends at a given step. Struck again before that, it gets the new end. */
+  endAt(i, t, note, step) {
+    let k = 0; while (k < t.offs && t.offNote[k] !== note) k++;
+    if (k === MAX_OFFS) { k = 0; for (let j = 1; j < MAX_OFFS; j++) if (t.offAt[j] < t.offAt[k]) k = j; this.out.noteOff(i, t.offNote[k]); } else if (k === t.offs) t.offs++;
+    t.offNote[k] = note; t.offAt[k] = step;
   }
 
   // Playing by hand. While recording, each note is reported with the nearest step.
@@ -166,14 +172,14 @@ export class Sequencer {
       if (this.step === t.skipStep && x.n === t.skipNote) continue;
       if (x.c < 1 && this.chance() >= x.c) continue;
       this.out.noteOn(i, x.n, x.a);
-      if (t.overlap) t.offs[x.n] = this.step + (x.l || 1); else t.sounding[t.count++] = x.n;
+      if (t.overlap) this.endAt(i, t, x.n, this.step + (x.l || 1)); else t.sounding[t.count++] = x.n;
       const times = this.repeat === .5 ? Math.max(2, x.r) : x.r;
       if (times > 1) { const j = t.rCount++; t.rNote[j] = x.n; t.rAccent[j] = x.a; t.rTimes[j] = times; t.rNext[j] = 1; }
     }
   }
 
   midStep(i, t) {
-    if (t.overlap) for (let n = 0; n < 16; n++) if (t.offs[n] >= 0 && this.step + this.pos > t.offs[n] - .03) { t.offs[n] = -1; this.out.noteOff(i, n); }
+    for (let k = t.offs - 1; k >= 0; k--) if (this.step + this.pos > t.offAt[k] - .03) { const n = t.offNote[k]; t.offs--; t.offNote[k] = t.offNote[t.offs]; t.offAt[k] = t.offAt[t.offs]; this.out.noteOff(i, n); }
     for (let j = 0; j < t.rCount; j++) {
       if (t.rNext[j] < t.rTimes[j] && this.pos >= t.rNext[j] / t.rTimes[j]) { t.rNext[j]++; this.out.noteOff(i, t.rNote[j]); this.out.noteOn(i, t.rNote[j], t.rAccent[j]); }
     }

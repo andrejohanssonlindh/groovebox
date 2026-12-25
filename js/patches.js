@@ -141,7 +141,7 @@ export function makeTrack(type, colour = 0, written = 0, first = 0) {
 
 /* An empty jam, or the example with one of each instrument */
 export function newProject(starter = false) {
-  return { version: 8, bpm: 104, swing: .12, age: .4, when: 'bar', click: false, key: 9, scale: 'minor', lock: false, chord: 'triad', effects: { ...EFFECT_DEFAULTS },
+  return { version: 9, bpm: 104, swing: .12, age: .4, when: 'bar', click: false, key: 9, scale: 'minor', lock: false, chord: 'triad', effects: { ...EFFECT_DEFAULTS },
     scenes: fill(starter ? [0, 1, 2].map(s => ({ pick: [s, s, s, s, 0], mutes: Array(5).fill(false) })) : []),
     tracks: starter ? ['drums', 'glod', 'fold', 'poly', 'sampler'].map((type, i) => makeTrack(type, i, SLOTS)) : [] };
 }

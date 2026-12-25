@@ -170,11 +170,22 @@ output,dd,#tempo b{font-variant-numeric:tabular-nums}
 .pad span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pad.empty{background:none;box-shadow:inset 0 0 0 1.5px var(--line);color:var(--soft)}
 .padeditor{display:grid;gap:10px}
-.wave{position:relative;height:110px;background:var(--glaze);border-radius:7px;touch-action:none}
+.wave{position:relative;height:96px;margin-inline:26px;background:var(--glaze);border-radius:7px;touch-action:none}
 .wave canvas{width:100%;height:100%}
 .wave i{position:absolute;top:0;bottom:0;width:4px;margin-left:-2px;border-radius:2px;background:var(--iron)}
 .wave i::after{content:"";position:absolute;left:-8px;bottom:-4px;width:20px;height:20px;border-radius:50%;background:var(--iron)}
+.wave.held{box-shadow:inset 0 0 0 2px var(--lit)}
+.wave u{position:absolute;top:0;bottom:0;width:4px;margin-left:-2px;background:var(--ember);pointer-events:none}
 .padpanel{display:grid;gap:10px}
+.padtitle{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px}
+.padtitle h3{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.about{font-size:14px;line-height:1.25}
+.toolgrid.picks4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.toolgrid.picks2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.picks4 button{padding:4px 2px;font-size:14px}
+.noterow{display:grid;grid-template-columns:64px minmax(0,1fr) 64px;gap:6px}
+.noterow button{min-height:52px;font-size:20px}
+.noterow .pick{font-size:15px}
 .meter{height:10px;border-radius:5px;background:var(--line);overflow:hidden}
 .meter i{display:block;height:100%;background:var(--ember);transform:scaleX(0);transform-origin:0 0}
 .main.live{animation:wait .5s steps(1) infinite}
@@ -312,6 +323,7 @@ dd{margin:0;font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
   .over{height:44px;flex:none}
   .stepgrid{flex:none;grid-template-rows:repeat(2,44px)}
   .surface .keys.keys,.roomy .keys.keys{flex:1;height:auto;min-height:0}
+  .both{flex:1;min-height:0;display:flex;flex-direction:column}
   .surface .pads{flex:1;min-height:0;grid-auto-rows:minmax(44px,1fr)}
   .surface .twelve{grid-template-columns:repeat(6,minmax(0,1fr))}
   .twelve .pad canvas{display:none}

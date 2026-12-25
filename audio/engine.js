@@ -86,8 +86,9 @@ export class Engine {
     this.tracks.forEach((t, k) => { this.seq.tracks[k].overlap = t.type === 'sampler'; });
     for (const t of old) if (!this.tracks.includes(t)) this.leaving.push(t);
     const p = this.place; this.rev = rev; p.slots = list.map(() => 0); p.queued = list.map(() => -1); p.steps = list.map(() => 0); p.borrowed = list.map(() => false);
-    this.forgetSamples(); this.reportStep();
+    this.setTempo(); this.forgetSamples(); this.reportStep();
   }
+  setTempo() { this.delay.setTempo(this.seq.bpm); for (const t of this.tracks) t.instrument.setTempo?.(this.seq.bpm); }
   forgetSamples() { for (const id of this.samples.keys()) if (!this.tracks.some(t => t.samples.includes(id))) this.samples.delete(id); }
 
   message(m) {
@@ -117,7 +118,7 @@ export class Engine {
       case 'borrow': q.borrow(i, m.slot); break;
       case 'giveback': q.giveBack(i); break;
       case 'mute': q.mute(i, m.on); break;
-      case 'clock': for (const k of ['bpm', 'swing', 'when', 'click', 'recording']) if (k in m) q[k] = m[k]; this.delay.setTempo(q.bpm); if (Number.isFinite(m.age)) this.age = m.age; break;
+      case 'clock': for (const k of ['bpm', 'swing', 'when', 'click', 'recording']) if (k in m) q[k] = m[k]; this.setTempo(); if (Number.isFinite(m.age)) this.age = m.age; break;
       case 'play': if (m.on) { this.recorder.clearBars(); q.play(); } else { q.stop(); this.allNotesOff(); } break;
       case 'panic': this.allNotesOff(); break;
       case 'stress': // a count starts or changes the test, null ends it

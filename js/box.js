@@ -4,8 +4,9 @@ import { audio } from './audio.js';
 import { canMove, CONTROLS, fullName, TRACKS } from './controls.js';
 import * as P from './patterns.js';
 import { FACTORY, hasGroove, makeTrack, MOST_TRACKS, newProject, pipesOf } from './patches.js';
+import { PAD_FIELDS } from '../audio/instruments/sampler.js';
 import { addSample, sampleOf } from './samples.js';
-import { makeId } from './sampling.js';
+import { findNote, makeId, marksOf } from './sampling.js';
 
 let store = null;
 const watchers = [], grabs = new Map();
@@ -36,7 +37,7 @@ const sendClock = () => {
 let sentSamples = new Set(); const padIds = new Map(); // by track
 function sendPads(i) {
   const ids = track(i).samples.map(s => s && sampleOf(s.id) ? s.id : null);
-  for (const id of new Set(ids)) if (id && !sentSamples.has(id)) { const { rate, channels, data } = sampleOf(id), own = data.slice(); send({ t: 'sample', id, sample: { rate, channels, data: own } }, [own.buffer]); }
+  for (const id of new Set(ids)) if (id && !sentSamples.has(id)) { const s = sampleOf(id), { rate, channels, data } = s, own = data.slice(), marks = marksOf(s); send({ t: 'sample', id, sample: { rate, channels, data: own, marks } }, [own.buffer, marks.buffer]); }
   padIds.set(track(i).id, ids); keepSamples(); send({ t: 'pads', track: i, ids });
 }
 const keepSamples = () => { for (const id of padIds.keys()) if (!store.project.tracks.some(t => t.id === id)) padIds.delete(id); sentSamples = new Set([...padIds.values()].flat().filter(Boolean)); }; // as the engine does
@@ -287,8 +288,28 @@ export function putSample(i, pad, name, sample, values) {
 export const clearPad = (i, pad) => setPads(i, `Clear pad ${pad + 1}`, [{ pad, sample: null }]);
 /* Spreads parts of one pad's sound over that pad and the ones after it */
 export function slicePad(i, pad, parts) {
-  const t = track(i), { id, name } = t.samples[pad], kept = Object.fromEntries(['tune', 'tone', 'decay', 'level', 'back'].map(f => [f, t.patch[`pad${pad + 1}.${f}`]]));
+  const t = track(i), { id, name } = t.samples[pad], kept = Object.fromEntries(Object.keys(PAD_FIELDS).filter(f => !['start', 'end', 'mode', 'fit', 'root'].includes(f)).map(f => [f, t.patch[`pad${pad + 1}.${f}`]]));
   setPads(i, 'Slice', parts.slice(0, t.samples.length - pad).map(([start, end], k) => ({ pad: pad + k, sample: { id, name: `${name.replace(/ \d+$/, '')} ${k + 1}` }, values: { ...kept, start, end } })));
+}
+/* Moves both ends of the part that plays at once */
+export const movePart = (i, pad, start, end) => store.change('Part', [{ kind: 'patch', track: i, value: { values: { ...track(i).patch, [`pad${pad + 1}.start`]: start, [`pad${pad + 1}.end`]: end }, name: track(i).patchName } }], `part ${i} ${pad}`);
+/* The same sound, with everything set as here, on the next empty pad */
+export function copyPad(i, pad) {
+  const t = track(i), n = t.samples.length, to = t.samples.map((_, k) => (pad + 1 + k) % n).find(k => !t.samples[k]); if (to === undefined) return say('All pads are in use', 'Clear one first');
+  setPads(i, `Copy pad ${pad + 1}`, [{ pad: to, sample: t.samples[pad], values: Object.fromEntries(Object.keys(PAD_FIELDS).map(f => [f, t.patch[`pad${pad + 1}.${f}`]])) }]); say('Copied', `To pad ${to + 1}`);
+}
+/* Which key plays a pad as it is: the note its sound has, tuning included, so that the keys are in tune with the other tracks */
+const notesFound = new Map(); let settled = true, before = 0;
+/* While the ends of a part are being dragged, its note is left as it was, and looked for once they are let go */
+export const settle = on => { settled = on; };
+export function rootOf(i, pad) {
+  const { patch, samples } = track(i), v = f => patch[`pad${pad + 1}.${f}`], s = samples[pad] && sampleOf(samples[pad].id); let root = Math.round(v('root'));
+  if (!root && s && !settled) root = before; else if (!root && s) {
+    const a = Math.min(v('start'), v('end')), b = Math.max(v('start'), v('end')), key = `${samples[pad].id} ${a.toFixed(2)} ${b.toFixed(2)}`;
+    if (!notesFound.has(key)) { if (notesFound.size > 200) notesFound.clear(); notesFound.set(key, Math.round(findNote(s, a, b) ?? 0)); }
+    before = root = notesFound.get(key);
+  }
+  return (root || 60) + Math.round(v('tune') * 24);
 }
 let ear = null;
 /* What the microphone hears, in short blocks, until the returned function is called */

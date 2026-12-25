@@ -45,5 +45,5 @@ export function makePanel(i, chosen, openSheet) {
     el.replaceChildren(moved, ...(type === 'drums' ? drum() : editor ? [editor.el] : SECTIONS[type].map(([title, ...names]) => section(title, names.map(control)))), mix()); show();
   }
   build();
-  return { el, build, show, busy: () => !!el.querySelector('.held'), update(what) { if (what === 'pads') build(); else if (['step', 'patch', 'mix', 'slot', 'variation', 'clock'].includes(what)) show(); } };
+  return { el, build, show, busy: () => !!el.querySelector('.held'), update(what) { if (what === 'pads' || (what === 'patch' && editor?.stale())) build(); else if (['step', 'patch', 'mix', 'slot', 'variation', 'clock'].includes(what)) show(); } };
 }

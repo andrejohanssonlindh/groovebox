@@ -4,7 +4,7 @@ import { TRACKS } from '../controls.js';
 import { hasGroove } from '../patches.js';
 import { h } from './dom.js';
 
-const ABOUT = { drums: 'Kick, snare, hats, toms: eight drum sounds', glod: 'Round and warm. Bass and leads', fold: 'Bright and metallic. Bells and plucks', poly: 'Soft pads and whole chords from one finger', sampler: 'Twelve pads for sounds you record' };
+const ABOUT = { drums: 'Kick, snare, hats, toms: eight drum sounds', glod: 'Round and warm. Bass and leads', fold: 'Bright and metallic. Bells and plucks', poly: 'Soft pads and whole chords from one finger', sampler: 'Record anything and play it on pads, on keys or as grains' };
 const kinds = Object.keys(ABOUT), about = type => h('div', {}, h('h3', {}, TRACKS[type].name), h('p', {}, ABOUT[type]));
 
 /* go(i) opens the new track */

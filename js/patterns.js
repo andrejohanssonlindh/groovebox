@@ -17,7 +17,9 @@ export const addNote = (p, step, n, limit = 8) => edit(p, q => {
   if (s.notes.length >= limit) s.notes.shift();
   s.notes.push(hit(n)); s.tie = 0;
 });
-export const removeNote = (p, step, n) => edit(p, q => { const s = q.steps[step]; s.notes = s.notes.filter(x => x.n !== n); if (!s.notes.length) s.tie = 0; });
+/* n is one note or, on the sampler, all the notes that belong to a pad */
+const among = (n, x) => Array.isArray(n) ? n.includes(x.n) : x.n === n;
+export const removeNote = (p, step, n) => edit(p, q => { const s = q.steps[step]; s.notes = s.notes.filter(x => !among(n, x)); if (!s.notes.length) s.tie = 0; });
 export const setStep = (p, step, notes, tie = 0) => edit(p, q => { q.steps[step] = { tie, notes: notes.map(x => ({ ...x })) }; });
 /* Puts a chord in a step. Steps tied to it follow along, or are emptied when `ties` is false or the chord is. */
 export const setChord = (p, step, notes, ties = true) => edit(p, q => {
@@ -43,8 +45,8 @@ export const setSpan = (p, step, length) => edit(p, q => {
 });
 
 // Brushes: each acts on one step, for one note or for all of them when n is null
-const each = (s, n, fn) => s.notes.forEach(x => { if (n === null || x.n === n) fn(x); });
-export const toggleAccent = (p, step, n = null) => edit(p, q => { const s = q.steps[step], on = s.notes.some(x => (n === null || x.n === n) && x.a); each(s, n, x => { x.a = on ? 0 : 1; }); });
+const each = (s, n, fn) => s.notes.forEach(x => { if (n === null || among(n, x)) fn(x); });
+export const toggleAccent = (p, step, n = null) => edit(p, q => { const s = q.steps[step], on = s.notes.some(x => (n === null || among(n, x)) && x.a); each(s, n, x => { x.a = on ? 0 : 1; }); });
 export const nextChance = (p, step, n = null) => edit(p, q => each(q.steps[step], n, x => { x.c = x.c > .75 ? .75 : x.c > .5 ? .5 : x.c > .25 ? .25 : 1; }));
 export const nextRepeat = (p, step, n = null) => edit(p, q => each(q.steps[step], n, x => { x.r = x.r % 4 + 1; }));
 export const setLength = (p, step, n, l) => edit(p, q => each(q.steps[step], n, x => { if (l > 1) x.l = Math.min(64, l); else delete x.l; }));

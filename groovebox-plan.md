@@ -361,6 +361,12 @@ Song timeline, cloud sync, sharing between users, plugin formats, more than five
 | 2026-12-25 | When an update changes the format of a saved jam, the jam as it was is kept on the phone for a month |
 | 2026-12-25 | Keyboards have one or two rows, chosen beside the key and remembered on the phone. With only the notes of the key shown, all keys are equally wide but the black ones stay black |
 | 2026-12-25 | A bin beside the variations removes the one that plays and moves to the nearest other one. Scenes that used it follow along. Undo brings all of it back. On Jam, holding the variation that plays opens the same tools as Edit |
+| 2026-12-25 | A pad plays in one of three ways. Stretch is the standard one: every key lasts as long. Tape: higher is shorter. Grains: a cloud of small pieces. Pads that were tuned before this update stay on Tape, so old jams sound as they did |
+| 2026-12-25 | Stretch joins the sound where the waves match and plays every attack from its start, so pitches are exact and beats stay sharp. It can last 1 beat to 4 bars and then follows the tempo |
+| 2026-12-25 | A sampler has Keys beside Pads. They play the pad hit last, up to 3 octaves from its own note. That note is found by the box and can be corrected by hand, so samples are in tune with the synths |
+| 2026-12-25 | A pitch belongs to each sampler note in a step, so one pad can play melodies and chords |
+| 2026-12-25 | The wave has a margin, and a handle moves as far as the finger moves, from wherever the finger is. Nobody has to touch the edge of the screen |
+| 2026-12-25 | Android's back gesture closes a sheet, then leads to Jam, and leaves the app only from there. If it came out of a drag, it does nothing |
 
 ---
 
