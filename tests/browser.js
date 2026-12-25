@@ -106,6 +106,11 @@ async function theApp() {
   await page.click('#undo'); await waitLive(page, s => s.slots[1] === 0 && !s.project.tracks[1].variations[3], 'branch undone');
   await press(page, page.locator('#undo'), 600); await page.mouse.up(); await waitLive(page, s => s.slots[1] === 3, 'redone');
 
+  // The strip: an effect lasts as long as the finger
+  const strip = page.locator('.strip button'), engineSteps = async () => { const seen = new Set(); for (let k = 0; k < 14; k++) { seen.add((await jam()).steps[0]); await page.waitForTimeout(60); } return seen.size; };
+  await press(page, strip.nth(0), 700); assert.ok(await engineSteps() <= 2, 'repeating two steps'); await page.mouse.up(); await page.waitForTimeout(300); assert.ok(await engineSteps() > 3, 'running on');
+  await press(page, strip.nth(1), 100); const f = await strip.nth(1).boundingBox(); await page.mouse.move(f.x + 20, f.y - 200, { steps: 5 }); assert.match(await page.locator('#say-value').textContent(), /Thinner/); await page.mouse.up(); assert.equal(await page.locator('.strip .held').count(), 0);
+
   // Mute by holding the track button
   await press(page, track(page, 1), 500); await page.mouse.up(); assert.ok((await jam()).project.tracks[1].muted); await press(page, track(page, 1), 500); await page.mouse.up(); assert.ok(!(await jam()).project.tracks[1].muted);
 
@@ -123,6 +128,9 @@ async function theApp() {
   await waitLive(page, s => s.project.tracks[0].variations[1].steps.slice(0, 8).every(x => x.notes.some(n => n.n === 7)), 'painted'); await page.click('#undo');
   await waitLive(page, s => !s.project.tracks[0].variations[1].steps.slice(0, 8).some(x => x.notes.some(n => n.n === 7)), 'one undo for the stroke');
   assert.ok((await jam()).playing, 'still playing after all that');
+
+  // Effects are part of the jam
+  await view(page, 'sound'); await page.locator('.sound > .choices button').last().click(); await page.locator('.mixrow .pick').nth(1).click(); assert.equal((await jam()).project.effects['reverb.type'], 1);
 
   // It is all there after closing, offline
   await page.waitForTimeout(2300); const kept = (await jam()).project;

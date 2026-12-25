@@ -318,6 +318,10 @@ Song timeline, cloud sync, sharing between users, plugin formats, more than five
 | 2026-12-25 | Turning a knob while recording writes into the variation and leaves the patch alone |
 | 2026-12-25 | Upright, the drum steps show 8 of 16 at a time so they are wide enough to hit; sideways shows all 16 |
 | 2026-12-25 | Look: a tiled stove. Pale glaze, cobalt for what is written, ember only for what is alive right now |
+| 2026-12-25 | The reverb offers both plate and spring until André picks one by ear; the other then goes |
+| 2026-12-25 | Effect settings are tuned so the mix is as loud with effects as without. A compare button plays the jam without them at matched loudness |
+| 2026-12-25 | Step repeat goes round the steps themselves, not recorded audio, and lands where the music would have been |
+| 2026-12-25 | Drop silences the music but lets echoes and reverb ring on |
 
 ---
 

@@ -1,5 +1,5 @@
 /* The project and its history. Nothing here knows about the screen or the audio.
-   Listeners get (kind, track, slot): 'variation', 'patch', 'mix', 'clock', 'jump', 'patches' or 'project'. */
+   Listeners get (kind, track, slot): 'variation', 'patch', 'mix', 'effects', 'clock', 'jump', 'patches' or 'project'. */
 import { newProject } from './patches.js';
 
 const HISTORY = 200, MERGE_MS = 1500;
@@ -46,6 +46,7 @@ export class Store {
 
   // Settings that are easy to put back by hand are not part of undo
   setMix(track, values) { Object.assign(this.project.tracks[track], values); this.emit('mix', track); }
+  setEffects(values) { Object.assign(this.project.effects, values); this.emit('effects'); }
   setClock(values) { Object.assign(this.project, values); this.emit('clock'); }
   audible(i) { const T = this.project.tracks; return !T[i].muted && (!T.some(t => t.solo) || T[i].solo); }
 

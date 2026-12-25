@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 
-const root = new URL('../', import.meta.url), STAGE = '0.2';
+const root = new URL('../', import.meta.url), STAGE = '0.3';
 const source = readFileSync(new URL('sw.js', root), 'utf8');
 
 export const files = [...source.match(/FILES = \[([^\]]*)\]/)[1].matchAll(/'([^']+)'/g)].map(m => m[1] === './' ? 'index.html' : m[1]);

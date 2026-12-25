@@ -7,7 +7,7 @@ import { newProject } from './patches.js';
 
 let store = null;
 const watchers = [], grabs = new Map();
-export const live = { playing: false, step: -1, slots: [0, 0], queued: [-1, -1], steps: [-1, -1], borrowed: [false, false], peaks: [0, 0], recording: false };
+export const live = { playing: false, step: -1, slots: [0, 0], queued: [-1, -1], steps: [-1, -1], borrowed: [false, false], peaks: [0, 0], recording: false, plain: false };
 export const watch = fn => watchers.push(fn);
 const tell = what => watchers.forEach(fn => fn(what));
 
@@ -23,10 +23,11 @@ export const patternOf = i => track(i).variations[live.slots[i]];
 
 const send = m => audio.send(m);
 const sendMutes = () => store.project.tracks.forEach((_, i) => send({ t: 'mute', track: i, on: !store.audible(i) }));
-const sendMix = i => send({ t: 'mix', track: i, level: track(i).level, pan: track(i).pan });
+const sendMix = i => { const { level, pan, drive, duck, delay, reverb } = track(i); send({ t: 'mix', track: i, level, pan, drive, duck, delay, reverb }); };
+const sendEffects = () => send({ t: 'effects', values: store.project.effects });
 const sendClock = () => {
   const { bpm, swing, when, click, age } = store.project;
-  send({ t: 'clock', bpm, swing, when, click, recording: live.recording });
+  send({ t: 'clock', bpm, swing, when, click, age, recording: live.recording });
   store.project.tracks.forEach((_, i) => send({ t: 'set', track: i, name: 'age', value: age }));
 };
 const sendPatch = i => send({ t: 'patch', track: i, values: track(i).patch });
@@ -34,7 +35,7 @@ const sendVariation = (i, slot) => send({ t: 'pattern', track: i, slot, pattern:
 
 function sendProject() {
   store.project.tracks.forEach((t, i) => { sendPatch(i); sendMix(i); for (let s = 0; s < P.SLOTS; s++) sendVariation(i, s); send({ t: 'jump', track: i, slot: t.slot }); });
-  sendMutes(); sendClock();
+  sendMutes(); sendEffects(); sendClock(); send({ t: 'plain', on: live.plain });
 }
 
 export function initBox(theStore) {
@@ -44,6 +45,7 @@ export function initBox(theStore) {
     else if (kind === 'patch') sendPatch(i);
     else if (kind === 'mix') { sendMix(i); sendMutes(); }
     else if (kind === 'clock') sendClock();
+    else if (kind === 'effects') sendEffects();
     else if (kind === 'jump') send({ t: 'jump', track: i, slot: track(i).slot });
     else if (kind === 'project') sendProject();
     tell(kind);
@@ -96,6 +98,11 @@ export function pastePattern(i) { if (canPaste(i)) { editPattern(i, 'Paste', () 
 export function toggleMute(i) { const on = !track(i).muted; store.setMix(i, { muted: on }); say(track(i).type === 'drums' ? 'Drums' : 'Glöd', on ? 'Muted' : 'On'); }
 export function toggleSolo(i) { store.setMix(i, { solo: !track(i).solo }); }
 export const setMix = (i, values) => store.setMix(i, values);
+export const setEffect = (name, value) => store.setEffects({ [name]: value });
+/* Hold an effect on the whole mix. An amount of null lets go. */
+export const perform = (name, amount) => send({ t: 'perform', name, amount });
+/* Plays the jam without any effects, at the same loudness, until switched back */
+export function setPlain(on) { live.plain = on; send({ t: 'plain', on }); tell('effects'); }
 
 // Playing by hand
 export const noteOn = (i, note, accent = 0) => { send({ t: 'on', track: i, note, accent }); };
@@ -134,5 +141,5 @@ export function undo() { const label = store.undo(); say(label ? 'Undid' : 'Noth
 export function redo() { const label = store.redo(); say(label ? 'Did again' : 'Nothing to redo', label || ''); }
 export function newJam() {
   const fresh = newProject(), old = store.project;
-  store.change('New jam', [{ kind: 'project', value: { ...fresh, bpm: old.bpm, swing: old.swing, age: old.age, when: old.when } }]);
+  store.change('New jam', [{ kind: 'project', value: { ...fresh, bpm: old.bpm, swing: old.swing, age: old.age, when: old.when, effects: old.effects } }]);
 }

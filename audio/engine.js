@@ -5,13 +5,21 @@ import { Glod } from './instruments/glod.js';
 import { Limiter } from './limiter.js';
 import { CHUNK, Sequencer } from './sequencer.js';
 import { StressRig } from './stress-rig.js';
+import { Bus } from './effects/bus.js';
+import { TapeDelay } from './effects/delay.js';
+import { Performance } from './effects/performance.js';
+import { Reverb } from './effects/reverb.js';
 
 const INSTRUMENTS = { drums: Drums, glod: Glod };
+const KICK = 0;
+const sat = x => x > 3 ? 1 : x < -3 ? -1 : x * (27 + x * x) / (27 + 9 * x * x);
+const MIX = ['level', 'pan', 'drive', 'duck', 'delay', 'reverb'];
 
 class Track {
   constructor(type, sampleRate) {
     this.instrument = new INSTRUMENTS[type](sampleRate);
-    this.level = this.levelS = .8; this.pan = this.panS = .5; this.peak = 0;
+    // What the mix knobs say, and the same values gliding after them
+    this.mix = { level: .8, pan: .5, drive: 0, duck: 0, delay: 0, reverb: 0 }; this.now = { ...this.mix }; this.peak = 0; this.warm = 0;
     this.patch = {};          // what the knobs say, to return to when recorded movement ends
     this.grabbed = new Set(); // knobs under a finger, which recorded movement leaves alone
     this.moving = null;       // the movement now in charge of some knobs
@@ -26,12 +34,21 @@ export class Engine {
     this.tracks = types.map(t => new Track(t, sampleRate));
     this.limiter = new Limiter(sampleRate);
     this.rig = null;
+    const chunk = () => new Float32Array(CHUNK);
+    this.mixL = chunk(); this.mixR = chunk(); this.plainL = chunk(); this.plainR = chunk();
+    this.echoL = chunk(); this.echoR = chunk(); this.roomL = chunk(); this.roomR = chunk();
+    this.delay = new TapeDelay(sampleRate); this.reverb = new Reverb(sampleRate); this.bus = new Bus(sampleRate); this.performance = new Performance(sampleRate);
+    this.drums = types.indexOf('drums'); this.age = .4;
+    this.kick = 0; this.dip = 0;               // set by each kick, followed by ducking
+    this.throwing = 0; this.throwS = 0; this.dropping = 0; this.dropS = 0;
+    this.plain = 0; this.plainS = 0;           // 1 plays the mix without any effects, for comparing
+    this.loudWet = this.loudPlain = 1e-4;
     this.clickLevel = 0; this.clickPhase = 0; this.clickHz = 0;
     this.onevent = () => {};
     this.place = { t: 'step', playing: false, step: -1, slots: types.map(() => 0), queued: types.map(() => -1), steps: types.map(() => 0), borrowed: types.map(() => false) };
     this.event = { t: 'recorded', kind: '', track: 0, slot: 0, note: 0, step: 0, length: 0 };
     this.seq = new Sequencer(sampleRate, types.length, {
-      noteOn: (i, note, accent) => this.tracks[i].instrument.noteOn(note, accent),
+      noteOn: (i, note, accent) => this.strike(i, note, accent),
       noteOff: (i, note) => this.tracks[i].instrument.noteOff(note),
       step: () => this.reportStep(),
       click: first => { this.clickLevel = .25; this.clickPhase = 0; this.clickHz = first ? 1900 : 1300; },
@@ -49,21 +66,24 @@ export class Engine {
     const i = m.track || 0, track = this.tracks[i], q = this.seq;
     if (!track) return;
     switch (m.t) {
-      case 'on': track.instrument.noteOn(m.note, m.accent || 0); q.pressed(i, m.note); break;
+      case 'on': this.strike(i, m.note, m.accent || 0); q.pressed(i, m.note); break;
       case 'off': track.instrument.noteOff(m.note); q.lifted(i, m.note); break;
       case 'set': this.setPatch(track, m.name, m.value); break;
       case 'patch': for (const k in m.values) this.setPatch(track, k, m.values[k]); break;
       case 'touch': track.instrument.set(m.name, m.value); break; // heard now, without changing the patch
       case 'bend': track.instrument.set('bend', m.value); break;
       case 'grab': if (m.on) track.grabbed.add(m.name); else track.grabbed.delete(m.name); if (m.on) track.instrument.set(m.name, track.patch[m.name]); break;
-      case 'mix': if (Number.isFinite(m.level)) track.level = m.level; if (Number.isFinite(m.pan)) track.pan = m.pan; break;
+      case 'mix': for (const k of MIX) if (Number.isFinite(m[k])) track.mix[k] = m[k]; break;
+      case 'effects': for (const k in m.values) this.setEffect(k, m.values[k]); break;
+      case 'perform': this.perform(m.name, m.amount); break;
+      case 'plain': this.plain = m.on ? 1 : 0; break;
       case 'pattern': q.tracks[i].patterns[m.slot] = m.pattern; break;
       case 'queue': q.queue(i, m.slot); break;
       case 'jump': q.jump(i, m.slot); break;
       case 'borrow': q.borrow(i, m.slot); break;
       case 'giveback': q.giveBack(i); break;
       case 'mute': q.mute(i, m.on); break;
-      case 'clock': for (const k of ['bpm', 'swing', 'when', 'click', 'recording']) if (k in m) q[k] = m[k]; break;
+      case 'clock': for (const k of ['bpm', 'swing', 'when', 'click', 'recording']) if (k in m) q[k] = m[k]; this.delay.setTempo(q.bpm); if (Number.isFinite(m.age)) this.age = m.age; break;
       case 'play': if (m.on) q.play(); else { q.stop(); this.allNotesOff(); } break;
       case 'panic': this.allNotesOff(); break;
       case 'stress': // a count starts or changes the test, null ends it
@@ -71,6 +91,26 @@ export class Engine {
         else { q.stop(); this.rig ||= new StressRig(this.sr, this.blockSize); this.rig.setCount(m.count); }
         break;
     }
+  }
+
+  strike(i, note, accent) {
+    if (i === this.drums && note === KICK) this.kick = 1;
+    this.tracks[i].instrument.noteOn(note, accent);
+  }
+
+  setEffect(name, value) {
+    if (!Number.isFinite(value)) return;
+    if (name === 'glue' || name === 'tape') this.bus[name] = value;
+    else { const at = name.indexOf('.'), unit = name.slice(0, at); if (unit === 'delay' || unit === 'reverb') this[unit].set(name.slice(at + 1), value); }
+  }
+
+  /* An amount of null lets go */
+  perform(name, amount) {
+    const off = amount === null;
+    if (name === 'repeat') this.seq.setRepeat(off ? 0 : amount);
+    else if (name === 'filter' || name === 'crush') this.performance[name] = off ? 0 : amount;
+    else if (name === 'throw') { this.throwing = off ? 0 : amount; this.delay.boost = off ? 0 : .8; }
+    else if (name === 'drop') this.dropping = off ? 0 : 1;
   }
 
   allNotesOff() { for (const t of this.tracks) t.instrument.allNotesOff(); }
@@ -108,22 +148,50 @@ export class Engine {
   }
 
   renderTracks(left, right, n) {
+    const { mixL, mixR, plainL, plainR, echoL, echoR, roomL, roomR } = this;
     for (let from = 0, c = 0; from < n; from += CHUNK, c++) {
       this.seq.advance(CHUNK);
+      mixL.fill(0); mixR.fill(0); plainL.fill(0); plainR.fill(0); echoL.fill(0); echoR.fill(0); roomL.fill(0); roomR.fill(0);
+      this.kick *= .9982; this.dip += (this.kick * this.kick - this.dip) * (this.kick * this.kick > this.dip ? .12 : .06); // about 3 ms down, a fifth of a second back
+      this.throwS += (this.throwing - this.throwS) * .06; this.dropS += (this.dropping - this.dropS) * .08;
+      const open = 1 - this.dropS, sag = 1 - this.dip * this.age * .05; // the supply sags a little under each kick
       for (let i = 0; i < this.tracks.length; i++) {
-        const t = this.tracks[i], part = this.parts[c];
+        const t = this.tracks[i], part = this.parts[c], v = t.now;
         this.move(i);
         t.instrument.render(part, CHUNK);
-        t.levelS += (t.level - t.levelS) * .03; t.panS += (t.pan - t.panS) * .03;
-        const g = t.levelS * t.levelS * 1.5, gl = g * Math.cos(t.panS * Math.PI / 2), gr = g * Math.sin(t.panS * Math.PI / 2);
+        for (let k = 0; k < MIX.length; k++) v[MIX[k]] += (t.mix[MIX[k]] - v[MIX[k]]) * .03;
+        const g = v.level * v.level * 1.5, pl = Math.cos(v.pan * Math.PI / 2) * g, pr = Math.sin(v.pan * Math.PI / 2) * g;
+        const pre = 1 + v.drive * v.drive * 11, post = Math.pow(pre, .27 * v.drive - .8), soft = 1 - .45 * v.drive, wet = Math.min(1, v.drive * 6);
+        const duck = (1 - v.duck * this.dip) * sag * open, echo = v.delay * v.delay * 1.8 + this.throwS * .8, room = v.reverb * v.reverb * 1.3 + this.age * .012; // tracks leak into the room
         let peak = 0;
-        for (let j = 0; j < CHUNK; j++) { const x = part[j], a = x < 0 ? -x : x; if (a > peak) peak = a; left[from + j] += x * gl; right[from + j] += x * gr; }
+        for (let j = 0; j < CHUNK; j++) {
+          const x = part[j], a = x < 0 ? -x : x; if (a > peak) peak = a;
+          plainL[j] += x * pl; plainR[j] += x * pr;
+          t.warm += (sat(x * pre + .08 * v.drive) * post - t.warm) * soft;
+          const y = (x + (t.warm - x) * wet) * duck, l = y * pl, r = y * pr;
+          mixL[j] += l; mixR[j] += r; echoL[j] += l * echo; echoR[j] += r * echo; roomL[j] += l * room; roomR[j] += r * room;
+        }
         if (peak > t.peak) t.peak = peak;
       }
+      this.delay.process(echoL, echoR, mixL, mixR, CHUNK);
+      this.reverb.process(roomL, roomR, mixL, mixR, CHUNK);
+      this.performance.process(mixL, mixR, CHUNK);
+      this.bus.process(mixL, mixR, CHUNK);
+      this.compare(left, right, from);
       if (this.clickLevel > .001) for (let j = 0; j < CHUNK; j++) {
         this.clickPhase += this.clickHz / this.sr; const x = Math.sin(6.28318 * this.clickPhase) * this.clickLevel; this.clickLevel *= .9975;
         left[from + j] += x; right[from + j] += x;
       }
     }
+  }
+
+  /* Hands over the finished mix, or the same music without effects at the same loudness, so the ear compares sound and not volume */
+  compare(left, right, from) {
+    const { mixL, mixR, plainL, plainR } = this; let wet = 0, plain = 0;
+    for (let j = 0; j < CHUNK; j++) { wet += mixL[j] * mixL[j] + mixR[j] * mixR[j]; plain += plainL[j] * plainL[j] + plainR[j] * plainR[j]; }
+    if (plain > 1e-6 && !this.dropping) { this.loudWet += (wet - this.loudWet) * .00015; this.loudPlain += (plain - this.loudPlain) * .00015; }
+    this.plainS += (this.plain - this.plainS) * .03;
+    const match = Math.max(.4, Math.min(2.5, Math.sqrt(this.loudWet / this.loudPlain))) * this.plainS, keep = 1 - this.plainS;
+    for (let j = 0; j < CHUNK; j++) { left[from + j] = mixL[j] * keep + plainL[j] * match; right[from + j] = mixR[j] * keep + plainR[j] * match; }
   }
 }

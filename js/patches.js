@@ -66,7 +66,17 @@ function starterGlod() {
   return fill([a, b, c]);
 }
 
+/* Where every mix and effect knob starts. Measured so that the mix is as loud with effects as without. */
+export const MIX_DEFAULTS = {
+  drums: { level: .8, pan: .5, drive: .25, duck: 0, delay: 0, reverb: .22 },
+  glod: { level: .8, pan: .5, drive: .25, duck: .35, delay: .4, reverb: .32 }
+};
+export const EFFECT_DEFAULTS = {
+  'delay.time': 2, 'delay.repeats': .45, 'delay.tone': .5, 'delay.wobble': .3,
+  'reverb.type': 0, 'reverb.decay': .45, 'reverb.tone': .5, glue: .45, tape: .35
+};
+
 export function newProject(starter = false) {
-  const track = (type, variations) => ({ type, patch: { ...FACTORY[type][0].values }, patchName: FACTORY[type][0].name, level: .8, pan: .5, muted: false, solo: false, slot: 0, variations });
-  return { version: 1, bpm: 104, swing: .12, age: .4, when: 'bar', click: false, tracks: [track('drums', starter ? starterDrums() : fill([])), track('glod', starter ? starterGlod() : fill([]))] };
+  const track = (type, variations) => ({ type, patch: { ...FACTORY[type][0].values }, patchName: FACTORY[type][0].name, ...MIX_DEFAULTS[type], muted: false, solo: false, slot: 0, variations });
+  return { version: 2, bpm: 104, swing: .12, age: .4, when: 'bar', click: false, effects: { ...EFFECT_DEFAULTS }, tracks: [track('drums', starter ? starterDrums() : fill([])), track('glod', starter ? starterGlod() : fill([]))] };
 }

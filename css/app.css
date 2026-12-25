@@ -76,6 +76,11 @@ output,dd,#tempo b{font-variant-numeric:tabular-nums}
 @keyframes wait{0%{box-shadow:inset 0 0 0 4px var(--ember)}50%{box-shadow:inset 0 0 0 1.5px var(--line)}}
 .when{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:10px}
 
+/* Held effects */
+.strip{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+.strip button{min-height:56px;padding:0;background:none;box-shadow:inset 0 0 0 2px var(--iron);touch-action:none}
+.strip .held{background:var(--ember);color:var(--on-ember);box-shadow:none}
+
 /* Play */
 .pads{display:grid;grid-template:repeat(4,1fr)/repeat(2,1fr)}
 .pad{min-height:0;font-size:19px;display:flex;align-items:flex-end;padding:12px;touch-action:none}
@@ -99,7 +104,8 @@ output,dd,#tempo b{font-variant-numeric:tabular-nums}
 .pages{flex:1;display:flex;gap:5px}
 .pages button{flex:1;padding:0;max-width:72px}
 .pages .now{box-shadow:inset 0 -5px 0 var(--ember)}
-.steps>.choices{font-size:15px}
+.steps>.choices,.sound>.choices{font-size:15px}
+.sound>.choices{grid-auto-columns:auto}
 .body{flex:1;min-height:0;display:flex;flex-direction:column;gap:var(--gap)}
 .drumgrid{flex:1;min-height:0;display:grid;grid-template:repeat(8,minmax(0,1fr))/56px repeat(var(--cols),minmax(0,1fr));gap:4px;touch-action:none}
 .drumgrid button{min-height:0;padding:0}
@@ -153,9 +159,12 @@ background:radial-gradient(circle,var(--tile) 0 55%,transparent 56%),conic-gradi
 .save{display:flex;gap:6px}
 .save input{flex:1;min-width:0;height:48px;border:1.5px solid var(--iron);border-radius:7px;background:var(--glaze);padding:0 12px;user-select:text;-webkit-user-select:text}
 .save button{min-height:48px}
-.mix{display:grid;gap:18px}
-.mix section{display:grid;grid-template-columns:minmax(90px,1fr) repeat(2,84px);align-items:center;gap:12px}
-.mix section+section{border-top:1.5px solid var(--line);padding-top:16px}
+.mix{display:grid;gap:12px}
+.mix section{display:grid;gap:8px}
+.mix section+section{border-top:1.5px solid var(--line);padding-top:12px}
+.mixrow{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px 6px;align-items:center}
+.mixrow.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+.compare{width:100%}
 
 /* Sheets and the start screen */
 #shade{position:fixed;inset:0;background:rgb(29 43 40/.35);z-index:2}
@@ -211,7 +220,7 @@ dd{margin:0;font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
   #views{grid-area:1/1/4/2;grid-template:repeat(4,1fr)/72px}
   #views button{border-top:0;border-left:4px solid var(--line);text-align:left;padding-left:9px}
   .jam{display:grid;grid-template:minmax(0,1fr) auto/1fr 1fr;column-gap:14px}
-  .when{grid-column:1/3}
+  .strip button{min-height:44px}
   .pads{grid-template:repeat(2,1fr)/repeat(4,1fr)}
   .steps{display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) minmax(0,1.1fr)}
   .steps .body{grid-column:1/3}
@@ -226,11 +235,10 @@ dd{margin:0;font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
   .panel.osc{border:0;padding:0}
   .sounds button{min-height:52px}
   .patches{grid-template-columns:repeat(4,1fr);grid-column:1/-1}
-  .mix{grid-template-columns:repeat(3,1fr);grid-column:1/-1}
-  .mix section{grid-template-columns:repeat(2,1fr);align-content:start}
-  .mix h3{grid-column:1/3;text-align:center}
+  .mix{grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px 18px;grid-column:1/-1}
+  .mix section{align-content:start}
   .mix section+section{border-top:0;padding-top:0}
-  .mix section:last-child .knob{grid-column:1/3}
+  .compare{grid-column:1/-1;min-height:44px}
   #sheet{padding-top:12px;gap:8px}
   .tools{gap:8px}
   #start{gap:10px}

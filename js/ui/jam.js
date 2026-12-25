@@ -3,6 +3,7 @@ import * as box from '../box.js';
 import { isEmpty, LETTERS, SLOTS } from '../patterns.js';
 import { choices, h, pressed, tapOrHold } from './dom.js';
 import { drawMini } from './mini.js';
+import { makeStrip } from './strip.js';
 
 export const TRACK_NAMES = { drums: 'Drums', glod: 'Glöd' };
 
@@ -23,7 +24,8 @@ export function makeJam() {
     return { el, tiles, mute, solo };
   });
   const when = choices('When a variation takes over', [['now', 'Now'], ['beat', 'Beat'], ['bar', 'Bar'], ['end', 'End']], v => box.setClock({ when: v }));
-  const el = h('div', { class: 'view jam' }, blocks.map(b => b.el), h('div', { class: 'when' }, h('span', {}, 'Change on'), when));
+  const strip = makeStrip();
+  const el = h('div', { class: 'view jam' }, blocks.map(b => b.el), h('div', { class: 'when' }, h('span', {}, 'Change on'), when), strip.el);
 
   let drawn = [];
   const showTiles = () => blocks.forEach((b, i) => b.tiles.forEach((tile, slot) => {
@@ -45,7 +47,7 @@ export function makeJam() {
   const showMix = () => blocks.forEach((b, i) => { const t = box.track(i); pressed(b.mute, t.muted); pressed(b.solo, t.solo); b.el.classList.toggle('silent', !box.saved().audible(i)); });
   const all = () => { drawn = []; showTiles(); showPlaces(); showMix(); when.show(box.project().when); };
   return {
-    el, show: all,
+    el, show: all, hide: strip.letGo,
     update(what) {
       if (what === 'step') showPlaces();
       else if (what === 'slot' || what === 'variation') { showTiles(); showPlaces(); }

@@ -1,7 +1,7 @@
 /* Sound: the full panel for the selected track, its patches, and the mix. */
 import * as box from '../box.js';
-import { CONTROLS, percent, SOUND_KEYS, SOUND_NAMES } from '../controls.js';
-import { FACTORY } from '../patches.js';
+import { CONTROLS, EFFECTS, percent, SOUND_KEYS, SOUND_NAMES } from '../controls.js';
+import { EFFECT_DEFAULTS, FACTORY, MIX_DEFAULTS } from '../patches.js';
 import { choices, h, pressed } from './dom.js';
 import { TRACK_NAMES } from './jam.js';
 import { makeKnob } from './knob.js';
@@ -27,7 +27,7 @@ export function makeSound(i) {
     first: () => drums ? drumPanel() : [grid(5, ['cut', 'emp', 'cont', 'trk', 'drv', 'atk', 'dec', 'sus', 'glide', 'vol'].map(control)), grid(2, control('rel'), control('mode'))],
     osc: () => [1, 2, 3].map(n => { const g = grid(5, ['on', 'oct', 'wav', 'tun', 'lvl'].map(f => control(`o${n}${f}`))); g.classList.add('osc'); return g; }),
     wobble: () => [grid(4, ['rate', 'depth', 'noise', 'gate'].map(control)), grid(2, ['lwav', 'pink', 'lpit', 'lflt'].map(control))],
-    patches: patchList, mix: mixPanel
+    patches: patchList, mix: mixPanel, effects: effectsPanel
   };
   function drumPanel() {
     const panel = h('div', { class: 'swap' });
@@ -44,19 +44,31 @@ export function makeSound(i) {
     const save = h('form', { class: 'save', onsubmit: e => { e.preventDefault(); let n = name.value.trim(); if (!n) return name.focus(); if (FACTORY[type].some(p => p.name === n)) n += ' 2'; box.saved().savePatch(i, n); name.value = ''; name.blur(); box.say('Saved', n); } }, name, h('button', { class: 'strong' }, 'Save sound'));
     list.show = fill; parts.push(list); fill(); return [list, save];
   }
+  const centre = v => Math.abs(v - .5) < .02 ? 'Centre' : `${Math.round(Math.abs(v - .5) * 200)}% ${v < .5 ? 'left' : 'right'}`;
   function mixPanel() {
-    const knobs = box.project().tracks.map((_, k) => {
-      const make = (label, key, read, reset) => { const el = makeKnob({ label, read, get: () => box.track(k)[key], set: v => box.setMix(k, { [key]: v }), reset: () => reset, say: (l, v) => box.say(`${TRACK_NAMES[box.track(k).type]} ${l.toLowerCase()}`, v) }); parts.push(el); return el; };
-      return h('section', {}, h('h3', {}, TRACK_NAMES[box.track(k).type]), make('Level', 'level', percent, .8), make('Pan', 'pan', v => Math.abs(v - .5) < .02 ? 'Centre' : `${Math.round(Math.abs(v - .5) * 200)}% ${v < .5 ? 'left' : 'right'}`, .5));
-    });
+    return [h('div', { class: 'mix' }, box.project().tracks.map((t, k) => {
+      const make = (label, key, read = percent) => { const el = makeKnob({ label, read, get: () => box.track(k)[key], set: v => box.setMix(k, { [key]: v }), reset: () => MIX_DEFAULTS[t.type][key], say: (l, v) => box.say(`${TRACK_NAMES[t.type]} ${l.toLowerCase()}`, v) }); parts.push(el); return el; };
+      return h('section', {}, h('h3', {}, TRACK_NAMES[t.type]), h('div', { class: 'mixrow' },
+        make('Level', 'level'), make('Pan', 'pan', centre), make('Drive', 'drive'), make('Delay', 'delay'), make('Reverb', 'reverb'), t.type === 'drums' ? null : make('Duck', 'duck')));
+    }))];
+  }
+  function effectsPanel() {
+    const make = k => {
+      const c = EFFECTS[k], get = () => box.project().effects[k]; let el;
+      if (c.kind === 'knob') el = makeKnob({ ...c, get, set: v => box.setEffect(k, v), reset: () => EFFECT_DEFAULTS[k], say: (l, v) => box.say(c.unit ? `${c.unit} ${l.toLowerCase()}` : l, v) });
+      else { const value = h('b'); el = h('button', { type: 'button', class: 'pick', onclick: () => { const v = (get() + 1) % c.options.length; box.setEffect(k, v); box.say(c.label, c.read(v)); } }, h('span', {}, c.label), value); el.show = () => { value.textContent = c.read(get()); }; }
+      parts.push(el); return el;
+    };
     const age = makeKnob({ label: 'Age', read: AGES, get: () => box.project().age, set: v => box.setClock({ age: v }), reset: () => .4, say: box.say }); parts.push(age);
-    return [h('div', { class: 'mix' }, knobs, h('section', {}, h('h3', {}, 'Whole box'), age))];
+    const compare = h('button', { type: 'button', class: 'flip compare', onclick: () => { box.setPlain(!box.live.plain); box.say('Effects', box.live.plain ? 'Off' : 'On'); } }); compare.show = () => { compare.textContent = box.live.plain ? 'Effects are off. Tap to bring them back' : 'Compare without effects'; pressed(compare, box.live.plain); }; parts.push(compare);
+    const unit = (title, ...items) => h('section', {}, h('h3', {}, title), h('div', { class: 'mixrow four' }, items));
+    return [h('div', { class: 'mix' }, unit('Tape delay', ...['time', 'repeats', 'tone', 'wobble'].map(k => make(`delay.${k}`))), unit('Reverb', ...['type', 'decay', 'tone'].map(k => make(`reverb.${k}`))), unit('Whole mix', make('glue'), make('tape'), age)), compare];
   }
 
-  const tabs = choices('Panel', drums ? [['first', 'Sounds'], ['patches', 'Kits'], ['mix', 'Mix']] : [['first', 'Filter'], ['osc', 'Osc'], ['wobble', 'Wobble'], ['patches', 'Patches'], ['mix', 'Mix']], v => { tab = v; build(); });
+  const tabs = choices('Panel', drums ? [['first', 'Sounds'], ['patches', 'Kits'], ['mix', 'Mix'], ['effects', 'Effects']] : [['first', 'Filter'], ['osc', 'Osc'], ['wobble', 'Wobble'], ['patches', 'Patches'], ['mix', 'Mix'], ['effects', 'Effects']], v => { tab = v; build(); });
   const body = h('div', { class: 'body' }), el = h('div', { class: 'view sound' }, tabs, body);
   function build() { parts = []; body.replaceChildren(...pages[tab]()); tabs.show(tab); show(); }
   const show = () => parts.forEach(p => p.show());
   build();
-  return { el, show, update(what) { if (['step', 'patch', 'mix', 'clock', 'project', 'patches', 'slot'].includes(what)) { if (what === 'step' && (tab === 'patches' || tab === 'mix')) return; show(); } } };
+  return { el, show, update(what) { if (['step', 'patch', 'mix', 'effects', 'clock', 'project', 'patches', 'slot'].includes(what)) { if (what === 'step' && ['patches', 'mix', 'effects'].includes(tab)) return; show(); } } };
 }

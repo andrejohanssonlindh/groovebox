@@ -31,10 +31,19 @@ export class Sequencer {
     this.tracks = Array.from({ length: tracks }, () => new TrackSequence());
     this.bpm = 104; this.swing = 0; this.when = 'bar'; this.click = false; this.recording = false;
     this.playing = false; this.step = -1; this.pos = 0;
+    this.repeat = 0; this.repeatFrom = 0;
   }
 
   chance() { let x = this.seed; x ^= x << 13; x ^= x >>> 17; x ^= x << 5; this.seed = x; return (x >>> 0) / 4294967296; }
-  place(t) { return ((this.step - t.origin) % t.length + t.length) % t.length; }
+  place(t) { return ((this.heard() - t.origin) % t.length + t.length) % t.length; }
+
+  /* Step repeat: the clock runs on underneath while the last 4, 2 or 1 steps go round, or half a step.
+     Letting go lands where the music would have been. */
+  setRepeat(steps) { if (steps && !this.repeat) this.repeatFrom = this.step; this.repeat = this.playing && this.step >= 0 ? steps : 0; }
+  heard() {
+    if (!this.repeat) return this.step;
+    const n = Math.max(1, this.repeat), start = Math.floor(this.repeatFrom / n) * n; return start + (this.step - start) % n;
+  }
 
   play() {
     if (this.playing) return;
@@ -42,7 +51,7 @@ export class Sequencer {
     for (const t of this.tracks) t.origin = 0;
   }
   stop() {
-    this.playing = false; this.pos = 0;
+    this.playing = false; this.pos = 0; this.repeat = 0;
     this.tracks.forEach((t, i) => {
       this.release(i); t.pressed.fill(-1); t.skipStep = -1;
       if (t.borrowing) this.giveBack(i);
@@ -102,7 +111,7 @@ export class Sequencer {
   startStep() {
     for (let i = 0; i < this.tracks.length; i++) {
       const t = this.tracks[i];
-      if (t.queued >= 0 && (this.when === 'now' || (this.when === 'beat' && this.step % 4 === 0) || (this.when === 'bar' && this.step % 16 === 0) || (this.when === 'end' && this.place(t) === 0)))
+      if (t.queued >= 0 && (this.when === 'now' || (this.when === 'beat' && this.step % 4 === 0) || (this.when === 'bar' && this.step % 16 === 0) || (this.when === 'end' && ((this.step - t.origin) % t.length) === 0)))
         this.switchTo(i, t.queued, false);
       this.startTrack(i, t);
     }
@@ -123,7 +132,8 @@ export class Sequencer {
       if (this.step === t.skipStep && x.n === t.skipNote) continue;
       if (x.c < 1 && this.chance() >= x.c) continue;
       this.out.noteOn(i, x.n, x.a); t.sounding[t.count++] = x.n;
-      if (x.r > 1) { const j = t.rCount++; t.rNote[j] = x.n; t.rAccent[j] = x.a; t.rTimes[j] = x.r; t.rNext[j] = 1; }
+      const times = this.repeat === .5 ? Math.max(2, x.r) : x.r;
+      if (times > 1) { const j = t.rCount++; t.rNote[j] = x.n; t.rAccent[j] = x.a; t.rTimes[j] = times; t.rNext[j] = 1; }
     }
   }
 

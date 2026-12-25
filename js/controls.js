@@ -28,6 +28,13 @@ const OWN_NAMES = { punch: 'Punch', wires: 'Wires', spread: 'Spread', grit: 'Gri
 const DRUMS = {};
 for (const s of SOUNDS) for (const [f, label] of [['tune', 'Tune'], ['decay', 'Decay'], ['tone', 'Tone'], ['own', OWN_NAMES[OWN[s]]], ['level', 'Level']]) DRUMS[`${s}.${f}`] = { ...knob(label), sound: SOUND_NAMES[s] };
 
+const of = (unit, control) => ({ ...control, unit });
+export const EFFECTS = {
+  'delay.time': pick('Time', ['1 step', '2 steps', '3 steps', '1 beat', '6 steps', '2 beats']), 'delay.repeats': of('Delay', knob('Repeats')), 'delay.tone': of('Delay', knob('Tone')), 'delay.wobble': of('Delay', knob('Wobble')),
+  'reverb.type': pick('Kind', ['Plate', 'Spring']), 'reverb.decay': of('Reverb', knob('Length')), 'reverb.tone': of('Reverb', knob('Tone')),
+  glue: knob('Glue'), tape: knob('Tape')
+};
+
 export const CONTROLS = { glod: GLOD, drums: DRUMS };
 export const SOUND_KEYS = SOUNDS;
 /* What the readout calls a control, with its sound where the label alone is not enough */
