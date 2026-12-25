@@ -1,6 +1,6 @@
 /* Turning a capture or a jam into a file, and reading a jam back. */
 import { CONTROLS, EFFECTS, TRACKS } from './controls.js';
-import { FACTORY, newProject } from './patches.js';
+import { FACTORY, makeTrack, MOST_TRACKS, newProject } from './patches.js';
 import { CHORDS, SCALES } from './harmony.js';
 import { SLOTS } from './patterns.js';
 import { LONGEST } from './sampling.js';
@@ -63,17 +63,18 @@ export function readBackup(buffer) {
   let saved; try { saved = upgrade(file); } catch { return null; }
   if (!saved || !Array.isArray(saved.project.tracks)) return null;
   const g = saved.project, base = newProject();
+  const places = g.tracks.map((t, k) => Object.hasOwn(FACTORY, String(t?.type)) ? k : -1).filter(k => k >= 0).slice(0, MOST_TRACKS), given = places.map(k => g.tracks[k]);
   const project = {
     ...base, bpm: whole(g.bpm, 40, 220, base.bpm), swing: number(g.swing, 0, 1, 0), age: number(g.age, 0, 1, .4), when: ['now', 'beat', 'bar', 'end'].includes(g.when) ? g.when : 'bar', click: !!g.click,
     key: whole(g.key, 0, 11, 9), scale: Object.hasOwn(SCALES, String(g.scale)) ? g.scale : 'minor', lock: !!g.lock, chord: Object.hasOwn(CHORDS, String(g.chord)) ? g.chord : 'triad',
     effects: fields(g.effects, base.effects, k => EFFECTS[k]),
-    tracks: base.tracks.map(t => {
-      const s = g.tracks.find(x => x?.type === t.type); if (!s) return t;
-      const { level, pan, drive, duck, delay, reverb } = t;
-      return { ...t, ...fields(s, { level, pan, drive, duck, delay, reverb }, () => null), patch: patchOf(s.patch, t.type), patchName: name(s.patchName), muted: !!s.muted, solo: !!s.solo, slot: whole(s.slot, 0, SLOTS - 1, 0), variations: t.variations.map((_, i) => pattern(s.variations?.[i], t.type)),
+    tracks: given.map((s, n) => {
+      const t = makeTrack(s.type, n), { level, pan, drive, duck, delay, reverb } = t;
+      return { ...t, ...fields(s, { level, pan, drive, duck, delay, reverb }, () => null), colour: whole(s.colour, 0, MOST_TRACKS - 1, n), id: /^[a-z0-9]{8,40}$/.test(s.id) && given.findIndex(x => x.id === s.id) === n ? s.id : t.id,
+        patch: patchOf(s.patch, t.type), patchName: name(s.patchName), muted: !!s.muted, solo: !!s.solo, slot: whole(s.slot, 0, SLOTS - 1, 0), variations: t.variations.map((_, i) => pattern(s.variations?.[i], t.type)),
         ...(t.samples && { samples: t.samples.map((_, i) => { const x = s.samples?.[i]; return x && sounds.has(x.id) ? { id: x.id, name: name(x.name) } : null; }) }) };
     }),
-    scenes: base.scenes.map((_, i) => { const s = g.scenes?.[i]; return s && Array.isArray(s.pick) ? { pick: base.tracks.map((_, k) => whole(s.pick[k], 0, SLOTS - 1, 0)), mutes: base.tracks.map((_, k) => !!s.mutes?.[k]) } : null; })
+    scenes: base.scenes.map((_, i) => { const s = g.scenes?.[i]; return s && Array.isArray(s.pick) ? { pick: places.map(k => whole(s.pick[k], 0, SLOTS - 1, 0)), mutes: places.map(k => !!s.mutes?.[k]) } : null; })
   };
   for (const k in EFFECTS) if (EFFECTS[k].kind === 'pick') project.effects[k] = Math.round(project.effects[k]);
   for (const t of project.tracks) for (const k in CONTROLS[t.type]) if (CONTROLS[t.type][k].kind !== 'knob') t.patch[k] = Math.round(t.patch[k]);
@@ -84,7 +85,11 @@ export function readBackup(buffer) {
 const two = n => String(n).padStart(2, '0');
 /* Plain letters only: some phones rename a file with an ä in it to "download" */
 export function fileName(what, end, now = new Date()) { return `Hard ${what} ${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())} ${two(now.getHours())}.${two(now.getMinutes())}.${two(now.getSeconds())}.${end}`; }
-export function download(blob, filename) {
+/* Where the page itself may not start a download, as in the version for trying out, the surrounding app is asked to save the file */
+const around = globalThis.claude?.use?.('downloads').catch(() => null);
+export async function download(blob, filename) {
+  const app = around && await Promise.race([around, new Promise(r => setTimeout(r, 4000, null))]);
+  if (app) { try { await app.save({ filename, data: blob }); return true; } catch { return false; } }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000); return true;
 }

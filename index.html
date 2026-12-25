@@ -18,19 +18,14 @@
     <button id="playing" type="button" aria-label="Play"></button>
     <button id="record" type="button" aria-label="Record"></button>
     <button id="undo" type="button" aria-label="Undo. Hold to redo"></button>
-    <button id="tempo" type="button" aria-label="Tempo"><b></b><span>bpm</span></button>
+    <button id="tempo" type="button" aria-label="Tempo"><canvas id="scope" aria-hidden="true"></canvas><b></b><span>bpm</span></button>
     <button id="capture" type="button" aria-label="Capture the last 4 minutes. Hold for bars"></button>
     <button id="menu" type="button" aria-label="Menu"></button>
-  </div>
-  <div id="status">
-    <div id="tracks" role="group" aria-label="Tracks"></div>
-    <div id="readout"><canvas id="scope" aria-hidden="true"></canvas><p role="status"><span id="say-label"></span><b id="say-value"></b></p></div>
+    <p id="readout" role="status"><span id="say-label"></span><b id="say-value"></b></p>
   </div>
   <p id="unsaved" role="alert" hidden>This jam is not being saved. Free up space on the phone.</p>
   <div id="stage"></div>
-  <nav id="views" aria-label="Views">
-    <button type="button" data-view="jam">Jam</button><button type="button" data-view="play">Play</button><button type="button" data-view="steps">Steps</button><button type="button" data-view="sound">Sound</button>
-  </nav>
+  <nav id="places" aria-label="Pages"></nav>
   <div id="shade" hidden></div>
   <div id="sheet" role="dialog" aria-label="Tools" hidden><div id="sheet-body"></div><button id="sheet-close" type="button">Close</button></div>
 </main>

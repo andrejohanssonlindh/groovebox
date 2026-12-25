@@ -1,0 +1,33 @@
+/* One step up close: what plays there, how long, how hard and how often. */
+import * as box from '../box.js';
+import { noteName, rowName, TRACKS } from '../controls.js';
+import * as P from '../patterns.js';
+import { choices, h, pressed } from './dom.js';
+import { allowed } from './key.js';
+import { makeKeyboard } from './keyboard.js';
+
+/* sound: the drum or pad, or null on a synth, where a step can hold several notes */
+export function stepSheet(i, step, sound) {
+  const { type, colour } = box.track(i), slot = box.slotOf(i), synth = sound === null, pattern = () => box.track(i)?.variations[slot];
+  const notes = () => (pattern()?.steps[step]?.notes || []).filter(x => synth || x.n === sound), edit = (label, fn, merge) => { box.editPattern(i, label, fn, merge, slot); show(); };
+  const row = (label, options, choose) => { const c = choices(label, options, choose); return Object.assign(h('div', { class: 'choice' }, h('span', {}, label), c), { pick: c.show }); };
+  const length = v => edit('Length', p => synth ? P.setSpan(p, step, +v) : P.setLength(p, step, sound, +v)), hasLength = synth || type === 'sampler';
+  const long = hasLength ? row('Steps long', [1, 2, 3, 4, 6, 8, 16].map(n => [n, String(n)]), length) : null;
+  const chance = row('Chance', [[1, 'Always'], [.75, '75%'], [.5, '50%'], [.25, '25%']], v => edit('Chance', p => P.setHit(p, step, sound, { c: +v }))), repeat = row('Repeats', [[1, '1'], [2, '2'], [3, '3'], [4, '4']], v => edit('Repeat', p => P.setHit(p, step, sound, { r: +v })));
+  const accent = h('button', { type: 'button', class: 'flip', onclick: () => edit('Accent', p => P.setHit(p, step, sound, { a: notes()[0]?.a ? 0 : 1 })) }, 'Accent');
+  const remove = h('button', { type: 'button', onclick: () => { edit('Remove', p => synth ? P.setChord(p, step, []) : P.removeNote(p, step, sound)); document.dispatchEvent(new Event('close-sheet')); } }, 'Remove');
+  const title = h('h2'); let board = null;
+  const two = type === 'poly'; // chords reach over two octaves
+  if (synth) {
+    const low = Math.floor(Math.min(...notes().map(x => x.n)) / 12) * 12, only = box.project().lock ? n => allowed(n) || notes().some(x => x.n === n) : null;
+    board = makeKeyboard(two ? [[low + 12, low + 23], [low, low + 11]] : [[low, low + 12]], { slide: false, only, press(n) {
+      const has = notes().some(x => x.n === n), span = P.spanAt(pattern(), step); if (has && notes().length === 1) return box.say('The last note', 'Remove takes it away');
+      edit(has ? 'Remove note' : 'Note', p => P.setSpan(has ? P.removeNote(p, step, n) : P.addNote(p, step, n, TRACKS[type].most), step, span)); if (!has && !box.live.playing) { box.noteOn(i, n); setTimeout(() => box.noteOff(i, n), 200); }
+    } });
+  }
+  const show = () => {
+    const now = notes(), x = now[0]; title.textContent = `Step ${step + 1}, ${synth ? now.map(y => noteName(y.n)).join(' ') : box.track(i) && rowName(box.track(i), sound)}`; if (!x) return;
+    long?.pick(synth ? P.spanAt(pattern(), step) : x.l || 1); chance.pick(x.c); repeat.pick(x.r); pressed(accent, x.a); board?.light(new Set(now.map(y => y.n)));
+  };
+  show(); return { el: h('div', { class: `tools hue${colour}` }, title, board ? h('div', { class: `holder${two ? ' two' : ''}` }, board) : null, long, chance, repeat, h('div', { class: 'toolgrid two' }, accent, remove)), show };
+}

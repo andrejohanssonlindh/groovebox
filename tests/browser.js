@@ -28,18 +28,19 @@ async function fits(page, label) {
   await page.waitForTimeout(220);
   const bad = await page.evaluate(() => {
     const out = [], W = innerWidth, H = innerHeight, name = e => e.id || e.className + ' ' + (e.getAttribute('aria-label') || e.textContent);
+    const clipped = (e, r) => { for (let p = e.parentElement; p; p = p.parentElement) if (p.matches('.knoblist,.mixer,.tiles,.chips,.scenes,.blocks,.first')) { const b = p.getBoundingClientRect(); if (r.bottom > b.bottom + 1 || r.top < b.top - 1 || r.right > b.right + 1 || r.left < b.left - 1) return true; } return false; };
     const top = document.querySelector('#stress:not([hidden]), #start:not([hidden]), #sheet:not([hidden])') || document.querySelector('#box');
-    const seen = [...top.querySelectorAll('button,h1,h2,h3,p,dl,canvas,label,select,input,.dial,.bend,.lane')].filter(e => e.checkVisibility() && !e.closest('#readout p'));
+    const seen = [...top.querySelectorAll('button,h1,h2,h3,p,dl,canvas,label,select,input,.dial,.bend,.lane')].filter(e => e.checkVisibility() && !e.closest('#readout'));
     if (document.documentElement.scrollWidth > W) out.push('page scrolls sideways');
     for (const e of seen) {
-      const r = e.getBoundingClientRect(), scrolls = e.closest('.sheet,#sheet,.sound .body') || (H < 500 && e.closest('.drumgrid'));
-      if (r.left < -1 || r.right > W + 1 || (!scrolls && (r.top < -1 || r.bottom > H + 1))) out.push(`outside: ${name(e)}`);
-      if (e.scrollWidth > e.clientWidth + 2 && e.tagName === 'BUTTON' && !e.closest('.patches') && !e.matches('.tile')) out.push(`text does not fit: ${name(e)}`);
-      const small = e.matches('.cell,.name') && H < 500 ? 25 : e.matches('.cell,.name,.black,.step') ? 30 : e.matches('.tile') && r.width < r.height ? 36 : 43; // dense grids are drawn on, not aimed at
-      if (e.matches('button,.dial,select') && (r.height < small || r.width < small) && !(e.matches('.white') && r.width > 36)) out.push(`too small, ${Math.round(r.width)}x${Math.round(r.height)}: ${name(e)}`);
+      const r = e.getBoundingClientRect(), scrolls = e.closest('.sheet,#sheet,.knoblist,.mixer,.first,.blocks') || e.closest('.tiles,.chips,.scenes');
+      if ((!e.closest('.tiles,.chips,.scenes') && (r.left < -1 || r.right > W + 1)) || (!scrolls && (r.top < -1 || r.bottom > H + 1))) out.push(`outside: ${name(e)}`);
+      if (e.scrollWidth > e.clientWidth + 2 && e.tagName === 'BUTTON' && !e.closest('.patches') && !e.matches('.tile,.name,.pad')) out.push(`text does not fit: ${name(e)}`);
+      const small = e.matches('.black') ? 30 : e.matches('.step') && r.height >= 43 ? 40 : e.closest('.moved') ? 40 : 43;
+      if (e.matches('button,.dial,.slider') && (r.height < small || r.width < small) && !(e.matches('.white') && r.width > 36)) out.push(`too small, ${Math.round(r.width)}x${Math.round(r.height)}: ${name(e)}`);
     }
-    const b = seen.filter(e => e.matches('button,.dial,select') && !e.closest('.keyboard')).map(e => [e, e.getBoundingClientRect()]);
-    b.forEach(([p, r], i) => b.slice(i + 1).forEach(([q, s]) => { if (r.left < s.right - 6 && s.left < r.right - 6 && r.top < s.bottom - 2 && s.top < r.bottom - 2) out.push(`overlap: ${name(p)} / ${name(q)}`); }));
+    const b = seen.filter(e => e.matches('button,.dial,.slider') && !e.closest('.keyboard')).map(e => [e, e.getBoundingClientRect()]);
+    b.forEach(([p, r], i) => b.slice(i + 1).forEach(([q, s]) => { if (r.left < s.right - 6 && s.left < r.right - 6 && r.top < s.bottom - 2 && s.top < r.bottom - 2 && !clipped(p, r) && !clipped(q, s)) out.push(`overlap: ${name(p)} / ${name(q)}`); }));
     return [...new Set(out)].slice(0, 12);
   });
   if (shots) await page.screenshot({ path: `${shots}/${label}.png` });
@@ -54,8 +55,10 @@ const peak = page => page.evaluate(async () => {
 });
 const press = async (page, target, ms) => { const b = await target.boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height * .8); await page.mouse.down(); await page.waitForTimeout(ms); };
 const waitLive = async (page, check, what) => { for (let i = 0; i < 80; i++) { if (check(await live(page))) return; await page.waitForTimeout(50); } assert.fail(what); };
-const view = (page, v) => page.click(`#views [data-view=${v}]`);
-const track = (page, i) => page.locator('#tracks button').nth(i);
+const jamPage = page => page.locator('.whole').first().click(), mixPage = page => page.locator('.whole').last().click();
+const track = (page, i) => page.locator('.chip').nth(i);
+const knob = (page, label) => page.getByRole('slider', { name: label, exact: true });
+const example = async page => { await page.click('#menu'); await page.locator('#sheet').getByText('Example jam').click(); };
 
 // Two seconds with four taps in it, as a WAV file
 function tapping() {
@@ -69,31 +72,27 @@ async function atSize(width, height) {
   page.on('pageerror', e => { errors.push(e.message); console.log('page error:', e.stack); }); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto(url); await page.waitForSelector('.offline-ready'); await fits(page, `${size}-start`);
   await page.click('#power'); await page.waitForSelector('#start', { state: 'hidden' });
-  await page.click('#playing'); await waitLive(page, s => s.playing, 'plays');
-  assert.ok(await peak(page) > .05, 'the groove makes sound'); await fits(page, `${size}-jam`);
-
-  // Every screen while it plays. The clock must keep counting all the way through.
-  const from = (await live(page)).step;
-  await view(page, 'play'); await track(page, 4).click(); await fits(page, `${size}-pads-empty`); await page.locator('.pad').nth(0).click(); await fits(page, `${size}-sampling`);
-  await page.locator('#sheet input[type=file]').setInputFiles({ name: 'Teaspoon.wav', mimeType: 'audio/wav', buffer: tapping() }); await waitLive(page, s => s.project.tracks[4].samples[0], 'file on a pad');
-  await view(page, 'sound'); await page.getByText('Slice', { exact: true }).click(); await fits(page, `${size}-slice`); await page.getByText('By hits').click(); await waitLive(page, s => s.project.tracks[4].samples.filter(Boolean).length === 4, 'four hits found');
-  for (const i of [0, 1, 2, 3, 4]) {
-    await view(page, 'play'); if (!await track(page, i).evaluate(b => b.classList.contains('selected'))) await track(page, i).click();
-    await fits(page, `${size}-play${i}`);
-    await view(page, 'steps'); const brushes = page.locator('.steps > .choices button');
-    await fits(page, `${size}-steps${i}`); await brushes.last().click(); await fits(page, `${size}-knobs${i}`); await brushes.first().click();
-    await page.click('.steps .strong'); await fits(page, `${size}-tools${i}`); await page.click('#sheet-close');
-    await view(page, 'sound'); const tabs = page.locator('.sound > .choices button');
-    for (let k = 0; k < await tabs.count(); k++) { await tabs.nth(k).click(); await fits(page, `${size}-sound${i}${k}`); }
+  // Nothing is there at the start. Build it up while it plays, looking at every page on the way.
+  await fits(page, `${size}-first`); await page.locator('.picker section').first().getByText('With a groove').click(); await waitLive(page, s => s.project.tracks.length === 1, 'a first track'); await page.click('#playing'); await waitLive(page, s => s.playing, 'plays');
+  assert.ok(await peak(page) > .05, 'the groove makes sound'); await fits(page, `${size}-drums`); const from = (await live(page)).step;
+  const add = async (name, how) => { await page.locator('.chips .more').click(); await page.locator('#sheet .picker section', { hasText: name }).getByText(how, { exact: true }).click(); };
+  await add('Sampler', 'Add'); await fits(page, `${size}-sampler-empty`); await page.locator('.pad').nth(0).click(); await fits(page, `${size}-sampling`);
+  await page.locator('#sheet input[type=file]').setInputFiles({ name: 'Teaspoon.wav', mimeType: 'audio/wav', buffer: tapping() }); await waitLive(page, s => s.project.tracks[1].samples[0], 'file on a pad'); await fits(page, `${size}-sampler`);
+  await page.getByText('Slice', { exact: true }).click(); await fits(page, `${size}-slice`); await page.getByText('By hits').click(); await waitLive(page, s => s.project.tracks[1].samples.filter(Boolean).length === 4, 'four hits found');
+  for (const [k, name] of ['Glöd', 'Plåt', 'Kör'].entries()) {
+    await add(name, k ? 'With a groove' : 'Empty'); await fits(page, `${size}-${k}`); const list = page.locator('.knoblist'); await list.evaluate(e => e.scrollTo(0, e.scrollHeight)); await fits(page, `${size}-${k}-end`);
+    await page.locator('.show').first().click(); await fits(page, `${size}-${k}-keys`); await page.locator('.show').last().click(); await fits(page, `${size}-${k}-knobs`); await page.locator('.show').first().click(); await page.locator('.show').last().click();
+    await page.locator('.head .name').click(); await fits(page, `${size}-${k}-sounds`); await page.click('#sheet-close'); await page.locator('.head .strong').click(); await fits(page, `${size}-${k}-edit`); await page.click('#sheet-close');
   }
-  await track(page, 3).click(); await view(page, 'play'); await page.locator('.keyname').click(); await fits(page, `${size}-key`); await page.getByText('Show only').click(); await page.click('#sheet-close'); await fits(page, `${size}-locked`); await page.getByRole('radio', { name: '9th' }).click(); await fits(page, `${size}-ninths`); await view(page, 'steps'); await fits(page, `${size}-steps-locked`); await track(page, 1).click(); await fits(page, `${size}-steps-locked1`);
-  await page.locator('#tempo').click(); await fits(page, `${size}-tempo`); await page.click('#sheet-close');
-  await page.click('#menu'); await fits(page, `${size}-menu`); await page.click('#sheet-close');
-  const after = await live(page); assert.ok(after.playing && after.step > from + 8, 'never stopped');
-
-  await view(page, 'jam');
-  await press(page, page.locator('.scene').first(), 400); await page.mouse.up(); await fits(page, `${size}-scene`); await page.click('#sheet-close');
+  const full = await page.locator('.step').evaluateAll(a => a.findIndex(x => x.classList.contains('full') || x.classList.contains('now') && x.textContent)); await press(page, page.locator('.step').nth(full), 600); await page.mouse.up(); await fits(page, `${size}-step`); await page.click('#sheet-close');
+  await page.locator('.keyname').click(); await fits(page, `${size}-key`); await page.getByText('Show only').click(); await page.getByRole('radio', { name: '9th' }).click(); await page.click('#sheet-close'); await fits(page, `${size}-locked`);
+  for (const name of ['Drums', 'Glöd', 'Plåt']) await add(name, 'With a groove'); assert.equal(await page.locator('.chips .more').isVisible(), false, 'eight is the most');
+  await fits(page, `${size}-eight`); await jamPage(page); await fits(page, `${size}-jam`); await page.locator('.scenes .more').click(); await fits(page, `${size}-scenes`);
+  await press(page, page.locator('.scene:visible').first(), 400); await page.mouse.up(); await fits(page, `${size}-scene`); await page.click('#sheet-close');
+  await mixPage(page); await fits(page, `${size}-mix`); await page.locator('.mixer').evaluate(e => e.scrollTo(0, 700)); await fits(page, `${size}-mix-2`);
+  await page.locator('#tempo').click(); await fits(page, `${size}-tempo`); await page.click('#sheet-close'); await page.click('#menu'); await fits(page, `${size}-menu`); await page.click('#sheet-close');
   await press(page, page.locator('#capture'), 500); await page.mouse.up(); await fits(page, `${size}-capture`); await page.click('#sheet-close');
+  const after = await live(page); assert.ok(after.playing && after.step > from + 8, 'never stopped');
   await page.click('#menu'); await page.locator('.toolgrid button', { hasText: 'Stress test' }).click(); await fits(page, `${size}-stress-setup`);
   await page.click('#begin'); await page.waitForFunction(() => +document.getElementById('live-count').textContent >= 2, null, { timeout: 30000 });
   assert.ok(await peak(page) > .02, 'the stress test makes sound'); await fits(page, `${size}-stress-live`);
@@ -103,89 +102,89 @@ async function atSize(width, height) {
 }
 
 async function theApp() {
-  const context = await browser.newContext({ viewport: { width: 412, height: 891 } }); let page = await context.newPage();
+  const context = await browser.newContext({ viewport: { width: 412, height: 891 }, hasTouch: true }); let page = await context.newPage();
   const errors = []; page.on('pageerror', e => { errors.push(e.message); console.log('page error:', e.stack); });
   await page.goto(url); await page.waitForSelector('.offline-ready'); await page.click('#power'); await page.waitForSelector('#start', { state: 'hidden' });
-  const tile = (i, k) => page.locator('.block').nth(i).locator('.tile').nth(k), jam = () => live(page);
-  await page.click('#playing'); await waitLive(page, s => s.playing, 'plays');
+  const row = i => page.locator('.block').nth(i), tile = (i, k) => row(i).locator('.tile').nth(k), jam = () => live(page), name = i => row(i).locator('.name');
+  await example(page); await page.click('#playing'); await waitLive(page, s => s.playing && s.project.tracks.length === 4, 'plays');
+
+  // The clock is watched all the way: it may never stop, start over or skip
+  await page.evaluate(async () => { const { live, watch } = await import('./js/box.js'); let last = live.step; window.broken = []; watch(what => { if (what !== 'step') return; if (!live.playing || (live.step !== last && live.step !== last + 1)) window.broken.push([last, live.step]); last = live.step; }); });
 
   // Queue, cancel, borrow
   await waitLive(page, s => s.step % 16 > 1 && s.step % 16 < 6, 'early in a bar');
   await tile(0, 1).click(); await waitLive(page, s => s.queued[0] === 1, 'queued'); await tile(0, 1).click(); await waitLive(page, s => s.queued[0] === -1, 'cancelled');
-  await tile(0, 1).click(); await waitLive(page, s => s.slots[0] === 1, 'takes over'); assert.equal((await jam()).step % 16 < 3, true);
+  await tile(0, 1).click(); await waitLive(page, s => s.slots[0] === 1, 'takes over');
   await press(page, tile(0, 3), 500); await waitLive(page, s => s.slots[0] === 3 && s.borrowed[0], 'borrowed'); await page.mouse.up(); await waitLive(page, s => s.slots[0] === 1, 'given back');
 
-  // Branch, then undo it
-  await tile(1, 0).click(); await page.locator('.when .pick').first().click(); await waitLive(page, s => s.slots[1] === 3 && s.project.tracks[1].variations[3], 'branched');
-  await page.click('#undo'); await waitLive(page, s => s.slots[1] === 0 && !s.project.tracks[1].variations[3], 'branch undone');
+  // + copies what plays, holding it gives an empty one
+  await row(1).locator('.more').click(); await waitLive(page, s => s.slots[1] === 3 && s.project.tracks[1].variations[3], 'copied');
+  await page.click('#undo'); await waitLive(page, s => s.slots[1] === 0 && !s.project.tracks[1].variations[3], 'undone');
   await press(page, page.locator('#undo'), 600); await page.mouse.up(); await waitLive(page, s => s.slots[1] === 3, 'redone');
+  await press(page, row(1).locator('.more'), 500); await page.mouse.up(); await waitLive(page, s => s.slots[1] === 4 && !s.project.tracks[1].variations[4], 'an empty one'); await page.click('#undo');
 
-  // Scenes: launch, branch all, undo
-  const scene = n => page.locator('.scene').nth(n); await scene(1).click(); await waitLive(page, s => s.slots[0] === 1 && s.slots[1] === 1, 'scene two'); await page.waitForTimeout(100); assert.ok(await scene(1).evaluate(b => b.classList.contains('on')));
-  await page.locator('.when .pick').last().click(); await waitLive(page, s => s.project.scenes[3] && s.slots[0] === 4 && s.slots[1] === 4, 'branched all'); await page.click('#undo'); await waitLive(page, s => !s.project.scenes[3] && s.slots[0] === 1 && !s.project.tracks[0].variations[4], 'one undo for branch all');
-  await scene(4).click(); await waitLive(page, s => !!s.project.scenes[4], 'stored'); await page.click('#undo');
+  // Scenes
+  const scene = n => page.locator('.scene').nth(n); await scene(1).click(); await waitLive(page, s => s.slots[0] === 1 && s.slots[1] === 1, 'scene two'); await tile(0, 2).click(); await waitLive(page, s => s.slots[0] === 2, 'moved on');
+  await page.locator('.scenes .more').click(); await waitLive(page, s => s.project.scenes[3]?.pick[0] === 2, 'stored'); await page.click('#undo'); await waitLive(page, s => !s.project.scenes[3], 'unstored');
 
-  // Capture the last bar and check the file against the tempo, with the clock still running
-  const stepBefore = (await jam()).step; await press(page, page.locator('#capture'), 500); await page.mouse.up(); let [file] = await Promise.all([page.waitForEvent('download'), page.getByText('Last bar').click()]);
-  const bytes = await readFile(await file.path()), rate = bytes.readUInt32LE(24), samples = (bytes.length - 44) / 4; assert.match(file.suggestedFilename(), /^Hard 1 bar /); assert.ok(Math.abs(samples / rate - 240 / 104) < .002, `${samples / rate} s`); let loud = 0; for (let k = 44; k < bytes.length; k += 2) loud = Math.max(loud, Math.abs(bytes.readInt16LE(k))); assert.ok(loud > 3000);
-  [file] = await Promise.all([page.waitForEvent('download'), page.click('#capture')]); assert.ok((await readFile(await file.path())).length > bytes.length); assert.ok((await jam()).step > stepBefore);
+  // Tracks come and go while it plays
+  await page.locator('.blocks .more').last().click(); await page.locator('#sheet .picker section', { hasText: 'Glöd' }).getByText('With a groove').click(); await waitLive(page, s => s.project.tracks.length === 5 && s.slots.length === 5, 'a second Glöd');
+  assert.equal(await page.locator('.head .name b').textContent(), 'Glöd 2'); assert.deepEqual((await jam()).project.scenes[0].mutes, [false, false, false, false, true], 'silent in scenes from before it'); await waitLive(page, s => s.peaks[4] > .01, 'heard');
+  const edit = async what => { await page.locator('.head .strong').click(); await page.locator('#sheet').getByText(what, { exact: true }).click(); };
+  await edit('Swap instrument'); await page.locator('#sheet .picker section', { hasText: 'Kör' }).getByText('Use this').click(); await waitLive(page, s => s.project.tracks[4].type === 'poly' && s.project.tracks[4].variations[0].steps[0].notes[0].n === 45, 'same notes, another instrument'); assert.equal(await page.locator('.head .name b').textContent(), 'Kör 2'); await waitLive(page, s => s.peaks[4] > .01, 'heard');
+  await track(page, 0).click(); const others = (await jam()).project.tracks.slice(1).map(t => t.id); await edit('Remove track'); await waitLive(page, s => s.slots.length === 4 && s.project.tracks[0].id === others[0], 'drums gone'); assert.ok(await page.locator('.jam').isVisible());
+  await page.click('#undo'); await waitLive(page, s => s.slots.length === 5 && s.project.tracks[0].type === 'drums' && s.slots[0] === 2 && s.peaks[0] > .05, 'drums back, with sound'); await track(page, 4).click(); await edit('Remove track'); await waitLive(page, s => s.slots.length === 4, 'four again');
 
-  // Back up, change everything, open the backup, all while playing
-  const jamBefore = (await jam()).project; await page.click('#menu'); [file] = await Promise.all([page.waitForEvent('download'), page.getByText('Back up this jam').click()]); const path = await file.path();
-  await page.getByText('New jam').click(); await waitLive(page, s => !s.project.tracks[0].variations[0], 'new jam'); await page.locator('input[type=file]').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: await readFile(path) });
-  await waitLive(page, s => JSON.stringify(s.project.tracks.map(t => t.variations)) === JSON.stringify(jamBefore.tracks.map(t => t.variations)), 'backup opened'); assert.deepEqual((await jam()).project.scenes, jamBefore.scenes); assert.ok((await jam()).playing);
-  await page.click('#undo'); await page.click('#undo'); await waitLive(page, s => s.slots[1] === jamBefore.tracks[1].slot, 'back again');
-  await tile(1, 3).click(); await waitLive(page, s => s.slots[1] === 3, 'on to D');
+  // Play a key with one finger while another turns a knob
+  await name(1).click(); await page.click('#record'); const key = await page.locator('[data-note="41"]').boundingBox(), dial = await knob(page, 'Emphasis').boundingBox(), cdp = await context.newCDPSession(page);
+  const K = { x: key.x + 12, y: key.y + key.height - 20, id: 1 }, D = { x: dial.x + 25, y: dial.y + 25, id: 2 }, touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+  await touch('touchStart', [K]); await touch('touchStart', [K, D]); for (let k = 1; k < 14; k++) { await touch('touchMove', [K, { ...D, y: D.y - k * 6 }]); await page.waitForTimeout(40); }
+  assert.ok(await page.locator('[data-note="41"].down').count(), 'the key still sounds'); await touch('touchEnd', []); await waitLive(page, s => { const p = s.project.tracks[1].variations[s.slots[1]]; return p.motion.emp?.some(v => v !== null) && p.steps.some(x => x.notes.some(n => n.n === 41)); }, 'both were recorded'); await page.click('#record');
 
-  // The strip: an effect lasts as long as the finger
-  const strip = page.locator('.strip button'), engineSteps = async () => { const seen = new Set(); for (let k = 0; k < 14; k++) { seen.add((await jam()).steps[0]); await page.waitForTimeout(60); } return seen.size; };
-  await press(page, strip.nth(0), 700); assert.ok(await engineSteps() <= 2, 'repeating two steps'); await page.mouse.up(); await page.waitForTimeout(300); assert.ok(await engineSteps() > 3, 'running on');
-  await press(page, strip.nth(1), 100); const f = await strip.nth(1).boundingBox(); await page.mouse.move(f.x + 20, f.y - 200, { steps: 5 }); assert.match(await page.locator('#say-value').textContent(), /Thinner/); await page.mouse.up(); assert.equal(await page.locator('.strip .held').count(), 0);
+  // The movement shows, and can be taken away; undo brings it back
+  const remove = page.getByRole('button', { name: 'Remove movement of Emphasis' }), moving = s => s.project.tracks[1].variations[s.slots[1]].motion.emp; await page.locator('.knoblist').evaluate(e => e.scrollTo(0, 0));
+  await remove.click(); await waitLive(page, s => !moving(s), 'movement removed'); assert.equal(await remove.count(), 0); await page.click('#undo'); await waitLive(page, s => moving(s), 'and back');
+  await page.getByRole('button', { name: 'Draw Emphasis' }).click(); const lane = await page.locator('.lane').boundingBox(); await page.mouse.move(lane.x + 10, lane.y + 10); await page.mouse.down(); await page.mouse.move(lane.x + lane.width - 10, lane.y + 10, { steps: 10 }); await page.mouse.up(); assert.ok(moving(await jam()).every(v => v > .8)); await page.getByText('Remove this movement').click(); await waitLive(page, s => !moving(s), 'removed there too');
 
-  // Mute by holding the track button
-  await press(page, track(page, 1), 500); await page.mouse.up(); assert.ok((await jam()).project.tracks[1].muted); await press(page, track(page, 1), 500); await page.mouse.up(); assert.ok(!(await jam()).project.tracks[1].muted);
+  // Steps take what was played last, on every instrument
+  const steps = page.locator('.step'), blank = () => steps.evaluateAll(a => a.findIndex(x => !x.classList.contains('full'))), written = (i, k) => jam().then(s => s.project.tracks[i].variations[s.slots[i]].steps[k].notes.map(n => n.n));
+  await page.locator('[data-note="43"]').click(); let at = await blank(); await steps.nth(at).click(); assert.deepEqual(await written(1, at), [43]); assert.equal(await steps.nth(at).locator('b').textContent(), 'G2');
+  await press(page, steps.nth(at), 600); await page.mouse.up(); await page.locator('#sheet .choice').first().getByText('3', { exact: true }).click(); assert.deepEqual(await written(1, at + 2), [43], 'held for three steps'); await page.locator('#sheet .choice').nth(1).getByText('50%').click(); assert.equal((await jam()).project.tracks[1].variations[(await jam()).slots[1]].steps[at].notes[0].c, .5); await page.click('#sheet-close');
+  await steps.nth(at).click(); assert.deepEqual([await written(1, at), await written(1, at + 1)], [[], []], 'a tap takes it away whole');
+  await track(page, 3).click(); await page.locator('[data-note="50"]').click(); at = await blank(); await steps.nth(at).click(); assert.deepEqual(await written(3, at), [50, 53, 57], 'a whole chord'); assert.equal(await steps.nth(at).locator('b').textContent(), 'Dm');
+  await track(page, 0).click(); await page.locator('.pad').nth(7).click(); assert.ok(await page.getByText('Metal', { exact: true }).first().isVisible()); const a = await steps.nth(0).boundingBox(), z = await steps.nth(7).boundingBox();
+  const metal = s => s.project.tracks[0].variations[s.slots[0]].steps.slice(0, 8).filter(x => x.notes.some(n => n.n === 7)).length, had = metal(await jam()); if (await steps.nth(0).evaluate(e => e.classList.contains('full'))) await steps.nth(0).click();
+  await page.mouse.move(a.x + 9, a.y + 9); await page.mouse.down(); await page.mouse.move(z.x + 9, z.y + 9, { steps: 20 }); await page.mouse.up(); await waitLive(page, s => metal(s) === 8, 'painted'); await page.click('#undo'); await waitLive(page, s => metal(s) <= had, 'one undo for the stroke');
 
-  // Record a key and a knob
-  await page.click('#record'); await view(page, 'play'); const before = JSON.stringify((await jam()).project.tracks[1].variations[3].steps);
-  await press(page, page.locator('[data-note="65"]').first(), 350); await page.mouse.up(); await waitLive(page, s => JSON.stringify(s.project.tracks[1].variations[3].steps) !== before, 'note recorded');
-  await view(page, 'sound'); const dial = page.locator('.dial').nth(1), d = await dial.boundingBox(); await page.mouse.move(d.x + 20, d.y + 20); await page.mouse.down();
-  for (let k = 1; k < 12; k++) { await page.mouse.move(d.x + 20, d.y + 20 - k * 8); await page.waitForTimeout(40); } await page.mouse.up();
-  await waitLive(page, s => s.project.tracks[1].variations[3].motion.emp?.some(v => v !== null), 'movement recorded'); await page.click('#record');
+  // Effects: heard while held, without changing the jam; each track has its own amount
+  await mixPage(page); const mixOf = async () => { const p = (await jam()).project; return JSON.stringify([p.effects, p.tracks.map(t => [t.delay, t.reverb, t.drive, t.duck, t.level])]); }, mixBefore = await mixOf();
+  await press(page, page.locator('.hear').first(), 400); assert.equal(await page.locator('.hear.held').count(), 1); await page.mouse.up(); assert.equal(await mixOf(), mixBefore);
+  const fader = page.getByRole('slider', { name: 'Glöd echo' }), f0 = await fader.boundingBox(); await page.mouse.move(f0.x + 20, f0.y + 20); await page.mouse.down(); await page.mouse.move(f0.x + 110, f0.y + 20, { steps: 8 }); await page.mouse.up(); assert.ok((await jam()).project.tracks[1].delay > .75);
+  await page.locator('.pick').filter({ hasText: 'Kind' }).click(); assert.equal((await jam()).project.effects['reverb.type'], 1);
 
-  // Write steps by hand
-  await view(page, 'steps'); const empty = await page.locator('.step').evaluateAll(a => a.findIndex(x => !x.classList.contains('full'))); await page.locator('.step').nth(empty).click(); await waitLive(page, s => s.project.tracks[1].variations[3].steps[empty].notes.length === 1, 'note written');
-  await track(page, 0).click(); const cells = page.locator('.cell'), at = i => cells.nth(7 * 8 + i).boundingBox(), a = await at(0), z = await at(7);
-  await page.mouse.move(a.x + 9, a.y + 9); await page.mouse.down(); await page.mouse.move(z.x + 9, z.y + 9, { steps: 20 }); await page.mouse.up();
-  await waitLive(page, s => s.project.tracks[0].variations[1].steps.slice(0, 8).every(x => x.notes.some(n => n.n === 7)), 'painted'); await page.click('#undo');
-  await waitLive(page, s => !s.project.tracks[0].variations[1].steps.slice(0, 8).some(x => x.notes.some(n => n.n === 7)), 'one undo for the stroke');
-  assert.ok((await jam()).playing, 'still playing after all that');
+  // The strip on Jam lasts as long as the finger
+  await jamPage(page); const strip = page.locator('.strip button'), distinct = async () => { const seen = new Set(); for (let k = 0; k < 14; k++) { seen.add((await jam()).steps[0]); await page.waitForTimeout(60); } return seen.size; };
+  await press(page, strip.nth(0), 700); assert.ok(await distinct() <= 2, 'repeating two steps'); await page.mouse.up(); await page.waitForTimeout(300); assert.ok(await distinct() > 3, 'running on');
+  await row(1).locator('.mute').click(); assert.ok((await jam()).project.tracks[1].muted); await row(1).locator('.mute').click();
 
-  // The sampler: a sound from the room on a pad and in the beat, then slicing and taking from the box
-  await track(page, 4).click(); await view(page, 'play'); const pads = page.locator('.pad'), button = page.locator('#sheet .main'), clockThen = (await jam()).step, begun = Date.now();
-  await pads.nth(0).click(); await button.click(); await page.getByText('Hold to record').waitFor(); await page.waitForTimeout(200); assert.ok(await peak(page) < .01, 'quiet for the microphone'); const box = await button.boundingBox(); await page.mouse.move(box.x + 30, box.y + 20); await page.mouse.down(); await page.waitForTimeout(2300); await page.mouse.up();
-  await waitLive(page, s => s.project.tracks[4].samples[0]?.name === 'Room', 'recorded'); assert.ok(await page.locator('#sheet').isHidden()); await view(page, 'steps'); await page.locator('.cell').nth(0).click(); await page.locator('.cell').nth(4).click(); await waitLive(page, s => s.peaks[4] > .02, 'the room is in the beat'); assert.ok(Date.now() - begun < 20000);
-  assert.ok((await jam()).step > clockThen && (await jam()).playing, 'the clock ran on'); assert.ok(await peak(page) > .05, 'and the music is back');
-  await view(page, 'play'); await pads.nth(4).click(); await button.click(); await page.getByText('Hold to record').waitFor(); await button.click({ delay: 40 }); await page.waitForTimeout(1500); await button.click(); await waitLive(page, s => s.project.tracks[4].samples[4], 'tap to start, tap to stop');
-  await pads.nth(5).click(); await page.getByText('Last bar').click(); await waitLive(page, s => s.project.tracks[4].samples[5]?.name === '1 bar', 'taken from the box');
-  await view(page, 'sound'); await page.locator('.padpick button').nth(5).click(); await page.getByText('Slice', { exact: true }).click(); await page.getByText('4 equal parts').click(); await waitLive(page, s => s.project.tracks[4].samples[8]?.name.endsWith('4'), 'sliced'); await page.click('#undo'); await waitLive(page, s => !s.project.tracks[4].samples[8], 'one undo');
+  // Capture, back up, open the backup
+  await press(page, page.locator('#capture'), 500); await page.mouse.up(); let [file] = await Promise.all([page.waitForEvent('download'), page.getByText('Last bar').click()]);
+  const bytes = await readFile(await file.path()), rate = bytes.readUInt32LE(24); assert.ok(Math.abs((bytes.length - 44) / 4 / rate - 240 / 104) < .002);
+  await page.locator('.blocks .more').last().click(); await page.locator('#sheet .picker section', { hasText: 'Sampler' }).getByText('Add', { exact: true }).click(); const begun = Date.now(), button = page.locator('#sheet .main');
+  await page.locator('.pad').nth(0).click(); await button.click(); await page.getByText('Hold to record').waitFor(); await page.waitForTimeout(200); assert.ok(await peak(page) < .01, 'quiet for the microphone'); const b = await button.boundingBox(); await page.mouse.move(b.x + 30, b.y + 20); await page.mouse.down(); await page.waitForTimeout(2300); await page.mouse.up();
+  await waitLive(page, s => s.project.tracks[4].samples[0]?.name === 'Room', 'recorded'); await steps.nth(0).click(); await steps.nth(4).click(); await waitLive(page, s => s.peaks[4] > .02, 'the room is in the beat'); assert.ok(Date.now() - begun < 20000);
+  await page.locator('.pad').nth(5).click(); await page.getByText('Last bar').click(); await waitLive(page, s => s.project.tracks[4].samples[5]?.name === '1 bar', 'taken from the box');
   const w = await page.locator('.wave').boundingBox(); await page.mouse.move(w.x + 5, w.y + 40); await page.mouse.down(); await page.mouse.move(w.x + w.width / 4, w.y + 40, { steps: 5 }); await page.mouse.up(); assert.ok(Math.abs((await jam()).project.tracks[4].patch['pad6.start'] - .25) < .02);
-  await page.click('#menu'); [file] = await Promise.all([page.waitForEvent('download'), page.getByText('Back up this jam').click()]); const withSounds = (await jam()).project.tracks[4].samples, whole = await readFile(await file.path()); assert.match(file.suggestedFilename(), /\.hard$/); assert.ok(whole.length > 300000);
-  await page.getByText('New jam').click(); await waitLive(page, s => !s.project.tracks[4].samples[0], 'empty pads'); await page.locator('input[type=file]').setInputFiles({ name: 'b.hard', mimeType: 'application/octet-stream', buffer: whole }); await waitLive(page, s => JSON.stringify(s.project.tracks[4].samples) === JSON.stringify(withSounds), 'sounds are back'); await waitLive(page, s => s.peaks[4] > .02, 'and heard'); if (await page.locator('#sheet').isVisible()) await page.click('#sheet-close');
-
-  // Chords: one finger writes them, records them and names them
-  await track(page, 3).click(); await view(page, 'steps'); const chordStep = () => jam().then(s => s.project.tracks[3].variations[s.slots[3]].steps), blankStep = (await chordStep()).findIndex((x, k) => k < 16 && !x.notes.length);
-  await page.locator('.step').nth(blankStep).click(); await page.locator('[data-note="53"]').click(); assert.deepEqual((await chordStep())[blankStep].notes.map(x => x.n), [53, 57, 60]); assert.equal(await page.locator('.step b').nth(blankStep).textContent(), 'F');
-  await page.locator('[data-note="53"]').click(); assert.equal((await chordStep())[blankStep].notes.length, 0); await view(page, 'play'); await page.click('#record'); const chordsBefore = JSON.stringify(await chordStep()); await press(page, page.locator('[data-note="50"]').first(), 400); await page.mouse.up(); await page.waitForTimeout(200);
-  assert.notEqual(JSON.stringify(await chordStep()), chordsBefore); assert.ok((await chordStep()).some(x => x.notes.map(n => n.n).sort().join() === '50,53,57'), 'a whole chord recorded'); await page.click('#record');
-
-  // Effects are part of the jam
-  await view(page, 'sound'); await page.locator('.sound > .choices button').last().click(); await page.locator('.mixrow .pick').nth(1).click(); assert.equal((await jam()).project.effects['reverb.type'], 1);
+  const full = (await jam()).project; await page.click('#menu'); [file] = await Promise.all([page.waitForEvent('download'), page.getByText('Back up this jam').click()]); const whole = await readFile(await file.path()); assert.match(file.suggestedFilename(), /\.hard$/);
+  await page.getByText('New jam').click(); await waitLive(page, s => s.project.tracks.length === 0, 'an empty jam'); assert.ok(await page.locator('.picker').isVisible()); await page.locator('input[type=file]').setInputFiles({ name: 'b.hard', mimeType: 'application/octet-stream', buffer: whole });
+  await waitLive(page, s => s.project.tracks.length === 5, 'opened'); assert.deepEqual((await jam()).project.tracks, full.tracks); await waitLive(page, s => s.peaks[4] > .02, 'and heard');
+  assert.deepEqual(await page.evaluate(() => window.broken), [], 'the clock never stopped, started over or skipped');
 
   // It is all there after closing, offline
   await page.waitForTimeout(2300); const kept = (await jam()).project;
   await context.setOffline(true); await page.close(); page = await context.newPage(); page.on('pageerror', e => { errors.push(e.message); console.log('page error:', e.stack); }); await page.goto(url);
   await page.click('#power'); await page.waitForSelector('#start', { state: 'hidden' }); assert.deepEqual((await jam()).project, kept, 'saved and loaded');
-  await page.click('#playing'); assert.ok(await peak(page) > .05, 'makes sound offline'); assert.deepEqual((await jam()).slots.slice(0, 2), [1, 3]); await waitLive(page, s => s.peaks[4] > .02, 'the sampler too'); console.log('ok jam, saving, offline');
+  await page.click('#playing'); assert.ok(await peak(page) > .05, 'makes sound offline'); await waitLive(page, s => s.peaks[4] > .02, 'the sampler too'); console.log('ok jam, saving, offline');
 
   // A new version must wait while the sound is on, and can be taken before switch-on
   await context.setOffline(false); swSuffix = '-next';
@@ -197,7 +196,8 @@ async function theApp() {
 }
 
 try {
-  for (const [w, height] of [[412, 760], [412, 891], [891, 350]]) if (!only || only === `${w}x${height}`) await atSize(w, height);
+  // Each part has its own page and storage, so they can run side by side; the last one changes what the server sends
+  await Promise.all([[412, 760], [412, 891], [891, 350]].filter(([w, height]) => !only || only === `${w}x${height}`).map(([w, height]) => atSize(w, height)));
   if (!only || only === 'app') await theApp();
   assert.deepEqual(problems, [], 'everything fits');
 } finally { await browser.close(); server.close(); }

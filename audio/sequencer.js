@@ -37,6 +37,14 @@ export class Sequencer {
     this.scene = -1; this.picks = new Array(tracks).fill(-1); this.mutes = new Array(tracks).fill(false); // the scene that is waiting
   }
 
+  /* Tracks were added or removed. from: where each track was before, or -1 for a new one. */
+  arrange(from) {
+    const { tracks, picks, mutes } = this;
+    tracks.forEach((_, i) => { if (!from.includes(i)) this.release(i); });
+    this.tracks = from.map(i => i < 0 ? new TrackSequence() : tracks[i]);
+    this.picks = from.map(i => i < 0 ? -1 : picks[i]); this.mutes = from.map(i => i < 0 ? false : mutes[i]);
+  }
+
   chance() { let x = this.seed; x ^= x << 13; x ^= x >>> 17; x ^= x << 5; this.seed = x; return (x >>> 0) / 4294967296; }
   place(t) { return ((this.heard() - t.origin) % t.length + t.length) % t.length; }
 
@@ -93,7 +101,7 @@ export class Sequencer {
     const index = this.scene; this.scene = -1; this.out.scene(index);
   }
   /* Has everything come to its end? The longest track decides. */
-  atEnd() { let longest = this.tracks[0]; for (const t of this.tracks) if (t.length > longest.length) longest = t; return (this.step - longest.origin) % longest.length === 0; }
+  atEnd() { if (!this.tracks.length) return this.step % 16 === 0; let longest = this.tracks[0]; for (const t of this.tracks) if (t.length > longest.length) longest = t; return (this.step - longest.origin) % longest.length === 0; }
   due(ended) { return this.when === 'now' || (this.when === 'beat' && this.step % 4 === 0) || (this.when === 'bar' && this.step % 16 === 0) || (this.when === 'end' && ended); }
 
   /* Used by branch and undo: change at once and stay exactly where we are */

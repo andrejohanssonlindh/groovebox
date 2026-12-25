@@ -59,7 +59,7 @@ const POLY = {
 const FOLD = {
   fold: knob('Fold'), lean: knob('Lean'), cont: knob('Contour'), fdec: knob('Contour time', v => seconds(fold.decayTime(v))), tone: knob('Tone', hertz), body: knob('Body'),
   atk: knob('Attack', v => seconds(fold.attackTime(v))), dec: knob('Decay', v => seconds(fold.decayTime(v))), sus: knob('Sustain'), rel: knob('Release', v => seconds(fold.decayTime(v) * .8)), glide: knob('Glide'), vol: knob('Volume'),
-  shape: knob('Shape', v => v < .02 ? 'Sine' : v > .98 ? 'Triangle' : percent(v)), ratio: pick('Second one at', ['Half', 'Same', '1½ times', 'Twice', '3 times', 'Bell', 'Gong', 'Glass']), tune2: knob('Tune 2', v => { const s = fold.detune(v); return `${s > 0 ? '+' : ''}${Math.round(s * 100)} ct`.replace('-', '−'); }, -1, 1), bend2: knob('Bend'), mix: knob('Mix in 2'), ring: knob('Ring'), noise: knob('Noise'),
+  shape: knob('Shape', v => v < .02 ? 'Sine' : v > .98 ? 'Triangle' : percent(v)), ratio: pick('Interval', ['Half', 'Same', '1½ times', 'Twice', '3 times', 'Bell', 'Gong', 'Glass']), tune2: knob('Tune 2', v => { const s = fold.detune(v); return `${s > 0 ? '+' : ''}${Math.round(s * 100)} ct`.replace('-', '−'); }, -1, 1), bend2: knob('Bend'), mix: knob('Mix in 2'), ring: knob('Ring'), noise: knob('Noise'),
   rate: knob('Rate', v => `${fold.lfoHz(v).toFixed(1)} Hz`), lfold: knob('To fold'), lbend: knob('To bend'), lpit: knob('To pitch'), gate: knob('Note length')
 };
 

@@ -340,6 +340,17 @@ Song timeline, cloud sync, sharing between users, plugin formats, more than five
 | 2026-12-25 | Mono 2 is a wavefolder synth called Plåt, Swedish for "sheet metal". Folding adds harmonics where Glöd's filter takes them away. It sits after Glöd |
 | 2026-12-25 | Sounds: 12 for Glöd, 10 for Plåt, 8 for Kör and 8 drum kits |
 | 2026-12-25 | MIDI is left out until it is asked for |
+| 2026-12-25 | Second interface, tried on its own branch after André's first jam with five tracks. Where the points below differ from sections 2 to 5 or from older rows, the branch follows these until André decides what stays |
+| 2026-12-25 | A jam starts empty and is built up: any of the five instruments can be added, more than once, up to 8 tracks. Scenes and + buttons show up when there is something to use them on |
+| 2026-12-25 | Whole box and single track are kept apart: Jam and Mix are pale, a track's page has the colour of that track and holds nothing that changes another track |
+| 2026-12-25 | No tabs: all knobs of a track are in one list, the most played first. Knobs, steps and keys or pads share one page, so one hand plays while the other turns. Steps and keys can be hidden to see more knobs |
+| 2026-12-25 | One rule for writing steps on every instrument: tap a step and it takes what was played last. Hold a step for length, accent, chance and repeats |
+| 2026-12-25 | Recorded movement is listed at the top of the track's page, with a cross to remove it. Its knob has a red dot. Tapping its name opens it for drawing |
+| 2026-12-25 | Each effect says in one sentence what it does, has the amount for every track beside it, and can be heard far up while a button is held |
+| 2026-12-25 | + after the variations copies what plays and moves to the copy; holding it gives an empty one. This replaces the Branch buttons |
+| 2026-12-25 | A track that is added later is muted in the scenes stored before it. Removing, swapping and copying tracks can be undone |
+| 2026-12-25 | Pressing record starts the music if it is standing still |
+| 2026-12-25 | The branch cannot be opened from GitHub Pages, which only serves main, so it is tried as a private page in Claude with its own separate jam. The live app stays as it was |
 
 ---
 

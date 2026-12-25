@@ -2,16 +2,16 @@
 import * as box from '../box.js';
 import { sampleOf } from '../samples.js';
 import { equalSlices, hitSlices, lengthOf } from '../sampling.js';
-import { h, pressed } from './dom.js';
+import { h } from './dom.js';
 import { makeSampling } from './sampling-sheet.js';
 import { drawSample } from './wave.js';
 
 const FIELDS = ['tune', 'tone', 'decay', 'level'];
 
-export function makePadEditor(i, openSheet, forget, control) {
-  let pad = 0;
+/* control(name) makes a knob; chosen() is the pad to show */
+export function makePadEditor(i, openSheet, control, chosen) {
+  let pad = chosen();
   const count = box.track(i).samples.length, key = f => `pad${pad + 1}.${f}`, sound = () => box.track(i).samples[pad];
-  const pick = h('div', { class: 'padpick', role: 'group', 'aria-label': 'Pads' }, Array.from({ length: count }, (_, n) => h('button', { type: 'button', 'aria-label': `Pad ${n + 1}`, onpointerdown: () => { box.noteOn(i, n); choose(n); }, onpointerup: () => box.noteOff(i, n), onpointercancel: () => box.noteOff(i, n), onclick: e => { if (e.detail === 0) choose(n); } }, String(n + 1))));
   const canvas = h('canvas'), first = h('i'), last = h('i'), wave = h('div', { class: 'wave' }, canvas, first, last), title = h('h3'), panel = h('div', { class: 'padpanel' });
 
   // Trim: the nearer edge follows the finger
@@ -32,18 +32,14 @@ export function makePadEditor(i, openSheet, forget, control) {
       h('div', { class: 'toolgrid' }, [2, 4, 8, 12].filter(n => n <= room).map(n => h('button', { type: 'button', onclick: cut(equalSlices(a, b, n)) }, `${n} equal parts`)), h('button', { type: 'button', onclick: () => cut(hitSlices(s, a, b, room))() }, 'By hits'))) };
   }
   function build() {
-    forget(); [...pick.children].forEach((b, n) => pressed(b, n === pad));
+    pad = chosen();
     const fill = h('button', { type: 'button', class: sound() ? '' : 'main', onclick: () => openSheet(makeSampling(i, pad)) }, sound() ? 'New sound' : 'Record or open a sound');
-    panel.replaceChildren(...(sound() ? [h('div', { class: 'mixrow four' }, FIELDS.map(f => control(key(f)))), h('div', { class: 'toolgrid two' }, control(key('mode')), control(key('back'))),
+    panel.replaceChildren(...(sound() ? [h('div', { class: 'knobs' }, FIELDS.map(f => control(key(f)))), h('div', { class: 'toolgrid two' }, control(key('mode')), control(key('back'))),
       h('div', { class: 'toolgrid' }, fill, pad < count - 1 ? h('button', { type: 'button', onclick: () => openSheet(sliceSheet()) }, 'Slice') : null, h('button', { type: 'button', onclick: () => { box.clearPad(i, pad); box.say('Cleared', `Pad ${pad + 1}`); } }, 'Clear pad'))] : [fill]));
-    built = sound()?.id;
   }
-  let built;
-  const choose = n => { if (n === pad) return; pad = n; build(); show(); };
   const show = () => {
-    if (built !== sound()?.id) { build(); panel.querySelectorAll('.knob,.flip,.pick').forEach(e => e.show?.()); }
-    const s = sound(); title.textContent = s ? s.name : `Pad ${pad + 1} is empty`; wave.hidden = !s; [...pick.children].forEach((b, n) => b.classList.toggle('filled', !!box.track(i).samples[n]));
+    const s = sound(); title.textContent = s ? s.name : `Pad ${pad + 1} is empty`; wave.hidden = !s;
     if (s) { drawSample(canvas, s.id, box.track(i).patch, pad); first.style.left = `${value('start') * 100}%`; last.style.left = `${value('end') * 100}%`; }
   };
-  return { el: h('div', { class: 'padeditor' }, pick, title, wave, panel), build, show };
+  return { el: h('div', { class: 'padeditor' }, title, wave, panel), build, show };
 }

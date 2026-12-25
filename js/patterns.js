@@ -34,12 +34,22 @@ export const holdNote = (p, step, n, length) => edit(p, q => {
   }
 });
 
+/* How many steps the note in this step is held for, and changing it. Notes in the way are replaced. */
+export const spanAt = (p, step) => { let k = 1; while (p?.steps[step + k]?.tie) k++; return k; };
+export const setSpan = (p, step, length) => edit(p, q => {
+  const s = q.steps[step]; if (!s.notes.length) return;
+  for (let i = step + 1; q.steps[i]?.tie; i++) q.steps[i] = emptyStep();
+  for (let i = step + 1; i < Math.min(step + length, q.steps.length); i++) q.steps[i] = { tie: 1, notes: s.notes.map(x => hit(x.n)) };
+});
+
 // Brushes: each acts on one step, for one note or for all of them when n is null
 const each = (s, n, fn) => s.notes.forEach(x => { if (n === null || x.n === n) fn(x); });
 export const toggleAccent = (p, step, n = null) => edit(p, q => { const s = q.steps[step], on = s.notes.some(x => (n === null || x.n === n) && x.a); each(s, n, x => { x.a = on ? 0 : 1; }); });
 export const nextChance = (p, step, n = null) => edit(p, q => each(q.steps[step], n, x => { x.c = x.c > .75 ? .75 : x.c > .5 ? .5 : x.c > .25 ? .25 : 1; }));
 export const nextRepeat = (p, step, n = null) => edit(p, q => each(q.steps[step], n, x => { x.r = x.r % 4 + 1; }));
 export const setLength = (p, step, n, l) => edit(p, q => each(q.steps[step], n, x => { if (l > 1) x.l = Math.min(64, l); else delete x.l; }));
+/* a accent, c chance, r repeats */
+export const setHit = (p, step, n, values) => edit(p, q => each(q.steps[step], n, x => Object.assign(x, values)));
 export const nextLength = (p, step, n = null) => edit(p, q => each(q.steps[step], n, x => { const l = x.l || 1; if (l >= 16) delete x.l; else x.l = l < 2 ? 2 : l < 4 ? 4 : l < 8 ? 8 : 16; }));
 /* A tie joins a step to the one before it, so it takes over that step's notes */
 export const toggleTie = (p, step) => edit(p, q => {

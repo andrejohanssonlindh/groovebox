@@ -9,4 +9,6 @@ Live: https://andrejohanssonlindh.github.io/groovebox/
 - `js/`: the screen. Only `js/audio.js` talks to the audio engine
 - `sw.js`: the offline copy
 
+The screen has two kinds of pages. **Jam** and **Mix** are about the whole box. Every other page is one track, in that track's colour.
+
 After changing any app file, run `node tests/stamp.js` to update the version, then `npm test` and `npm run test:browser` (needs Playwright).

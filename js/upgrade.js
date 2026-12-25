@@ -1,17 +1,22 @@
 /* Brings a saved jam up to date, one version at a time, as the format changes.
    Returns null for anything this version cannot read. */
-import { EFFECT_DEFAULTS, MIX_DEFAULTS, newProject } from './patches.js';
-import { SLOTS } from './patterns.js';
+import { EFFECT_DEFAULTS, makeTrack, MIX_DEFAULTS } from './patches.js';
+import { isEmpty, SLOTS } from './patterns.js';
+import { makeId } from './sampling.js';
 
-const fresh = type => newProject().tracks.find(t => t.type === type), at2 = (list, x) => [...list.slice(0, 2), x, ...list.slice(2)];
+const fresh = type => makeTrack(type), at2 = (list, x) => [...list.slice(0, 2), x, ...list.slice(2)];
 const STEPS = {
   1: p => ({ ...p, version: 2, effects: { ...EFFECT_DEFAULTS }, tracks: p.tracks.map(t => ({ ...MIX_DEFAULTS[t.type], ...t })) }), // effects arrived
   2: p => ({ ...p, version: 3, scenes: Array(SLOTS).fill(null) }), // scenes arrived
   3: p => ({ ...p, version: 4, tracks: [...p.tracks, fresh('sampler')], scenes: p.scenes.map(s => s && { pick: [...s.pick, 0], mutes: [...s.mutes, false] }) }), // the sampler arrived
   4: p => ({ ...p, version: 5, key: 9, scale: 'minor', lock: false, chord: 'triad', tracks: at2(p.tracks, fresh('poly')), scenes: p.scenes.map(s => s && { pick: at2(s.pick, 0), mutes: at2(s.mutes, false) }) }), // chords arrived, between Glöd and the sampler
-  5: p => ({ ...p, version: 6, tracks: at2(p.tracks, fresh('fold')), scenes: p.scenes.map(s => s && { pick: at2(s.pick, 0), mutes: at2(s.mutes, false) }) }) // the second mono synth arrived, after Glöd
+  5: p => ({ ...p, version: 6, tracks: at2(p.tracks, fresh('fold')), scenes: p.scenes.map(s => s && { pick: at2(s.pick, 0), mutes: at2(s.mutes, false) }) }), // the second mono synth arrived, after Glöd
+  6: p => { // tracks can be added and removed: the ones that were never used go
+    const keep = p.tracks.map((t, i) => t.variations.some(v => !isEmpty(v)) || t.samples?.some(Boolean) ? i : -1).filter(i => i >= 0), only = list => keep.map(i => list[i]);
+    return { ...p, version: 7, tracks: only(p.tracks).map((t, i) => ({ ...t, id: makeId(), colour: i })), scenes: p.scenes.map(s => s && { pick: only(s.pick), mutes: only(s.mutes) }) };
+  }
 };
-export const LATEST = 6;
+export const LATEST = 7;
 
 export function upgrade(saved) {
   let project = saved?.project;

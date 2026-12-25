@@ -1,5 +1,5 @@
 /* The project and its history. Nothing here knows about the screen or the audio.
-   Listeners get (kind, track, slot): 'variation', 'scene', 'patch', 'pads', 'mix', 'effects', 'clock', 'jump', 'patches' or 'project'. */
+   Listeners get (kind, track, slot): 'variation', 'scene', 'patch', 'pads', 'mix', 'effects', 'clock', 'jump', 'patches', 'tracks' (some were added, removed or swapped) or 'project'. */
 import { newProject } from './patches.js';
 
 const HISTORY = 200, MERGE_MS = 1500;
@@ -24,12 +24,13 @@ export class Store {
   }
   read(i) {
     const p = this.project, t = p.tracks[i.track];
-    return i.kind === 'project' ? p : i.kind === 'variation' ? t.variations[i.slot] : i.kind === 'patch' ? { values: t.patch, name: t.patchName } : i.kind === 'pads' ? { samples: t.samples, patch: t.patch } : i.kind === 'scene' ? p.scenes[i.slot] : t.slot;
+    return i.kind === 'project' ? p : i.kind === 'tracks' ? { tracks: p.tracks, scenes: p.scenes } : i.kind === 'variation' ? t.variations[i.slot] : i.kind === 'patch' ? { values: t.patch, name: t.patchName } : i.kind === 'pads' ? { samples: t.samples, patch: t.patch } : i.kind === 'scene' ? p.scenes[i.slot] : t.slot;
   }
   write(i) {
     const t = this.project.tracks[i.track];
     if (i.kind === 'scene') this.project.scenes[i.slot] = i.value;
     else if (i.kind === 'project') this.project = i.value;
+    else if (i.kind === 'tracks') Object.assign(this.project, i.value);
     else if (i.kind === 'variation') t.variations[i.slot] = i.value;
     else if (i.kind === 'patch') { t.patch = i.value.values; t.patchName = i.value.name; }
     else if (i.kind === 'pads') { t.samples = i.value.samples; t.patch = i.value.patch; }
