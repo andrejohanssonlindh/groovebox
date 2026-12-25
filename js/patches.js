@@ -1,6 +1,7 @@
 /* Factory sounds and the jam the box starts with. Values left out of a patch take the common ones. */
 import { DEFAULTS } from '../audio/instruments/glod.js';
 import { SOUNDS } from '../audio/instruments/drums.js';
+import { PAD_FIELDS, PADS } from '../audio/instruments/sampler.js';
 import { blank, hit, SLOTS } from './patterns.js';
 
 const { age, ...COMMON } = DEFAULTS; // age belongs to the whole box
@@ -34,7 +35,9 @@ const DRUMS = [
   kit('Matchbox', [[.8, .15, .6, .9, .8], [.85, .15, .6, .3, .75], [.8, .15, .6, .1, .7], [.9, .15, .7, .6, .6], [.9, .25, .7, .6, .5], [.85, .2, .5, .9, .75], [.95, .2, .5, .9, .7], [.9, .15, .6, .6, .55]])
 ];
 
-export const FACTORY = { glod: GLOD, drums: DRUMS };
+const SAMPLER = [{ name: 'Pads', values: Object.fromEntries(Array.from({ length: PADS }, (_, i) => Object.entries(PAD_FIELDS).map(([f, v]) => [`pad${i + 1}.${f}`, v])).flat()) }];
+
+export const FACTORY = { glod: GLOD, drums: DRUMS, sampler: SAMPLER };
 
 /* Written like a drum chart: one row per sound, x a hit, X an accent, o a hit that comes half the time */
 function drums(bars, rows) {
@@ -69,14 +72,18 @@ function starterGlod() {
 /* Where every mix and effect knob starts. Measured so that the mix is as loud with effects as without. */
 export const MIX_DEFAULTS = {
   drums: { level: .8, pan: .5, drive: .25, duck: 0, delay: 0, reverb: .22 },
-  glod: { level: .8, pan: .5, drive: .25, duck: .35, delay: .4, reverb: .32 }
+  glod: { level: .8, pan: .5, drive: .25, duck: .35, delay: .4, reverb: .32 },
+  sampler: { level: .8, pan: .5, drive: .15, duck: .2, delay: .15, reverb: .22 }
 };
 export const EFFECT_DEFAULTS = {
   'delay.time': 2, 'delay.repeats': .45, 'delay.tone': .5, 'delay.wobble': .3,
   'reverb.type': 0, 'reverb.decay': .45, 'reverb.tone': .5, glue: .45, tape: .35
 };
 
+/* A sampler track also says which sound is on each pad: { id, name } or null */
+export const noSamples = () => Array(PADS).fill(null);
+
 export function newProject(starter = false) {
   const track = (type, variations) => ({ type, patch: { ...FACTORY[type][0].values }, patchName: FACTORY[type][0].name, ...MIX_DEFAULTS[type], muted: false, solo: false, slot: 0, variations });
-  return { version: 3, bpm: 104, swing: .12, age: .4, when: 'bar', click: false, effects: { ...EFFECT_DEFAULTS }, scenes: fill(starter ? [0, 1, 2].map(s => ({ pick: [s, s], mutes: [false, false] })) : []), tracks: [track('drums', starter ? starterDrums() : fill([])), track('glod', starter ? starterGlod() : fill([]))] };
+  return { version: 4, bpm: 104, swing: .12, age: .4, when: 'bar', click: false, effects: { ...EFFECT_DEFAULTS }, scenes: fill(starter ? [0, 1, 2].map(s => ({ pick: [s, s, 0], mutes: [false, false, false] })) : []), tracks: [track('drums', starter ? starterDrums() : fill([])), track('glod', starter ? starterGlod() : fill([])), { ...track('sampler', fill([])), samples: noSamples() }] };
 }

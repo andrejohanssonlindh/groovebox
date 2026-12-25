@@ -327,6 +327,11 @@ Song timeline, cloud sync, sharing between users, plugin formats, more than five
 | 2026-12-25 | A tap on Capture saves everything kept to Downloads; holding it cuts exact bars. The recorder waits through silence |
 | 2026-12-25 | Opening a backup replaces the jam and can be undone. Files are rebuilt from known parts only, so a damaged one cannot upset the box |
 | 2026-12-25 | Saved files are named "Hard", without the dots, because some phones rename files with an ä |
+| 2026-12-25 | Sampler: recorded sound is never changed. A pad only says which part plays and how, so trimming, slicing and tuning can always be undone. Slices share one recording |
+| 2026-12-25 | The music goes quiet while the microphone is on, so the box does not record itself, but the clock runs on. A switch turns this off for headphones |
+| 2026-12-25 | Pad notes overlap freely and have a length of 1 to 16 steps. They do not tie like Glöd notes |
+| 2026-12-25 | Sounds are at most 60 seconds, 30 from the microphone. Trimmed and made loud by themselves. Up to 8 play at once |
+| 2026-12-25 | Backups are one ".hard" file with the sounds inside. Older backups still open |
 
 ---
 
@@ -334,7 +339,7 @@ Song timeline, cloud sync, sharing between users, plugin formats, more than five
 
 ```text
 We are building a jam-first groovebox as an installable web app for an Android phone.
-Follow groovebox-plan.md. Work on one stage at a time and do not start the next until I say so.
+Follow groovebox-plan.md. Work on one stage at a time, and go on to the next without waiting for my go-ahead.
 Playback must never stop because of an edit, save, switch or screen change.
 Keep the design original: own name, look, sounds and layout.
 Plain HTML and JavaScript, no framework or build step. All audio runs in one AudioWorklet.

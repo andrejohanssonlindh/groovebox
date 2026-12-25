@@ -2,6 +2,7 @@
    kind: knob, pick (a few choices) or switch. */
 import { attackTime, decayTime, lfoHz, tuneSemis } from '../audio/instruments/glod.js';
 import { OWN, SOUNDS } from '../audio/instruments/drums.js';
+import { PADS } from '../audio/instruments/sampler.js';
 
 export const percent = v => `${Math.round(v * 100)}%`;
 const hertz = v => { const h = 16 * 2 ** (10 * v); return h < 1000 ? `${Math.round(h)} Hz` : `${(h / 1000).toFixed(1)} kHz`; };
@@ -35,7 +36,16 @@ export const EFFECTS = {
   glue: knob('Glue'), tape: knob('Tape')
 };
 
-export const CONTROLS = { glod: GLOD, drums: DRUMS };
+const PAD = {
+  start: knob('Start'), end: knob('End'), tune: knob('Tune', v => { const s = Math.round(v * 24); return `${s > 0 ? '+' : ''}${s} st`.replace('-', '−'); }, -1, 1), tone: knob('Tone'), decay: knob('Decay', v => v > .985 ? 'Whole sound' : percent(v)), level: knob('Level'),
+  mode: pick('Plays', ['Once', 'While held', 'Looping']), back: flip('Backwards')
+};
+const SAMPLER = {};
+for (let i = 1; i <= PADS; i++) for (const f in PAD) SAMPLER[`pad${i}.${f}`] = { ...PAD[f], sound: `Pad ${i}` };
+
+export const CONTROLS = { glod: GLOD, drums: DRUMS, sampler: SAMPLER };
+/* What each kind of track is called, and how many rows its steps have. No rows means notes on a keyboard. */
+export const TRACKS = { drums: { name: 'Drums', rows: SOUNDS.length }, glod: { name: 'Glöd', rows: 0 }, sampler: { name: 'Sampler', rows: PADS } };
 export const SOUND_KEYS = SOUNDS;
 /* What the readout calls a control, with its sound where the label alone is not enough */
 export const fullName = c => c.sound ? `${c.sound} ${c.label.toLowerCase()}` : c.label;
@@ -43,3 +53,6 @@ export const canMove = c => c.kind === 'knob' && c.label !== 'Note length';
 
 const NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 export const noteName = n => NAMES[n % 12] + (Math.floor(n / 12) - 1);
+
+/* The name of a row in the step grid: a drum sound, or what is on a pad */
+export const rowName = (track, row) => track.type === 'drums' ? SOUND_NAMES[SOUND_KEYS[row]] : track.samples[row]?.name || `Pad ${row + 1}`;

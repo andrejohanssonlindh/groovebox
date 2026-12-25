@@ -1,3 +1,5 @@
+import { TRACKS } from '../controls.js';
+
 /* A variation drawn small: drums as rows of hits, notes by pitch. This is the ornament on each tile. */
 export function drawMini(canvas, pattern, type, colour) {
   const ratio = Math.min(3, devicePixelRatio || 1), w = Math.round(canvas.clientWidth * ratio), h = Math.round(canvas.clientHeight * ratio);
@@ -6,12 +8,12 @@ export function drawMini(canvas, pattern, type, colour) {
   const g = canvas.getContext('2d'); g.clearRect(0, 0, w, h);
   if (!pattern) return;
   const len = pattern.steps.length, sx = w / len, gap = Math.min(sx * .3, ratio * 1.5);
-  let low = 0, high = 7;
-  if (type !== 'drums') {
+  const lanes = TRACKS[type].rows; let low = 0, high = lanes - 1;
+  if (!lanes) {
     const all = pattern.steps.flatMap(s => s.notes.map(x => x.n)); if (!all.length) return;
     low = Math.min(...all); high = Math.max(...all); const pad = Math.max(0, 11 - (high - low)) / 2; low -= pad; high += pad;
   }
-  const rows = high - low + 1, rh = h / rows, size = Math.max(rh - (type === 'drums' ? ratio : 0), 2.5 * ratio);
+  const rows = high - low + 1, rh = h / rows, size = Math.max(rh - (lanes ? Math.min(ratio, rh / 3) : 0), 2.5 * ratio);
   g.fillStyle = colour;
   pattern.steps.forEach((s, i) => s.notes.forEach(x => {
     g.globalAlpha = x.a ? 1 : .35 + .4 * x.c;

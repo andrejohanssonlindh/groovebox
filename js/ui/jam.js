@@ -1,11 +1,10 @@
 /* Jam: every variation of every track as a tile. Tap to queue, hold to borrow. */
 import * as box from '../box.js';
+import { TRACKS } from '../controls.js';
 import { isEmpty, LETTERS, SLOTS } from '../patterns.js';
 import { choices, h, pressed, tapOrHold } from './dom.js';
 import { drawMini } from './mini.js';
 import { makeStrip } from './strip.js';
-
-export const TRACK_NAMES = { drums: 'Drums', glod: 'Glöd' };
 
 export function makeJam(openSheet) {
   const blocks = box.project().tracks.map((t, i) => {
@@ -14,13 +13,13 @@ export function makeJam(openSheet) {
       const mini = h('canvas'), bar = h('i', { class: 'progress' }), tile = h('button', { class: 'tile', type: 'button' }, h('b', {}, LETTERS[slot]), mini, bar);
       Object.assign(tile, { mini, bar });
       tapOrHold(tile, {
-        tap: () => { box.queue(i, slot); if (!box.live.playing) box.say(TRACK_NAMES[t.type], LETTERS[slot]); },
+        tap: () => { box.queue(i, slot); if (!box.live.playing) box.say(TRACKS[t.type].name, LETTERS[slot]); },
         hold: () => { if (slot !== box.slotOf(i)) { box.borrow(i, slot); box.say('Borrowing', LETTERS[slot]); } }, release: () => box.giveBack(i)
       });
       return tile;
     });
-    const el = h('section', { class: 'block', 'aria-label': TRACK_NAMES[t.type] },
-      h('header', {}, h('h2', {}, TRACK_NAMES[t.type]), solo, mute, h('button', { type: 'button', class: 'strong', onclick: () => box.branch(i) }, 'Branch')), h('div', { class: 'tiles' }, tiles));
+    const el = h('section', { class: 'block', 'aria-label': TRACKS[t.type].name },
+      h('header', {}, h('h2', {}, TRACKS[t.type].name), solo, mute, h('button', { type: 'button', class: 'strong', onclick: () => box.branch(i) }, 'Branch')), h('div', { class: 'tiles' }, tiles));
     return { el, tiles, mute, solo };
   });
   const when = choices('When a variation takes over', [['now', 'Now'], ['beat', 'Beat'], ['bar', 'Bar'], ['end', 'End']], v => { box.setClock({ when: v }); box.say('Change on', { now: 'The next step', beat: 'The next beat', bar: 'The next bar', end: 'Pattern end' }[v]); });
@@ -74,7 +73,7 @@ export function makeJam(openSheet) {
 }
 
 function sceneSheet(n) {
-  const close = () => document.getElementById('sheet-close').click();
+  const close = () => document.dispatchEvent(new Event('close-sheet'));
   const el = h('div', { class: 'tools' }, h('h2', {}, `Scene ${n + 1}`), h('p', {}, 'A scene remembers which variation each track is on, and what is muted.'),
     h('div', { class: 'toolgrid two' }, h('button', { type: 'button', onclick: () => { box.storeScene(n); close(); } }, 'Store what plays now'), h('button', { type: 'button', onclick: () => { box.clearScene(n); close(); } }, 'Clear')));
   return { el };

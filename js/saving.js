@@ -1,25 +1,15 @@
 /* Keeps the project and saved sounds in the phone's database. While something has changed it saves
    at a steady interval, never postponed by the next change, and once more when the app is left. */
+import { table } from './database.js';
 import { upgrade } from './upgrade.js';
 
-const DATABASE = 'hard', TABLE = 'saved', EVERY = 2000;
-
-const open = () => new Promise((done, fail) => {
-  const r = indexedDB.open(DATABASE, 1);
-  r.onupgradeneeded = () => r.result.createObjectStore(TABLE);
-  r.onsuccess = () => done(r.result); r.onerror = () => fail(r.error);
-});
-let base = null;
-const run = async (mode, fn) => {
-  base ||= await open();
-  return new Promise((done, fail) => { const t = base.transaction(TABLE, mode), r = fn(t.objectStore(TABLE)); t.oncomplete = () => done(r.result); t.onerror = t.onabort = () => fail(t.error); });
-};
+const EVERY = 2000, saved = table('hard', 'saved');
 
 export async function loadSaved() {
-  const saved = await run('readonly', s => s.get('current')), ready = upgrade(saved);
+  const found = await saved.get('current'), ready = upgrade(found);
   // Never write over something this version cannot read
-  if (saved && !ready) await run('readwrite', s => s.put(saved, `unread-${Date.now()}`));
-  return ready;
+  if (found && !ready) await saved.put(`unread-${Date.now()}`, found);
+  return ready && { ...ready, tidy: (await saved.keys()).length === 1 };
 }
 
 export function startSaving(store, problem) {
@@ -27,7 +17,7 @@ export function startSaving(store, problem) {
   const save = async () => {
     if (!store.dirty || busy) return;
     busy = true; store.dirty = false;
-    try { await run('readwrite', s => s.put({ project: store.project, userPatches: store.userPatches }, 'current')); problem(false); }
+    try { await saved.put('current', { project: store.project, userPatches: store.userPatches }); problem(false); }
     catch { store.dirty = true; problem(true); }
     busy = false;
   };

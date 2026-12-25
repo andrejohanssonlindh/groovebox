@@ -1,14 +1,14 @@
 /* Sound: the full panel for the selected track, its patches, and the mix. */
 import * as box from '../box.js';
-import { CONTROLS, EFFECTS, percent, SOUND_KEYS, SOUND_NAMES } from '../controls.js';
+import { CONTROLS, EFFECTS, percent, SOUND_KEYS, SOUND_NAMES, TRACKS } from '../controls.js';
 import { EFFECT_DEFAULTS, FACTORY, MIX_DEFAULTS } from '../patches.js';
 import { choices, h, pressed } from './dom.js';
-import { TRACK_NAMES } from './jam.js';
 import { makeKnob } from './knob.js';
+import { makePadEditor } from './pad-editor.js';
 
 const AGES = v => v < .05 ? 'Factory fresh' : v < .35 ? 'Well kept' : v < .65 ? 'Played in' : v < .88 ? 'Tired' : 'Needs service';
 
-export function makeSound(i) {
+export function makeSound(i, openSheet) {
   const type = box.track(i).type, controls = CONTROLS[type], drums = type === 'drums';
   let tab = 'first', sound = 'kick', parts = [];
   const factory = () => [...FACTORY[type], ...box.saved().userPatches.filter(u => u.type === type)];
@@ -23,8 +23,9 @@ export function makeSound(i) {
   }
   const grid = (cols, ...items) => { const g = h('div', { class: 'panel' }, items); g.style.setProperty('--cols', cols); return g; };
 
+  const editor = type === 'sampler' ? makePadEditor(i, openSheet, () => { parts = []; }, control) : null;
   const pages = {
-    first: () => drums ? drumPanel() : [grid(5, ['cut', 'emp', 'cont', 'trk', 'drv', 'atk', 'dec', 'sus', 'glide', 'vol'].map(control)), grid(2, control('rel'), control('mode'))],
+    first: () => drums ? drumPanel() : type === 'sampler' ? [editor.el] : [grid(5, ['cut', 'emp', 'cont', 'trk', 'drv', 'atk', 'dec', 'sus', 'glide', 'vol'].map(control)), grid(2, control('rel'), control('mode'))],
     osc: () => [1, 2, 3].map(n => { const g = grid(5, ['on', 'oct', 'wav', 'tun', 'lvl'].map(f => control(`o${n}${f}`))); g.classList.add('osc'); return g; }),
     wobble: () => [grid(4, ['rate', 'depth', 'noise', 'gate'].map(control)), grid(2, ['lwav', 'pink', 'lpit', 'lflt'].map(control))],
     patches: patchList, mix: mixPanel, effects: effectsPanel
@@ -47,8 +48,8 @@ export function makeSound(i) {
   const centre = v => Math.abs(v - .5) < .02 ? 'Centre' : `${Math.round(Math.abs(v - .5) * 200)}% ${v < .5 ? 'left' : 'right'}`;
   function mixPanel() {
     return [h('div', { class: 'mix' }, box.project().tracks.map((t, k) => {
-      const make = (label, key, read = percent) => { const el = makeKnob({ label, read, get: () => box.track(k)[key], set: v => box.setMix(k, { [key]: v }), reset: () => MIX_DEFAULTS[t.type][key], say: (l, v) => box.say(`${TRACK_NAMES[t.type]} ${l.toLowerCase()}`, v) }); parts.push(el); return el; };
-      return h('section', {}, h('h3', {}, TRACK_NAMES[t.type]), h('div', { class: 'mixrow' },
+      const make = (label, key, read = percent) => { const el = makeKnob({ label, read, get: () => box.track(k)[key], set: v => box.setMix(k, { [key]: v }), reset: () => MIX_DEFAULTS[t.type][key], say: (l, v) => box.say(`${TRACKS[t.type].name} ${l.toLowerCase()}`, v) }); parts.push(el); return el; };
+      return h('section', {}, h('h3', {}, TRACKS[t.type].name), h('div', { class: 'mixrow' },
         make('Level', 'level'), make('Pan', 'pan', centre), make('Drive', 'drive'), make('Delay', 'delay'), make('Reverb', 'reverb'), t.type === 'drums' ? null : make('Duck', 'duck')));
     }))];
   }
@@ -65,10 +66,10 @@ export function makeSound(i) {
     return [h('div', { class: 'mix' }, unit('Tape delay', ...['time', 'repeats', 'tone', 'wobble'].map(k => make(`delay.${k}`))), unit('Reverb', ...['type', 'decay', 'tone'].map(k => make(`reverb.${k}`))), unit('Whole mix', make('glue'), make('tape'), age)), compare];
   }
 
-  const tabs = choices('Panel', drums ? [['first', 'Sounds'], ['patches', 'Kits'], ['mix', 'Mix'], ['effects', 'Effects']] : [['first', 'Filter'], ['osc', 'Osc'], ['wobble', 'Wobble'], ['patches', 'Patches'], ['mix', 'Mix'], ['effects', 'Effects']], v => { tab = v; build(); });
+  const tabs = choices('Panel', type === 'sampler' ? [['first', 'Pads'], ['mix', 'Mix'], ['effects', 'Effects']] : drums ? [['first', 'Sounds'], ['patches', 'Kits'], ['mix', 'Mix'], ['effects', 'Effects']] : [['first', 'Filter'], ['osc', 'Osc'], ['wobble', 'Wobble'], ['patches', 'Patches'], ['mix', 'Mix'], ['effects', 'Effects']], v => { tab = v; build(); });
   const body = h('div', { class: 'body' }), el = h('div', { class: 'view sound' }, tabs, body);
-  function build() { parts = []; body.replaceChildren(...pages[tab]()); tabs.show(tab); show(); }
-  const show = () => parts.forEach(p => p.show());
+  function build() { parts = []; if (tab === 'first') editor?.build(); body.replaceChildren(...pages[tab]()); tabs.show(tab); show(); }
+  const show = () => { parts.forEach(p => p.show()); if (tab === 'first') editor?.show(); };
   build();
-  return { el, show, update(what) { if (['step', 'patch', 'mix', 'effects', 'clock', 'project', 'patches', 'slot'].includes(what)) { if (what === 'step' && ['patches', 'mix', 'effects'].includes(tab)) return; show(); } } };
+  return { el, show, update(what) { if (['step', 'patch', 'pads', 'mix', 'effects', 'clock', 'project', 'patches', 'slot'].includes(what)) { if (what === 'step' && ['patches', 'mix', 'effects'].includes(tab)) return; show(); } } };
 }

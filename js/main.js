@@ -2,13 +2,15 @@
 import { audio } from './audio.js';
 import { keepAwake } from './awake.js';
 import * as box from './box.js';
+import { TRACKS } from './controls.js';
 import { backup, download, fileName, readBackup, wav } from './files.js';
+import { addSample, loadSamples, sampleOf } from './samples.js';
 import { loadSaved, startSaving } from './saving.js';
 import { drawScope } from './scope.js';
 import { Store } from './store.js';
 import { initStress, openStress } from './stress.js';
 import { buzz, choices, h, icon, pressed, tapOrHold } from './ui/dom.js';
-import { makeJam, TRACK_NAMES } from './ui/jam.js';
+import { makeJam } from './ui/jam.js';
 import { makeKnob } from './ui/knob.js';
 import { makePlay } from './ui/play.js';
 import { makeSound } from './ui/sound.js';
@@ -21,6 +23,7 @@ const { live } = box;
 let saved = null, readable = true;
 try { saved = await loadSaved(); } catch { readable = false; }
 const store = new Store(saved?.project, saved?.userPatches);
+try { await loadSamples(store.project.tracks.flatMap(t => (t.samples || []).filter(Boolean).map(s => s.id)), !!saved?.tidy); } catch { readable = false; }
 box.initBox(store);
 const problem = on => { $('unsaved').hidden = !on; };
 if (readable) startSaving(store, problem); else problem(true);
@@ -54,9 +57,10 @@ function captureSheet() {
 const picker = h('input', { type: 'file', hidden: true, 'aria-label': 'Backup file' }); document.body.append(picker);
 picker.onchange = async () => {
   const file = picker.files[0]; picker.value = ''; if (!file) return;
-  const read = file.size < 2e7 ? readBackup(await file.text().catch(() => '')) : null;
+  const read = file.size < 4e8 ? readBackup(await file.arrayBuffer().catch(() => new ArrayBuffer(0))) : null;
   if (!read) return box.say('Could not open it', 'Not a Härd backup');
-  box.openProject(read.project, read.userPatches); closeSheet(); box.say('Opened', 'Undo brings the old jam back');
+  const kept = await Promise.all([...read.sounds].map(([id, s]) => addSample(id, s)));
+  box.openProject(read.project, read.userPatches); closeSheet(); box.say(kept.includes(false) ? 'Opened, but not all sounds could be saved' : 'Opened', 'Undo brings the old jam back');
 };
 
 // Tempo: drag for quick changes, tap for the whole sheet
@@ -74,14 +78,14 @@ box.onReadout((label, value) => { $('say-label').textContent = label; $('say-val
 // Tracks
 let selected = 1, view = 'jam';
 const tracks = store.project.tracks.map((t, i) => {
-  const lamp = h('i'), b = h('button', { type: 'button' }, lamp, TRACK_NAMES[t.type]); b.lamp = lamp;
+  const lamp = h('i'), b = h('button', { type: 'button' }, lamp, TRACKS[t.type].name); b.lamp = lamp;
   tapOrHold(b, { tap: () => select(i), hold: () => box.toggleMute(i), ms: 380 });
   $('tracks').append(b); return b;
 });
 function select(i) { selected = i; showView(); }
 
 // Views: made once per track and kept, so changing between them is instant
-const made = {}, makers = { jam: () => makeJam(openSheet), play: makePlay, steps: i => makeSteps(i, () => openSheet(makeTools(i))), sound: makeSound };
+const made = {}, makers = { jam: () => makeJam(openSheet), play: i => makePlay(i, openSheet), steps: i => makeSteps(i, () => openSheet(makeTools(i))), sound: i => makeSound(i, openSheet) };
 let current = null;
 function showView() {
   const key = view === 'jam' ? 'jam' : `${view}${selected}`;
@@ -97,9 +101,10 @@ addEventListener('resize', () => current?.show());
 
 // Sheets slide over the lower part and never stop anything
 let sheet = null;
-function openSheet(s) { sheet = s; $('sheet-body').replaceChildren(s.el); $('sheet').hidden = false; $('shade').hidden = false; $('sheet-close').focus({ preventScroll: true }); }
-function closeSheet() { sheet = null; $('sheet').hidden = $('shade').hidden = true; }
+function openSheet(s) { sheet?.close?.(); sheet = s; $('sheet-body').replaceChildren(s.el); $('sheet').hidden = false; $('shade').hidden = false; $('sheet-close').focus({ preventScroll: true }); }
+function closeSheet() { sheet?.close?.(); sheet = null; $('sheet').hidden = $('shade').hidden = true; }
 $('shade').onclick = $('sheet-close').onclick = closeSheet;
+document.addEventListener('close-sheet', closeSheet);
 addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); else if (e.key === ' ' && e.target === document.body) { e.preventDefault(); playing.click(); } });
 
 function tempoSheet() {
@@ -124,7 +129,7 @@ function boxSheet() {
   const el = h('div', { class: 'tools' }, h('h2', {}, 'Härd'), line, update,
     h('div', { class: 'toolgrid two' },
       h('button', { type: 'button', onclick: () => { box.newJam(); closeSheet(); box.say('New jam', 'Undo brings it back'); } }, 'New jam'),
-      h('button', { type: 'button', onclick: () => { download(backup(store), fileName('backup', 'json')); box.say('Saved to Downloads', 'Backup'); } }, 'Back up this jam'),
+      h('button', { type: 'button', onclick: () => { download(backup(store, sampleOf), fileName('backup', 'hard')); box.say('Saved to Downloads', 'Backup'); } }, 'Back up this jam'),
       h('button', { type: 'button', onclick: () => picker.click() }, 'Open a backup'),
       h('button', { type: 'button', onclick: () => { closeSheet(); box.play(false); $('box').hidden = true; openStress(version); } }, 'Stress test'),
       installer ? h('button', { type: 'button', onclick: install }, 'Install') : null));
@@ -139,7 +144,7 @@ const showTransport = () => {
   playing.classList.toggle('on', live.playing); pressed(record, live.recording); keepAwake('groove', live.playing);
 };
 const showTempo = () => { tempo.firstElementChild.textContent = store.project.bpm; };
-const showMutes = () => tracks.forEach((b, i) => { const m = !store.audible(i); b.classList.toggle('silent', m); b.setAttribute('aria-label', `${TRACK_NAMES[box.track(i).type]}${m ? ', muted' : ''}`); });
+const showMutes = () => tracks.forEach((b, i) => { const m = !store.audible(i); b.classList.toggle('silent', m); b.setAttribute('aria-label', `${TRACKS[box.track(i).type].name}${m ? ', muted' : ''}`); });
 let wasPlaying = null;
 box.watch(what => {
   if (what === 'levels') { tracks.forEach((b, i) => { b.lamp.style.opacity = Math.min(1, live.peaks[i] * 2.2); }); return; }

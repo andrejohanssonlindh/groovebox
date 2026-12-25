@@ -1,21 +1,35 @@
 /* Play: pads for the drums, keys for Glöd. */
 import * as box from '../box.js';
-import { SOUND_KEYS, SOUND_NAMES } from '../controls.js';
+import { rowName, TRACKS } from '../controls.js';
 import { h, pressed } from './dom.js';
 import { makeKeyboard } from './keyboard.js';
+import { makeSampling } from './sampling-sheet.js';
+import { drawSample } from './wave.js';
 
 const wide = matchMedia('(orientation: landscape) and (max-height: 500px)');
 
-function makePads(i) {
-  const pads = SOUND_KEYS.map((s, n) => {
-    const pad = h('button', { class: 'pad', type: 'button' }, h('span', {}, SOUND_NAMES[s]));
-    const strike = () => { box.noteOn(i, n); pad.classList.remove('hit'); void pad.offsetWidth; pad.classList.add('hit'); };
-    pad.onpointerdown = strike; pad.onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); strike(); } };
+/* Drums and samples: large pads. An empty sampler pad opens the ways to fill it. */
+function makePads(i, openSheet) {
+  const { type } = box.track(i), sampler = type === 'sampler';
+  const pads = Array.from({ length: TRACKS[type].rows }, (_, n) => {
+    const name = h('span'), wave = sampler ? h('canvas') : null, pad = h('button', { class: 'pad', type: 'button' }, wave, name); Object.assign(pad, { label_: name, wave });
+    let finger = null; const empty = () => sampler && !box.track(i).samples[n];
+    const strike = () => { box.noteOn(i, n); pad.classList.remove('hit'); void pad.offsetWidth; pad.classList.add('hit'); }, lift = e => { if (e.pointerId === finger) { finger = null; box.noteOff(i, n); } };
+    pad.onpointerdown = e => { if (empty() || finger !== null) return; finger = e.pointerId; pad.setPointerCapture(finger); strike(); };
+    pad.onpointerup = pad.onpointercancel = lift;
+    pad.onclick = () => { if (empty()) openSheet(makeSampling(i, n)); };
+    pad.onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat && !empty()) { e.preventDefault(); strike(); } };
+    pad.onkeyup = e => { if (e.key === 'Enter' || e.key === ' ') box.noteOff(i, n); };
     return pad;
   });
-  return { el: h('div', { class: 'view pads' }, pads), show() {}, update(what) {
-    if (what !== 'step' || !box.live.playing || !box.saved().audible(i)) return;
-    const now = box.patternOf(i)?.steps[box.live.steps[i]]; pads.forEach((p, n) => p.classList.toggle('sounding', !!now?.notes.some(x => x.n === n)));
+  const show = () => pads.forEach((pad, n) => {
+    const on = !sampler || box.track(i).samples[n]; pad.label_.textContent = on ? rowName(box.track(i), n) : `+ Pad ${n + 1}`; pad.classList.toggle('empty', !on);
+    if (sampler) drawSample(pad.wave, on?.id, box.track(i).patch, n);
+  });
+  return { el: h('div', { class: `view pads${sampler ? ' twelve' : ''}` }, pads), show, update(what) {
+    if (what === 'pads' || what === 'project' || what === 'patch') show();
+    if (what !== 'step') return;
+    const now = box.live.playing && box.saved().audible(i) ? box.patternOf(i)?.steps[box.live.steps[i]] : null; pads.forEach((p, n) => p.classList.toggle('sounding', !!now?.notes.some(x => x.n === n)));
   } };
 }
 
@@ -47,4 +61,4 @@ function makeKeys(i) {
   return { el, show: lights, hide() { for (const n of down) box.noteOff(i, n); down.clear(); }, update(what) { if (what === 'step') lights(); } };
 }
 
-export const makePlay = i => box.track(i).type === 'drums' ? makePads(i) : makeKeys(i);
+export const makePlay = (i, openSheet) => TRACKS[box.track(i).type].rows ? makePads(i, openSheet) : makeKeys(i);

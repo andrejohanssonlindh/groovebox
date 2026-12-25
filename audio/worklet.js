@@ -15,11 +15,19 @@ registerProcessor('groovebox', class extends AudioWorkletProcessor {
     this.port.onmessage = e => this.engine.message(e.data);
   }
 
+  /* Passes the microphone on in short blocks. The page keeps what it needs. */
+  listen(input) {
+    const n = input[0].length; this.heard ||= new Float32Array(2048); this.heardAt ||= 0;
+    for (let i = 0; i < n; i++) this.heard[this.heardAt + i] = input[1] ? (input[0][i] + input[1][i]) * .5 : input[0][i];
+    if ((this.heardAt += n) >= 2048) { this.port.postMessage({ t: 'heard', block: this.heard }, [this.heard.buffer]); this.heard = null; this.heardAt = 0; }
+  }
+
   process(inputs, outputs) {
     const [left, right] = outputs[0], start = now();
     // How far the audio clock has fallen behind real time. It only jumps when sound was lost.
     this.lag = Math.min(this.lag, start - this.origin - currentTime * 1000);
     this.engine.render(left, right, left.length);
+    if (inputs[0]?.length) this.listen(inputs[0]); // the microphone is connected
     if (this.engine.recorder.reading) { const slice = this.engine.recorder.next(); this.port.postMessage({ t: 'slice', slice, last: !this.engine.recorder.reading }, [slice.buffer]); }
     this.busy += now() - start; this.frames += left.length;
     if ((this.sinceMeters += left.length) >= sampleRate / 20) {

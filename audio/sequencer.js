@@ -1,7 +1,8 @@
 /* The shared clock and what each track plays. Runs in the audio thread, so timing never depends on the screen.
 
-   A pattern is { bars, steps: [{ tie, notes: [{ n, a, c, r }] }], motion: { name: [value or null, ...] } }
-   n note, a accent, c chance 0..1, r repeats within the step. A null pattern is an empty variation.
+   A pattern is { bars, steps: [{ tie, notes: [{ n, a, c, r, l }] }], motion: { name: [value or null, ...] } }
+   n note, a accent, c chance 0..1, r repeats within the step, l length in steps
+   (only on tracks whose notes overlap freely, such as the sampler; elsewhere a step ties to the next). A null pattern is an empty variation.
 
    Positions are counted in sixteenths since play was pressed. A track's `origin` is the bar its variation
    counts from, so switching mid-bar keeps the place in the bar. */
@@ -17,6 +18,7 @@ class TrackSequence {
     this.muted = false; this.gate = .55;
     this.sounding = new Int16Array(MAX_NOTES); this.count = 0;
     this.rNote = new Int16Array(MAX_NOTES); this.rAccent = new Float32Array(MAX_NOTES); this.rTimes = new Uint8Array(MAX_NOTES); this.rNext = new Uint8Array(MAX_NOTES); this.rCount = 0;
+    this.overlap = false; this.offs = new Float64Array(16).fill(-1); // when each overlapping note ends
     this.skipStep = -1; this.skipNote = -1;
     this.pressed = new Float64Array(128).fill(-1); this.pressedSlot = new Int8Array(128); this.pressedAt = new Int16Array(128);
   }
@@ -111,6 +113,7 @@ export class Sequencer {
     const t = this.tracks[i];
     for (let k = 0; k < t.count; k++) this.out.noteOff(i, t.sounding[k]);
     t.count = 0; t.rCount = 0;
+    if (t.overlap) for (let n = 0; n < 16; n++) if (t.offs[n] >= 0) { t.offs[n] = -1; this.out.noteOff(i, n); }
   }
 
   // Playing by hand. While recording, each note is reported with the nearest step.
@@ -148,19 +151,21 @@ export class Sequencer {
     for (let k = 0; held && k < notes.length; k++) { let found = false; for (let j = 0; j < t.count; j++) if (t.sounding[j] === notes[k].n) found = true; held = found; }
     t.rCount = 0;
     if (held) return;
-    this.release(i);
+    if (!t.overlap) this.release(i);
     if (!notes || t.muted) return;
     for (let k = 0; k < notes.length && k < MAX_NOTES; k++) {
       const x = notes[k];
       if (this.step === t.skipStep && x.n === t.skipNote) continue;
       if (x.c < 1 && this.chance() >= x.c) continue;
-      this.out.noteOn(i, x.n, x.a); t.sounding[t.count++] = x.n;
+      this.out.noteOn(i, x.n, x.a);
+      if (t.overlap) t.offs[x.n] = this.step + (x.l || 1); else t.sounding[t.count++] = x.n;
       const times = this.repeat === .5 ? Math.max(2, x.r) : x.r;
       if (times > 1) { const j = t.rCount++; t.rNote[j] = x.n; t.rAccent[j] = x.a; t.rTimes[j] = times; t.rNext[j] = 1; }
     }
   }
 
   midStep(i, t) {
+    if (t.overlap) for (let n = 0; n < 16; n++) if (t.offs[n] >= 0 && this.step + this.pos > t.offs[n] - .03) { t.offs[n] = -1; this.out.noteOff(i, n); }
     for (let j = 0; j < t.rCount; j++) {
       if (t.rNext[j] < t.rTimes[j] && this.pos >= t.rNext[j] / t.rTimes[j]) { t.rNext[j]++; this.out.noteOff(i, t.rNote[j]); this.out.noteOn(i, t.rNote[j], t.rAccent[j]); }
     }

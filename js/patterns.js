@@ -3,7 +3,7 @@ export const SLOTS = 8, LETTERS = 'ABCDEFGH';
 
 const copyStep = s => ({ tie: s.tie, notes: s.notes.map(x => ({ ...x })) });
 const emptyStep = () => ({ tie: 0, notes: [] });
-export const hit = (n, a = 0, c = 1, r = 1) => ({ n, a, c, r });
+export const hit = (n, a = 0, c = 1, r = 1) => ({ n, a, c, r }); // and l, a length in steps, on the sampler
 
 export const blank = (bars = 1) => ({ bars, steps: Array.from({ length: bars * 16 }, emptyStep), motion: {} });
 export const copy = p => ({ bars: p.bars, steps: p.steps.map(copyStep), motion: Object.fromEntries(Object.entries(p.motion).map(([k, v]) => [k, [...v]])) });
@@ -34,6 +34,8 @@ const each = (s, n, fn) => s.notes.forEach(x => { if (n === null || x.n === n) f
 export const toggleAccent = (p, step, n = null) => edit(p, q => { const s = q.steps[step], on = s.notes.some(x => (n === null || x.n === n) && x.a); each(s, n, x => { x.a = on ? 0 : 1; }); });
 export const nextChance = (p, step, n = null) => edit(p, q => each(q.steps[step], n, x => { x.c = x.c > .75 ? .75 : x.c > .5 ? .5 : x.c > .25 ? .25 : 1; }));
 export const nextRepeat = (p, step, n = null) => edit(p, q => each(q.steps[step], n, x => { x.r = x.r % 4 + 1; }));
+export const setLength = (p, step, n, l) => edit(p, q => each(q.steps[step], n, x => { if (l > 1) x.l = Math.min(64, l); else delete x.l; }));
+export const nextLength = (p, step, n = null) => edit(p, q => each(q.steps[step], n, x => { const l = x.l || 1; if (l >= 16) delete x.l; else x.l = l < 2 ? 2 : l < 4 ? 4 : l < 8 ? 8 : 16; }));
 /* A tie joins a step to the one before it, so it takes over that step's notes */
 export const toggleTie = (p, step) => edit(p, q => {
   const s = q.steps[step], before = q.steps[(step + q.steps.length - 1) % q.steps.length];

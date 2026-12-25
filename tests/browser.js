@@ -21,7 +21,7 @@ const server = createServer(async (req, res) => {
 });
 await new Promise(r => server.listen(0, r));
 const url = `http://localhost:${server.address().port}/groovebox/`;
-const browser = await chromium.launch({ args: ['--autoplay-policy=user-gesture-required'] });
+const browser = await chromium.launch({ args: ['--autoplay-policy=user-gesture-required', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
 
 async function fits(page, label) {
   await page.waitForTimeout(220);
@@ -31,7 +31,7 @@ async function fits(page, label) {
     const seen = [...top.querySelectorAll('button,h1,h2,h3,p,dl,canvas,label,select,input,.dial,.bend,.lane')].filter(e => e.checkVisibility() && !e.closest('#readout p'));
     if (document.documentElement.scrollWidth > W) out.push('page scrolls sideways');
     for (const e of seen) {
-      const r = e.getBoundingClientRect(), scrolls = e.closest('.sheet,#sheet,.sound .body');
+      const r = e.getBoundingClientRect(), scrolls = e.closest('.sheet,#sheet,.sound .body') || (H < 500 && e.closest('.drumgrid'));
       if (r.left < -1 || r.right > W + 1 || (!scrolls && (r.top < -1 || r.bottom > H + 1))) out.push(`outside: ${name(e)}`);
       if (e.scrollWidth > e.clientWidth + 2 && e.tagName === 'BUTTON' && !e.closest('.patches') && !e.matches('.tile')) out.push(`text does not fit: ${name(e)}`);
       const small = e.matches('.cell,.name') && H < 500 ? 25 : e.matches('.cell,.name,.black,.step') ? 30 : 43; // dense grids are drawn on, not aimed at
@@ -56,6 +56,12 @@ const waitLive = async (page, check, what) => { for (let i = 0; i < 80; i++) { i
 const view = (page, v) => page.click(`#views [data-view=${v}]`);
 const track = (page, i) => page.locator('#tracks button').nth(i);
 
+// Two seconds with four taps in it, as a WAV file
+function tapping() {
+  const n = 96000, b = Buffer.alloc(44 + n * 2); b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(48000, 24); b.writeUInt32LE(96000, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40);
+  for (const at of [0, 22000, 50000, 72000]) for (let i = 0; i < 20000; i++) b.writeInt16LE(Math.round(20000 * Math.sin(i * .15) * Math.exp(-i / 4000)), 44 + (at + i) * 2); return b;
+}
+
 async function atSize(width, height) {
   const size = `${width}x${height}`, context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
   const page = await context.newPage(), errors = [];
@@ -67,7 +73,10 @@ async function atSize(width, height) {
 
   // Every screen while it plays. The clock must keep counting all the way through.
   const from = (await live(page)).step;
-  for (const i of [0, 1]) {
+  await view(page, 'play'); await track(page, 2).click(); await fits(page, `${size}-pads-empty`); await page.locator('.pad').nth(0).click(); await fits(page, `${size}-sampling`);
+  await page.locator('#sheet input[type=file]').setInputFiles({ name: 'Teaspoon.wav', mimeType: 'audio/wav', buffer: tapping() }); await waitLive(page, s => s.project.tracks[2].samples[0], 'file on a pad');
+  await view(page, 'sound'); await page.getByText('Slice', { exact: true }).click(); await fits(page, `${size}-slice`); await page.getByText('By hits').click(); await waitLive(page, s => s.project.tracks[2].samples.filter(Boolean).length === 4, 'four hits found');
+  for (const i of [0, 1, 2]) {
     await view(page, 'play'); if (!await track(page, i).evaluate(b => b.classList.contains('selected'))) await track(page, i).click();
     await fits(page, `${size}-play${i}`);
     await view(page, 'steps'); const brushes = page.locator('.steps > .choices button');
@@ -149,6 +158,18 @@ async function theApp() {
   await waitLive(page, s => !s.project.tracks[0].variations[1].steps.slice(0, 8).some(x => x.notes.some(n => n.n === 7)), 'one undo for the stroke');
   assert.ok((await jam()).playing, 'still playing after all that');
 
+  // The sampler: a sound from the room on a pad and in the beat, then slicing and taking from the box
+  await track(page, 2).click(); await view(page, 'play'); const pads = page.locator('.pad'), button = page.locator('#sheet .main'), clockThen = (await jam()).step, begun = Date.now();
+  await pads.nth(0).click(); await button.click(); await page.getByText('Hold to record').waitFor(); await page.waitForTimeout(200); assert.ok(await peak(page) < .01, 'quiet for the microphone'); const box = await button.boundingBox(); await page.mouse.move(box.x + 30, box.y + 20); await page.mouse.down(); await page.waitForTimeout(2300); await page.mouse.up();
+  await waitLive(page, s => s.project.tracks[2].samples[0]?.name === 'Room', 'recorded'); assert.ok(await page.locator('#sheet').isHidden()); await view(page, 'steps'); await page.locator('.cell').nth(0).click(); await page.locator('.cell').nth(4).click(); await waitLive(page, s => s.peaks[2] > .02, 'the room is in the beat'); assert.ok(Date.now() - begun < 20000);
+  assert.ok((await jam()).step > clockThen && (await jam()).playing, 'the clock ran on'); assert.ok(await peak(page) > .05, 'and the music is back');
+  await view(page, 'play'); await pads.nth(4).click(); await button.click(); await page.getByText('Hold to record').waitFor(); await button.click({ delay: 40 }); await page.waitForTimeout(1500); await button.click(); await waitLive(page, s => s.project.tracks[2].samples[4], 'tap to start, tap to stop');
+  await pads.nth(5).click(); await page.getByText('Last bar').click(); await waitLive(page, s => s.project.tracks[2].samples[5]?.name === '1 bar', 'taken from the box');
+  await view(page, 'sound'); await page.locator('.padpick button').nth(5).click(); await page.getByText('Slice', { exact: true }).click(); await page.getByText('4 equal parts').click(); await waitLive(page, s => s.project.tracks[2].samples[8]?.name.endsWith('4'), 'sliced'); await page.click('#undo'); await waitLive(page, s => !s.project.tracks[2].samples[8], 'one undo');
+  const w = await page.locator('.wave').boundingBox(); await page.mouse.move(w.x + 5, w.y + 40); await page.mouse.down(); await page.mouse.move(w.x + w.width / 4, w.y + 40, { steps: 5 }); await page.mouse.up(); assert.ok(Math.abs((await jam()).project.tracks[2].patch['pad6.start'] - .25) < .02);
+  await page.click('#menu'); [file] = await Promise.all([page.waitForEvent('download'), page.getByText('Back up this jam').click()]); const withSounds = (await jam()).project.tracks[2].samples, whole = await readFile(await file.path()); assert.match(file.suggestedFilename(), /\.hard$/); assert.ok(whole.length > 300000);
+  await page.getByText('New jam').click(); await waitLive(page, s => !s.project.tracks[2].samples[0], 'empty pads'); await page.locator('input[type=file]').setInputFiles({ name: 'b.hard', mimeType: 'application/octet-stream', buffer: whole }); await waitLive(page, s => JSON.stringify(s.project.tracks[2].samples) === JSON.stringify(withSounds), 'sounds are back'); await waitLive(page, s => s.peaks[2] > .02, 'and heard'); if (await page.locator('#sheet').isVisible()) await page.click('#sheet-close');
+
   // Effects are part of the jam
   await view(page, 'sound'); await page.locator('.sound > .choices button').last().click(); await page.locator('.mixrow .pick').nth(1).click(); assert.equal((await jam()).project.effects['reverb.type'], 1);
 
@@ -156,7 +177,7 @@ async function theApp() {
   await page.waitForTimeout(2300); const kept = (await jam()).project;
   await context.setOffline(true); await page.close(); page = await context.newPage(); page.on('pageerror', e => { errors.push(e.message); console.log('page error:', e.stack); }); await page.goto(url);
   await page.click('#power'); await page.waitForSelector('#start', { state: 'hidden' }); assert.deepEqual((await jam()).project, kept, 'saved and loaded');
-  await page.click('#playing'); assert.ok(await peak(page) > .05, 'makes sound offline'); assert.deepEqual((await jam()).slots, [1, 3]); console.log('ok jam, saving, offline');
+  await page.click('#playing'); assert.ok(await peak(page) > .05, 'makes sound offline'); assert.deepEqual((await jam()).slots.slice(0, 2), [1, 3]); await waitLive(page, s => s.peaks[2] > .02, 'the sampler too'); console.log('ok jam, saving, offline');
 
   // A new version must wait while the sound is on, and can be taken before switch-on
   await context.setOffline(false); swSuffix = '-next';

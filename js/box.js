@@ -1,13 +1,15 @@
 /* Ties the project to the audio engine: sends every change, records what is played, and keeps `live`,
    the engine's own account of where it is. The screens call these functions and read `live`. */
 import { audio } from './audio.js';
-import { canMove, CONTROLS } from './controls.js';
+import { canMove, CONTROLS, TRACKS } from './controls.js';
 import * as P from './patterns.js';
-import { newProject } from './patches.js';
+import { FACTORY, newProject } from './patches.js';
+import { addSample, sampleOf } from './samples.js';
+import { makeId } from './sampling.js';
 
 let store = null;
 const watchers = [], grabs = new Map();
-export const live = { playing: false, step: -1, slots: [0, 0], queued: [-1, -1], steps: [-1, -1], scene: -1, borrowed: [false, false], peaks: [0, 0], recording: false, plain: false };
+export const live = { playing: false, step: -1, slots: [0, 0, 0], queued: [-1, -1, -1], steps: [-1, -1, -1], scene: -1, borrowed: [false, false, false], peaks: [0, 0, 0], recording: false, plain: false };
 export const watch = fn => watchers.push(fn);
 const tell = what => watchers.forEach(fn => fn(what));
 
@@ -21,7 +23,7 @@ export const saved = () => store;
 export const slotOf = i => live.slots[i];
 export const patternOf = i => track(i).variations[live.slots[i]];
 
-const send = m => audio.send(m);
+const send = (m, transfer) => audio.send(m, transfer);
 const sendMutes = () => store.project.tracks.forEach((_, i) => send({ t: 'mute', track: i, on: !store.audible(i) }));
 const sendMix = i => { const { level, pan, drive, duck, delay, reverb } = track(i); send({ t: 'mix', track: i, level, pan, drive, duck, delay, reverb }); };
 const sendEffects = () => send({ t: 'effects', values: store.project.effects });
@@ -30,11 +32,18 @@ const sendClock = () => {
   send({ t: 'clock', bpm, swing, when, click, age, recording: live.recording });
   store.project.tracks.forEach((_, i) => send({ t: 'set', track: i, name: 'age', value: age }));
 };
+/* The engine gets its own copy of each sound, once, handed over without copying in the audio thread */
+let sentSamples = new Set();
+function sendPads(i) {
+  const ids = track(i).samples.map(s => s && sampleOf(s.id) ? s.id : null);
+  for (const id of new Set(ids)) if (id && !sentSamples.has(id)) { const { rate, channels, data } = sampleOf(id), own = data.slice(); send({ t: 'sample', id, sample: { rate, channels, data: own } }, [own.buffer]); }
+  sentSamples = new Set(ids.filter(Boolean)); send({ t: 'pads', track: i, ids });
+}
 const sendPatch = i => send({ t: 'patch', track: i, values: track(i).patch });
 const sendVariation = (i, slot) => send({ t: 'pattern', track: i, slot, pattern: track(i).variations[slot] });
 
 function sendProject() {
-  store.project.tracks.forEach((t, i) => { sendPatch(i); sendMix(i); for (let s = 0; s < P.SLOTS; s++) sendVariation(i, s); send({ t: 'jump', track: i, slot: t.slot }); });
+  store.project.tracks.forEach((t, i) => { sendPatch(i); sendMix(i); if (t.samples) sendPads(i); for (let s = 0; s < P.SLOTS; s++) sendVariation(i, s); send({ t: 'jump', track: i, slot: t.slot }); });
   sendMutes(); sendEffects(); sendClock(); send({ t: 'plain', on: live.plain });
 }
 
@@ -43,6 +52,7 @@ export function initBox(theStore) {
   store.on((kind, i, slot) => {
     if (kind === 'variation') sendVariation(i, slot);
     else if (kind === 'patch') sendPatch(i);
+    else if (kind === 'pads') { sendPatch(i); sendPads(i); }
     else if (kind === 'mix') { sendMix(i); sendMutes(); }
     else if (kind === 'clock') sendClock();
     else if (kind === 'effects') sendEffects();
@@ -50,12 +60,13 @@ export function initBox(theStore) {
     else if (kind === 'project') sendProject();
     tell(kind);
   });
-  audio.onstart(() => { if (capture) { capture.done(null); capture = null; } sendProject(); }); // a fresh engine knows nothing yet
+  audio.onstart(() => { if (capture) { capture.done(null); capture = null; } sentSamples.clear(); sendProject(); }); // a fresh engine knows nothing yet
   audio.onevent(m => {
     if (m.t === 'levels') { live.peaks = m.peaks; tell('levels'); }
     else if (m.t === 'recorded') recorded(m);
     else if (m.t === 'scene') store.project.scenes[m.index]?.mutes.forEach((muted, i) => { if (track(i).muted !== muted || track(i).solo) store.setMix(i, { muted, solo: false }); });
     else if (m.t === 'capture') captureBegins(m);
+    else if (m.t === 'heard') ear?.(m.block);
     else if (m.t === 'slice') captureSlice(m);
     else if (m.t === 'step') {
       const moved = m.slots.some((s, i) => s !== live.slots[i]);
@@ -77,7 +88,7 @@ export const setClock = values => store.setClock(values);
 export const queue = (i, slot) => send({ t: 'queue', track: i, slot });
 export const borrow = (i, slot) => send({ t: 'borrow', track: i, slot });
 export const giveBack = i => send({ t: 'giveback', track: i });
-const nameOf = (i, slot) => `${track(i).type === 'drums' ? 'Drums' : 'Glöd'} ${P.LETTERS[slot]}`;
+const nameOf = (i, slot) => `${TRACKS[track(i).type].name} ${P.LETTERS[slot]}`;
 
 export function editPattern(i, label, fn, merge = null, slot = slotOf(i)) {
   const before = track(i).variations[slot], after = fn(before);
@@ -107,7 +118,7 @@ export function branchAll() {
   if (free < 0) return say('All 8 scenes are in use', 'Clear one first');
   for (let i = 0; i < T.length; i++) {
     const from = now.pick[i]; if (P.isEmpty(T[i].variations[from])) continue; // an empty track stays where it is
-    const to = freeSlot(i, from); if (to < 0) return say(`${T[i].type === 'drums' ? 'Drums' : 'Glöd'}: all 8 in use`, 'Clear one first');
+    const to = freeSlot(i, from); if (to < 0) return say(`${TRACKS[T[i].type].name}: all 8 in use`, 'Clear one first');
     now.pick[i] = to; items.push({ kind: 'variation', track: i, slot: to, value: P.copy(T[i].variations[from]) }, { kind: 'jump', track: i, value: to });
   }
   store.change(`Branch all, scene ${free + 1}`, [...items, { kind: 'scene', slot: free, value: now }]); say('Branched all', `Scene ${free + 1}`);
@@ -118,7 +129,7 @@ export function copyPattern(i) { const p = patternOf(i); if (P.isEmpty(p)) retur
 export function pastePattern(i) { if (canPaste(i)) { editPattern(i, 'Paste', () => P.copy(clipboard.pattern)); say('Pasted', nameOf(i, slotOf(i))); } }
 
 // Mix
-export function toggleMute(i) { const on = !track(i).muted; store.setMix(i, { muted: on }); say(track(i).type === 'drums' ? 'Drums' : 'Glöd', on ? 'Muted' : 'On'); }
+export function toggleMute(i) { const on = !track(i).muted; store.setMix(i, { muted: on }); say(TRACKS[track(i).type].name, on ? 'Muted' : 'On'); }
 export function toggleSolo(i) { store.setMix(i, { solo: !track(i).solo }); }
 export const setMix = (i, values) => store.setMix(i, values);
 export const setEffect = (name, value) => store.setEffects({ [name]: value });
@@ -134,8 +145,8 @@ export const bend = (i, value) => send({ t: 'bend', track: i, value });
 
 function recorded(m) {
   const lap = Math.floor(live.step / ((track(m.track).variations[m.slot]?.bars || 1) * 16)), merge = `record ${m.track} ${m.slot} ${lap}`;
-  const limit = track(m.track).type === 'drums' ? 8 : 3;
-  editPattern(m.track, 'Recording', p => m.kind === 'note' ? P.addNote(p, m.step, m.note, limit) : P.holdNote(p, m.step, m.note, m.length), merge, m.slot);
+  const { type } = track(m.track), limit = type === 'glod' ? 3 : 8; if (m.kind === 'length' && type === 'drums') return;
+  editPattern(m.track, 'Recording', p => m.kind === 'note' ? P.addNote(p, m.step, m.note, limit) : type === 'sampler' ? P.setLength(p, m.step, m.note, m.length) : P.holdNote(p, m.step, m.note, m.length), merge, m.slot);
 }
 
 // Sound. While recording, moving a knob writes into the variation and leaves the patch alone.
@@ -175,9 +186,33 @@ export function openProject(project, patches = []) {
   store.addPatches(patches); store.change('Open backup', [{ kind: 'project', value: project }]);
 }
 
+// Pads. Recorded sound is never changed; a pad only says which part of it to play, and how.
+const padDefaults = pad => Object.fromEntries(Object.entries(FACTORY.sampler[0].values).filter(([k]) => k.startsWith(`pad${pad + 1}.`)));
+/* places: [{ pad, sample: { id, name } or null, values }] */
+function setPads(i, label, places) {
+  const t = track(i), samples = [...t.samples], patch = { ...t.patch };
+  for (const { pad, sample, values = {} } of places) { samples[pad] = sample; Object.assign(patch, padDefaults(pad)); for (const f in values) patch[`pad${pad + 1}.${f}`] = values[f]; }
+  store.change(label, [{ kind: 'pads', track: i, value: { samples, patch } }]);
+}
+export function putSample(i, pad, name, sample, values) {
+  const id = makeId(); addSample(id, sample).then(ok => { if (!ok) say('Not saved', 'The phone is out of space'); });
+  setPads(i, `${name} on pad ${pad + 1}`, [{ pad, sample: { id, name }, values }]);
+}
+export const clearPad = (i, pad) => setPads(i, `Clear pad ${pad + 1}`, [{ pad, sample: null }]);
+/* Spreads parts of one pad's sound over that pad and the ones after it */
+export function slicePad(i, pad, parts) {
+  const t = track(i), { id, name } = t.samples[pad], kept = Object.fromEntries(['tune', 'tone', 'decay', 'level', 'back'].map(f => [f, t.patch[`pad${pad + 1}.${f}`]]));
+  setPads(i, 'Slice', parts.slice(0, t.samples.length - pad).map(([start, end], k) => ({ pad: pad + k, sample: { id, name: `${name.replace(/ \d+$/, '')} ${k + 1}` }, values: { ...kept, start, end } })));
+}
+let ear = null;
+/* What the microphone hears, in short blocks, until the returned function is called */
+export const listen = fn => { ear = fn; return () => { if (ear === fn) ear = null; }; };
+/* Quiet for a recording: the music is only turned down, and runs on underneath */
+export const hush = on => send({ t: 'hush', on });
+
 export function undo() { const label = store.undo(); say(label ? 'Undid' : 'Nothing to undo', label || ''); }
 export function redo() { const label = store.redo(); say(label ? 'Did again' : 'Nothing to redo', label || ''); }
 export function newJam() {
   const fresh = newProject(), old = store.project;
-  store.change('New jam', [{ kind: 'project', value: { ...fresh, bpm: old.bpm, swing: old.swing, age: old.age, when: old.when, effects: old.effects } }]);
+  store.change('New jam', [{ kind: 'project', value: { ...fresh, bpm: old.bpm, swing: old.swing, age: old.age, when: old.when, effects: old.effects, tracks: fresh.tracks } }]);
 }

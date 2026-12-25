@@ -31,7 +31,7 @@ export const audio = {
     try {
       await mine.audioWorklet.addModule('audio/worklet.js');
       if (ctx !== mine) return;
-      node = new AudioWorkletNode(mine, 'groovebox', { numberOfInputs: 0, outputChannelCount: [2] });
+      node = new AudioWorkletNode(mine, 'groovebox', { numberOfInputs: 1, outputChannelCount: [2] });
       node.port.onmessage = ({ data }) => {
         if (data.t !== 'load') return eventListener(data);
         if (data.lostMs > 8) reportedLoss++;
@@ -53,6 +53,13 @@ export const audio = {
   },
 
   wake() { if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); },
-  send(message) { node?.port.postMessage(message); },
+  send(message, transfer = []) { node?.port.postMessage(message, transfer); },
+  decode(bytes) { return ctx.decodeAudioData(bytes); },
+  /* Connects the microphone to the engine, which passes on what it hears as 'heard' events. Returns a function that closes it. */
+  async openMicrophone() {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
+    const mine = ctx, source = mine.createMediaStreamSource(stream); source.connect(node); this.wake();
+    return () => { source.disconnect(); stream.getTracks().forEach(t => t.stop()); };
+  },
   scope(target) { if (analyser) analyser.getFloatTimeDomainData(target); else target.fill(0); return target; }
 };
