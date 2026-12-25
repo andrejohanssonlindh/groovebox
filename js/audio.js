@@ -6,7 +6,8 @@ let stateListener = () => {}, loadListener = () => {}, startListener = () => {},
 
 export const audio = {
   setting: 'fast',
-  get running() { return ctx?.state === 'running'; },
+  /* The clock can start before the engine is in place, and a tap would then be lost */
+  get running() { return ctx?.state === 'running' && !!node; },
   get started() { return !!ctx; },
   get sampleRate() { return ctx?.sampleRate; },
   /* Seconds from the engine to the speaker, as the browser reports it */

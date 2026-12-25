@@ -29,14 +29,14 @@ test('nothing clicks: cut parts, struck again, let go', () => {
 });
 test('stereo stays stereo, all the way through the box', () => {
   const both = makeSample([sine(300, .5), new Float32Array(SR / 2)], SR); let [l, r] = play(setup(both), .3); assert.ok(loudest(l) > .5 && loudest(r) < 1e-6);
-  const e = new Engine(SR); e.message({ t: 'plain', on: true }); e.message({ t: 'sample', id: 'a', sample: both }); e.message({ t: 'pads', track: 2, ids: ['a'] }); e.message({ t: 'set', track: 2, name: 'pad1.level', value: .8 }); run({ render: (a, n, b) => {} }, .01);
-  l = new Float32Array(128); r = new Float32Array(128); e.message({ t: 'on', track: 2, note: 0 }); let a = 0, b = 0; for (let i = 0; i < 60; i++) { e.render(l, r, 128); a = Math.max(a, loudest(l)); b = Math.max(b, loudest(r)); } assert.ok(a > .1, `${a}`); assert.ok(b < a * .3, `${b} against ${a}`);
-  e.message({ t: 'hush', on: true }); for (let i = 0; i < 40; i++) e.render(l, r, 128); assert.ok(loudest(l) < .002, 'hushed'); e.message({ t: 'pads', track: 2, ids: [null] }); assert.equal(e.samples.size, 0);
+  const e = new Engine(SR); e.message({ t: 'plain', on: true }); e.message({ t: 'sample', id: 'a', sample: both }); e.message({ t: 'pads', track: 3, ids: ['a'] }); e.message({ t: 'set', track: 3, name: 'pad1.level', value: .8 }); run({ render: (a, n, b) => {} }, .01);
+  l = new Float32Array(128); r = new Float32Array(128); e.message({ t: 'on', track: 3, note: 0 }); let a = 0, b = 0; for (let i = 0; i < 60; i++) { e.render(l, r, 128); a = Math.max(a, loudest(l)); b = Math.max(b, loudest(r)); } assert.ok(a > .1, `${a}`); assert.ok(b < a * .3, `${b} against ${a}`);
+  e.message({ t: 'hush', on: true }); for (let i = 0; i < 40; i++) e.render(l, r, 128); assert.ok(loudest(l) < .002, 'hushed'); e.message({ t: 'pads', track: 3, ids: [null] }); assert.equal(e.samples.size, 0);
 });
 test('a written length holds the note over later steps', () => {
   const e = new Engine(SR), l = new Float32Array(128), r = new Float32Array(128), step = SR * 60 / 120 / 4, at = s => { let m = 0; while (e.seq.step + e.seq.pos < s) { e.render(l, r, 128); m = loudest(l); } return m; }; e.message({ t: 'clock', bpm: 120, swing: 0 });
-  e.message({ t: 'sample', id: 'a', sample: mono(sine(300, 3)) }); e.message({ t: 'pads', track: 2, ids: ['a', 'a'] }); for (const n of [1, 2]) for (const [k, v] of [['mode', HELD], ['level', .8]]) e.message({ t: 'set', track: 2, name: `pad${n}.${k}`, value: v });
-  e.message({ t: 'pattern', track: 2, slot: 0, pattern: P.setLength(P.addNote(P.addNote(null, 0, 0), 2, 1), 0, 0, 6) }); e.message({ t: 'play', on: true }); assert.ok(step > 0); assert.ok(at(1.5) > .1); assert.ok(at(5.5) > .1, 'still held after another pad has played'); assert.ok(at(7.8) < .03, 'let go');
+  e.message({ t: 'sample', id: 'a', sample: mono(sine(300, 3)) }); e.message({ t: 'pads', track: 3, ids: ['a', 'a'] }); for (const n of [1, 2]) for (const [k, v] of [['mode', HELD], ['level', .8]]) e.message({ t: 'set', track: 3, name: `pad${n}.${k}`, value: v });
+  e.message({ t: 'pattern', track: 3, slot: 0, pattern: P.setLength(P.addNote(P.addNote(null, 0, 0), 2, 1), 0, 0, 6) }); e.message({ t: 'play', on: true }); assert.ok(step > 0); assert.ok(at(1.5) > .1); assert.ok(at(5.5) > .1, 'still held after another pad has played'); assert.ok(at(7.8) < .03, 'let go');
 });
 test('extremes stay finite and quiet afterwards', () => { for (const v of [0, 1]) for (const tune of [-1, 1]) for (const mode of [0, 1, 2]) { const s = setup(mono(sine(400, .2)), { start: v, end: v, tone: v, decay: v, tune, mode, back: v }); s.noteOn(0, 1); assert.ok(run(s, .2)[0].every(Number.isFinite)); s.allNotesOff(); run(s, .3); assert.ok(loudest(run(s, .1)[0]) < 1e-3); } });
 

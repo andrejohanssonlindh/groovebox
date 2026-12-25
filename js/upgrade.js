@@ -3,12 +3,14 @@
 import { EFFECT_DEFAULTS, MIX_DEFAULTS, newProject } from './patches.js';
 import { SLOTS } from './patterns.js';
 
+const fresh = type => newProject().tracks.find(t => t.type === type), at2 = (list, x) => [...list.slice(0, 2), x, ...list.slice(2)];
 const STEPS = {
   1: p => ({ ...p, version: 2, effects: { ...EFFECT_DEFAULTS }, tracks: p.tracks.map(t => ({ ...MIX_DEFAULTS[t.type], ...t })) }), // effects arrived
   2: p => ({ ...p, version: 3, scenes: Array(SLOTS).fill(null) }), // scenes arrived
-  3: p => ({ ...p, version: 4, tracks: [...p.tracks, newProject().tracks[2]], scenes: p.scenes.map(s => s && { pick: [...s.pick, 0], mutes: [...s.mutes, false] }) }) // the sampler arrived
+  3: p => ({ ...p, version: 4, tracks: [...p.tracks, fresh('sampler')], scenes: p.scenes.map(s => s && { pick: [...s.pick, 0], mutes: [...s.mutes, false] }) }), // the sampler arrived
+  4: p => ({ ...p, version: 5, key: 9, scale: 'minor', lock: false, chord: 'triad', tracks: at2(p.tracks, fresh('poly')), scenes: p.scenes.map(s => s && { pick: at2(s.pick, 0), mutes: at2(s.mutes, false) }) }) // chords arrived, between Glöd and the sampler
 };
-export const LATEST = 4;
+export const LATEST = 5;
 
 export function upgrade(saved) {
   let project = saved?.project;

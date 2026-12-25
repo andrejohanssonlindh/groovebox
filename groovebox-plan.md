@@ -332,6 +332,11 @@ Song timeline, cloud sync, sharing between users, plugin formats, more than five
 | 2026-12-25 | Pad notes overlap freely and have a length of 1 to 16 steps. They do not tie like Glöd notes |
 | 2026-12-25 | Sounds are at most 60 seconds, 30 from the microphone. Trimmed and made loud by themselves. Up to 8 play at once |
 | 2026-12-25 | Backups are one ".hard" file with the sounds inside. Older backups still open |
+| 2026-12-25 | The poly synth is called Kör, Swedish for "choir" and also "go". It sits between Glöd and the sampler |
+| 2026-12-25 | One finger can play a whole chord, built from the key of the jam: triad, 7th, 9th, sus or open. "Notes" plays single notes |
+| 2026-12-25 | A one-finger chord replaces what is in the step. Single notes add to it, up to four |
+| 2026-12-25 | Scale lock removes the other keys instead of greying them out, so the ones left are wider. It applies to Glöd too, and never changes notes already written |
+| 2026-12-25 | Jam has one row per track, so that five fit: tap the name to mute, hold it for solo. Branch works on the track touched last |
 
 ---
 

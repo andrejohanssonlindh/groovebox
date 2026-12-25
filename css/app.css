@@ -36,8 +36,8 @@ output,dd,#tempo b{font-variant-numeric:tabular-nums}
 #menu{position:relative}
 #menu.news::after{content:"";position:absolute;top:8px;right:8px;width:9px;height:9px;border-radius:50%;background:var(--cobalt)}
 #status{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--gap)}
-#tracks{display:flex;gap:6px}
-#tracks button{display:flex;align-items:center;gap:8px;padding:0 14px 0 11px;background:none;box-shadow:inset 0 0 0 1.5px var(--line);color:inherit;touch-action:none}
+#tracks{display:flex;gap:5px}
+#tracks button{display:flex;align-items:center;gap:6px;padding:0 9px 0 8px;background:none;box-shadow:inset 0 0 0 1.5px var(--line);color:inherit;touch-action:none}
 #tracks button.selected{background:var(--glaze);box-shadow:inset 0 0 0 2px var(--iron)}
 #tracks button.silent{text-decoration:line-through;color:var(--soft)}
 #tracks i{width:9px;height:9px;border-radius:50%;background:var(--ember);opacity:0;box-shadow:0 0 0 1.5px var(--line)}
@@ -67,10 +67,13 @@ output,dd,#tempo b{font-variant-numeric:tabular-nums}
 .scene.empty{background:none;box-shadow:inset 0 0 0 1.5px var(--line);color:var(--soft)}
 .scene.on{background:var(--ember);color:var(--on-ember)}
 .scene.waits{animation:wait .5s steps(1) infinite}
-.block{flex:1;min-height:0;display:flex;flex-direction:column;gap:6px}
-.block header{display:flex;gap:6px;align-items:center}
-.block h2{flex:1}
-.tiles{flex:1;min-height:0;display:grid;grid-template:minmax(44px,1fr)/repeat(8,minmax(0,1fr));gap:4px}
+.block{flex:1;min-height:0;display:grid;grid-template-columns:58px minmax(0,1fr);gap:4px}
+.mute{min-height:0;padding:0 2px;display:flex;flex-direction:column;justify-content:center;gap:3px;background:none;box-shadow:inset 0 0 0 1.5px var(--line);touch-action:none;line-height:1.05}
+.mute b{font-size:14px}
+.mute small{font-size:13px;font-weight:500}
+.chosen .mute{box-shadow:inset 0 0 0 2px var(--iron)}
+.mute.solo{background:var(--cobalt);color:#fff}
+.tiles{min-height:0;display:grid;grid-template:minmax(44px,1fr)/repeat(8,minmax(0,1fr));gap:4px}
 .tile{position:relative;display:flex;flex-direction:column;align-items:stretch;gap:2px;padding:3px 5px 8px;min-height:0;text-align:left;touch-action:none;overflow:hidden}
 .tile b{font-size:17px;line-height:1.1}
 .tile canvas{flex:1;min-height:0;width:100%}
@@ -81,7 +84,8 @@ output,dd,#tempo b{font-variant-numeric:tabular-nums}
 .tile.on .progress{opacity:1}
 .silent .tile.on{background:var(--soft)}
 @keyframes wait{0%{box-shadow:inset 0 0 0 4px var(--ember)}50%{box-shadow:inset 0 0 0 1.5px var(--line)}}
-.when{display:grid;grid-template-columns:1fr auto;gap:6px}
+.when{display:grid;grid-template-columns:1fr 74px 60px;gap:6px}
+.when .pick{min-height:48px}
 #capture.busy{animation:wait .5s steps(1) infinite}
 
 /* Held effects */
@@ -128,6 +132,15 @@ output,dd,#tempo b{font-variant-numeric:tabular-nums}
 .main.live{animation:wait .5s steps(1) infinite}
 .toolgrid.four{grid-template-columns:repeat(4,1fr)}
 
+/* Key and chords */
+.harmony .choices{flex:1}
+.harmony .choices button,.under>.choices button{padding:0 2px;font-size:15px}
+.keys .row .keyname,.keyname{min-width:92px;padding:0 8px;white-space:nowrap}
+.harmony .keyname:only-child{flex:1}
+.toolgrid.six{grid-template-columns:repeat(6,1fr)}
+.under .row{flex-wrap:nowrap}
+
+.under:has(>.choices){flex:1.6}
 /* Steps */
 .letter{font-size:28px;line-height:1;min-width:26px}
 .pages{flex:1;display:flex;gap:5px}
@@ -153,6 +166,7 @@ output,dd,#tempo b{font-variant-numeric:tabular-nums}
 .step.beat:not(.full){background:var(--glaze)}
 .step b{font-size:19px;line-height:1.1}
 .step small{font-size:14px}
+.step.chord b{font-size:17px}
 .step em{width:100%;text-align:left}
 .step em:empty{display:none}
 .step.tied{border-radius:0 7px 7px 0;margin-left:-5px}
@@ -248,14 +262,11 @@ dd{margin:0;font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
   #stage{grid-area:3/2/4/4}
   #views{grid-area:1/1/4/2;grid-template:repeat(4,1fr)/72px}
   #views button{border-top:0;border-left:4px solid var(--line);text-align:left;padding-left:9px}
-  .jam{display:grid;grid-template:auto minmax(0,1fr) auto/repeat(6,minmax(0,1fr));column-gap:12px}
+  .jam{display:grid;grid-template:auto repeat(2,minmax(0,1fr)) auto/repeat(6,minmax(0,1fr));column-gap:12px}
   .scenes{grid-column:1/-1}
-  .block{grid-column:span 2}
-  .block h2{font-size:17px}
-  .block header{gap:4px}
-  .block header button{padding:0 8px;font-size:15px}
+  .block{grid-column:span 3}
   .when,.strip{grid-column:span 3}
-  .tiles{grid-template:repeat(2,minmax(0,1fr))/repeat(4,1fr)}
+  .when .pick{min-height:44px}
   .scene{min-height:44px}
   .strip button{min-height:44px}
   .pads{grid-template:repeat(2,1fr)/repeat(4,1fr)}

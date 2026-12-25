@@ -1,6 +1,7 @@
 /* Turning a capture or a jam into a file, and reading a jam back. */
 import { CONTROLS, EFFECTS, TRACKS } from './controls.js';
 import { FACTORY, newProject } from './patches.js';
+import { CHORDS, SCALES } from './harmony.js';
 import { SLOTS } from './patterns.js';
 import { LONGEST } from './sampling.js';
 import { upgrade } from './upgrade.js';
@@ -64,6 +65,7 @@ export function readBackup(buffer) {
   const g = saved.project, base = newProject();
   const project = {
     ...base, bpm: whole(g.bpm, 40, 220, base.bpm), swing: number(g.swing, 0, 1, 0), age: number(g.age, 0, 1, .4), when: ['now', 'beat', 'bar', 'end'].includes(g.when) ? g.when : 'bar', click: !!g.click,
+    key: whole(g.key, 0, 11, 9), scale: Object.hasOwn(SCALES, String(g.scale)) ? g.scale : 'minor', lock: !!g.lock, chord: Object.hasOwn(CHORDS, String(g.chord)) ? g.chord : 'triad',
     effects: fields(g.effects, base.effects, k => EFFECTS[k]),
     tracks: base.tracks.map(t => {
       const s = g.tracks.find(x => x?.type === t.type); if (!s) return t;

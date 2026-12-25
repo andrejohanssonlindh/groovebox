@@ -3,14 +3,17 @@ import * as box from '../box.js';
 import { canMove, CONTROLS, fullName, noteName, rowName, TRACKS } from '../controls.js';
 import * as P from '../patterns.js';
 import { buzz, choices, h } from './dom.js';
+import { chordName } from '../harmony.js';
+import { allowed, keySignature, notesFor } from './key.js';
 import { makeKeyboard } from './keyboard.js';
+import { keyButton, keyLabel, makeChordPick } from './play.js';
 
 const wide = matchMedia('(orientation: landscape) and (max-height: 500px)');
 const chanceText = c => c < 1 ? `${Math.round(c * 100)}%` : '';
 
-export function makeSteps(i, openTools) {
-  const { type } = box.track(i), { rows } = TRACKS[type], grid = rows > 0, controls = CONTROLS[type]; // a grid of hits, or notes from a keyboard
-  let brush = 'notes', page = 0, picked = 0, lastNote = 45, octave = 3, lane = { drums: 'closed.decay', glod: 'cut', sampler: 'pad1.tone' }[type], slot = -1;
+export function makeSteps(i, openTools, openSheet) {
+  const { type } = box.track(i), { rows, most } = TRACKS[type], grid = rows > 0, controls = CONTROLS[type]; // a grid of hits, or notes from a keyboard
+  let brush = 'notes', page = 0, picked = 0, last = null, octave = 3, lane = { drums: 'closed.decay', glod: 'cut', poly: 'cut', sampler: 'pad1.tone' }[type], slot = -1;
   const pattern = () => box.patternOf(i), length = () => (pattern()?.bars || 1) * 16;
   const perPage = () => grid && !wide.matches && brush !== 'move' ? 8 : 16;
   const edit = (label, fn, merge) => box.editPattern(i, label, fn, merge);
@@ -62,30 +65,34 @@ export function makeSteps(i, openTools) {
 
   function noteGrid() {
     const cells = Array.from({ length: 16 }, (_, c) => h('button', { class: `step${c % 4 === 0 ? ' beat' : ''}`, type: 'button', onclick: () => tap(page * 16 + c) }, h('b'), h('small'), h('em')));
-    const reading = h('output'), holder = h('div', { class: 'holder' }); let board = null;
+    const reading = h('output'), holder = h('div', { class: 'holder' }), key = keyButton(openSheet), pick = type === 'poly' ? makeChordPick(i) : null; let board = null, signature = '';
+    const chords = () => type === 'poly' && box.project().chord !== 'single';
     const tap = step => {
       if (brush !== 'notes') { picked = step; return use(step, null); }
       const s = pattern()?.steps[step];
-      if (!s?.notes.length) edit('Note', p => P.addNote(p, step, lastNote, 3)); // an empty step takes the last note played
-      else if (picked === step) edit('Remove note', p => P.setStep(p, step, [])); // a second tap empties it
+      if (!s?.notes.length) edit('Note', p => P.setChord(p, step, last || notesFor(i, type === 'poly' ? 57 : 45))); // an empty step takes what was played last
+      else if (picked === step) edit('Remove note', p => P.setChord(p, step, [])); // a second tap empties it
       picked = step; buzz(6); refresh();
     };
-    const press = n => { // the keys change the picked step
-      lastNote = n; const has = pattern()?.steps[picked]?.notes.some(x => x.n === n);
-      edit(has ? 'Remove note' : 'Note', p => has ? P.removeNote(p, picked, n) : P.addNote(p, picked, n, 3));
-      if (!box.live.playing && !has) { box.noteOn(i, n); setTimeout(() => box.noteOff(i, n), 180); }
+    const sound = notes => { if (box.live.playing) return; for (const n of notes) box.noteOn(i, n); setTimeout(() => { for (const n of notes) box.noteOff(i, n); }, chords() ? 450 : 180); };
+    const press = n => { // the keys change the picked step: one note at a time, or a whole chord
+      const now = pattern()?.steps[picked]?.notes.map(x => x.n) || [], same = a => a.length === now.length && a.every(x => now.includes(x));
+      if (chords()) { const notes = notesFor(i, n); last = notes; if (same(notes)) return edit('Remove chord', p => P.setChord(p, picked, [])); edit('Chord', p => P.setChord(p, picked, notes)); box.say(chordName(notes) || 'Chord', notes.map(noteName).join(' ')); return sound(notes); }
+      const has = now.includes(n); edit(has ? 'Remove note' : 'Note', p => has ? P.removeNote(p, picked, n) : P.addNote(p, picked, n, most));
+      if (!has) { last = type === 'poly' ? pattern().steps[picked].notes.map(x => x.n) : [n]; sound([n]); }
     };
     const setOctave = d => { octave = Math.max(1, Math.min(6, octave + d)); keys(); refresh(); };
-    const keys = () => { const c = (octave + 1) * 12; board = makeKeyboard([[c, c + (wide.matches ? 11 : 12)]], { press, slide: false }); holder.replaceChildren(board); reading.textContent = `Octave ${octave}`; };
+    const keys = () => { const { lock, key: root } = box.project(), c = (octave + 1) * 12 + (lock ? root > 6 ? root - 12 : root : 0); signature = keySignature(); key.show(); pick?.show(box.project().chord); board = makeKeyboard([[c, c + (wide.matches && !lock ? 11 : 12)]], { press, slide: false, only: lock ? allowed : null, label: keyLabel(i) }); holder.replaceChildren(board); reading.textContent = `Octave ${octave}`; };
     keys();
-    body.replaceChildren(h('div', { class: 'stepgrid' }, cells), h('div', { class: 'under' }, h('div', { class: 'row' }, h('button', { type: 'button', 'aria-label': 'Octave down', onclick: () => setOctave(-1) }, '−'), reading, h('button', { type: 'button', 'aria-label': 'Octave up', onclick: () => setOctave(1) }, '+')), holder));
+    body.replaceChildren(h('div', { class: 'stepgrid' }, cells), h('div', { class: 'under' }, h('div', { class: 'row' }, h('button', { type: 'button', 'aria-label': 'Octave down', onclick: () => setOctave(-1) }, '−'), reading, h('button', { type: 'button', 'aria-label': 'Octave up', onclick: () => setOctave(1) }, '+'), key), pick, holder));
     refresh = () => {
+      if (signature !== keySignature()) keys();
       if (picked >= length()) picked = 0;
       cells.forEach((cell, c) => {
-        const step = page * 16 + c, s = pattern()?.steps[step], x = s?.notes[0], many = (s?.notes.length || 0) > 1;
+        const step = page * 16 + c, s = pattern()?.steps[step], x = s?.notes[0], many = (s?.notes.length || 0) > 1, chord = many && type === 'poly' ? chordName(s.notes.map(y => y.n)) : null;
         cell.classList.toggle('full', !!x); cell.classList.toggle('tied', !!s?.tie && !!x); cell.classList.toggle('accent', !!x?.a); cell.classList.toggle('maybe', !!x && x.c < 1);
         cell.classList.toggle('now', box.live.steps[i] === step); cell.classList.toggle('picked', picked === step);
-        cell.children[0].textContent = !x ? '' : s.tie ? '–' : noteName(Math.min(...s.notes.map(y => y.n))); cell.children[1].textContent = many && !s.tie ? `+${s.notes.length - 1}` : '';
+        cell.children[0].textContent = !x ? '' : s.tie ? '–' : chord || noteName(Math.min(...s.notes.map(y => y.n))); cell.classList.toggle('chord', !!chord && !s.tie); cell.children[1].textContent = many && !chord && !s.tie ? `+${s.notes.length - 1}` : '';
         cell.children[2].textContent = !x ? '' : [chanceText(x.c), x.r > 1 ? `×${x.r}` : ''].filter(Boolean).join(' ');
         cell.setAttribute('aria-label', `Step ${step + 1}${x ? `, ${s.notes.map(y => noteName(y.n)).join(' ')}` : ', empty'}`);
       });
@@ -123,7 +130,7 @@ export function makeSteps(i, openTools) {
   const all = () => { if (slot !== box.slotOf(i)) slot = box.slotOf(i); letter.textContent = P.LETTERS[slot]; brushes.show(brush); showPages(); refresh(); };
   function build() { if (brush === 'move') knobLane(); else if (grid) hitGrid(); else noteGrid(); all(); }
   wide.addEventListener('change', build); build();
-  return { el, show: all, update(what) { if (['step', 'slot', 'variation', 'project', 'patch', 'pads'].includes(what)) all(); } };
+  return { el, show: all, update(what) { if (['step', 'slot', 'variation', 'project', 'patch', 'pads', 'clock'].includes(what)) all(); } };
 }
 
 /* The tools behind Edit: length, copying and quick changes, all on the variation that is playing */

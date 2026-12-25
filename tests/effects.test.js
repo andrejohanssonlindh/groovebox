@@ -51,6 +51,6 @@ test('held effects are transparent when nobody touches them, and leave without a
 });
 test('a jam saved by the first version opens with its music untouched', () => {
   const now = newProject(true), old = structuredClone(now); old.version = 1; old.tracks.length = 2; delete old.effects; old.tracks.forEach(t => { delete t.drive; delete t.duck; delete t.delay; delete t.reverb; t.level = .6; });
-  const { project, userPatches } = upgrade({ project: old, userPatches: [1] }); assert.equal(project.version, LATEST); assert.deepEqual(userPatches, [1]); assert.equal(project.tracks.length, 3); assert.equal(project.tracks[2].samples.length, 12); project.tracks.slice(0, 2).forEach((t, i) => { assert.equal(t.level, .6); assert.deepEqual(t.variations, now.tracks[i].variations); assert.ok(Number.isFinite(t.reverb)); });
+  const { project, userPatches } = upgrade({ project: old, userPatches: [1] }); assert.equal(project.version, LATEST); assert.deepEqual(userPatches, [1]); assert.equal(project.tracks.length, 4); assert.equal(project.tracks[3].samples.length, 12); project.tracks.slice(0, 2).forEach((t, i) => { assert.equal(t.level, .6); assert.deepEqual(t.variations, now.tracks[i].variations); assert.ok(Number.isFinite(t.reverb)); });
   assert.equal(upgrade({ project: { version: 99 } }), null); assert.equal(upgrade(undefined), null);
 });

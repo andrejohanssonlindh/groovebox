@@ -25,9 +25,9 @@ export function makeSound(i, openSheet) {
 
   const editor = type === 'sampler' ? makePadEditor(i, openSheet, () => { parts = []; }, control) : null;
   const pages = {
-    first: () => drums ? drumPanel() : type === 'sampler' ? [editor.el] : [grid(5, ['cut', 'emp', 'cont', 'trk', 'drv', 'atk', 'dec', 'sus', 'glide', 'vol'].map(control)), grid(2, control('rel'), control('mode'))],
-    osc: () => [1, 2, 3].map(n => { const g = grid(5, ['on', 'oct', 'wav', 'tun', 'lvl'].map(f => control(`o${n}${f}`))); g.classList.add('osc'); return g; }),
-    wobble: () => [grid(4, ['rate', 'depth', 'noise', 'gate'].map(control)), grid(2, ['lwav', 'pink', 'lpit', 'lflt'].map(control))],
+    first: () => drums ? drumPanel() : type === 'sampler' ? [editor.el] : type === 'poly' ? [grid(5, ['cut', 'res', 'cont', 'fdec', 'trk', 'atk', 'dec', 'sus', 'rel', 'vol'].map(control))] : [grid(5, ['cut', 'emp', 'cont', 'trk', 'drv', 'atk', 'dec', 'sus', 'glide', 'vol'].map(control)), grid(2, control('rel'), control('mode'))],
+    osc: () => type === 'poly' ? [grid(3, ['w1', 'w2', 'oct2'].map(control)), grid(4, ['tune2', 'mix', 'width', 'sub', 'noise', 'thin'].map(control))] : [1, 2, 3].map(n => { const g = grid(5, ['on', 'oct', 'wav', 'tun', 'lvl'].map(f => control(`o${n}${f}`))); g.classList.add('osc'); return g; }),
+    wobble: () => type === 'poly' ? [grid(4, ['rate', 'pwm', 'lflt', 'lpit'].map(control)), grid(4, ['chorus', 'spread', 'strum', 'gate'].map(control))] : [grid(4, ['rate', 'depth', 'noise', 'gate'].map(control)), grid(2, ['lwav', 'pink', 'lpit', 'lflt'].map(control))],
     patches: patchList, mix: mixPanel, effects: effectsPanel
   };
   function drumPanel() {

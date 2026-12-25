@@ -9,7 +9,7 @@ import { makeId } from './sampling.js';
 
 let store = null;
 const watchers = [], grabs = new Map();
-export const live = { playing: false, step: -1, slots: [0, 0, 0], queued: [-1, -1, -1], steps: [-1, -1, -1], scene: -1, borrowed: [false, false, false], peaks: [0, 0, 0], recording: false, plain: false };
+export const live = { playing: false, step: -1, slots: [0, 0, 0, 0], queued: [-1, -1, -1, -1], steps: [-1, -1, -1, -1], scene: -1, borrowed: [false, false, false, false], peaks: [0, 0, 0, 0], recording: false, plain: false };
 export const watch = fn => watchers.push(fn);
 const tell = what => watchers.forEach(fn => fn(what));
 
@@ -143,10 +143,14 @@ export const noteOn = (i, note, accent = 0) => { send({ t: 'on', track: i, note,
 export const noteOff = (i, note) => send({ t: 'off', track: i, note });
 export const bend = (i, value) => send({ t: 'bend', track: i, value });
 
+let lastChord = {};
 function recorded(m) {
   const lap = Math.floor(live.step / ((track(m.track).variations[m.slot]?.bars || 1) * 16)), merge = `record ${m.track} ${m.slot} ${lap}`;
-  const { type } = track(m.track), limit = type === 'glod' ? 3 : 8; if (m.kind === 'length' && type === 'drums') return;
-  editPattern(m.track, 'Recording', p => m.kind === 'note' ? P.addNote(p, m.step, m.note, limit) : type === 'sampler' ? P.setLength(p, m.step, m.note, m.length) : P.holdNote(p, m.step, m.note, m.length), merge, m.slot);
+  const { type } = track(m.track), limit = TRACKS[type].most; if (m.kind === 'length' && type === 'drums') return;
+  // A one-finger chord replaces what is in the step. Its notes arrive together, so only the first one clears it.
+  const now = performance.now(), chord = type === 'poly' && store.project.chord !== 'single' && m.kind === 'note', at = `${m.slot} ${m.step}`, first = chord && !(lastChord.at === at && now - lastChord.time < 60);
+  if (chord) lastChord = { at, time: now };
+  editPattern(m.track, 'Recording', p => m.kind === 'note' ? first ? P.setChord(p, m.step, [m.note], false) : P.addNote(p, m.step, m.note, limit) : type === 'sampler' ? P.setLength(p, m.step, m.note, m.length) : P.holdNote(p, m.step, m.note, m.length), merge, m.slot);
 }
 
 // Sound. While recording, moving a knob writes into the variation and leaves the patch alone.
@@ -214,5 +218,5 @@ export function undo() { const label = store.undo(); say(label ? 'Undid' : 'Noth
 export function redo() { const label = store.redo(); say(label ? 'Did again' : 'Nothing to redo', label || ''); }
 export function newJam() {
   const fresh = newProject(), old = store.project;
-  store.change('New jam', [{ kind: 'project', value: { ...fresh, bpm: old.bpm, swing: old.swing, age: old.age, when: old.when, effects: old.effects, tracks: fresh.tracks } }]);
+  store.change('New jam', [{ kind: 'project', value: { ...fresh, bpm: old.bpm, swing: old.swing, age: old.age, when: old.when, key: old.key, scale: old.scale, lock: old.lock, chord: old.chord, effects: old.effects, tracks: fresh.tracks } }]);
 }

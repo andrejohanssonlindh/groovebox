@@ -19,6 +19,11 @@ export const addNote = (p, step, n, limit = 8) => edit(p, q => {
 });
 export const removeNote = (p, step, n) => edit(p, q => { const s = q.steps[step]; s.notes = s.notes.filter(x => x.n !== n); if (!s.notes.length) s.tie = 0; });
 export const setStep = (p, step, notes, tie = 0) => edit(p, q => { q.steps[step] = { tie, notes: notes.map(x => ({ ...x })) }; });
+/* Puts a chord in a step. Steps tied to it follow along, or are emptied when `ties` is false or the chord is. */
+export const setChord = (p, step, notes, ties = true) => edit(p, q => {
+  q.steps[step] = { tie: 0, notes: notes.map(n => hit(n)) };
+  for (let i = step + 1; i < q.steps.length && q.steps[i].tie; i++) q.steps[i] = ties && notes.length ? { tie: 1, notes: notes.map(n => hit(n)) } : emptyStep();
+});
 
 /* Holds a note over the steps that follow, up to but not including a full lap */
 export const holdNote = (p, step, n, length) => edit(p, q => {
@@ -63,10 +68,11 @@ export const thin = (p, rnd = Math.random) => edit(p, q => {
   q.steps.forEach((s, i) => { s.notes = s.notes.filter(x => { const keep = x.a || rnd() > (i % 4 === 0 ? .08 : .35); if (!keep) dropped++; return keep; }); if (!s.notes.length) s.tie = 0; });
   if (!dropped) { const i = q.steps.findLastIndex((s, j) => j % 4 && s.notes.length); if (i > 0) { q.steps[i].notes.pop(); if (!q.steps[i].notes.length) q.steps[i].tie = 0; } }
 });
-/* Changes a few steps a little. Drums gain or lose light hits; notes trade places with notes already in the pattern. */
+/* Changes a few steps a little. Drums gain or lose light hits; notes and chords trade places with others already in the pattern. */
 export const stir = (p, drums, rnd = Math.random) => edit(p, q => {
   const len = q.steps.length, used = [...new Set(q.steps.flatMap(s => s.notes.map(x => x.n)))];
   if (!used.length) return;
+  const played = q.steps.filter(s => s.notes.length).map(s => s.notes.map(x => x.n));
   const pick = a => a[Math.floor(rnd() * a.length)];
   for (let k = 0; k < 2 + q.bars; k++) {
     const i = Math.floor(rnd() * len), s = q.steps[i];
@@ -74,7 +80,7 @@ export const stir = (p, drums, rnd = Math.random) => edit(p, q => {
       const n = pick(used), at = s.notes.findIndex(x => x.n === n);
       if (at >= 0 && i % 4) s.notes.splice(at, 1); else if (at < 0 && n !== 0) s.notes.push(hit(n, 0, rnd() < .5 ? .5 : 1));
       else if (at >= 0) s.notes[at].r = s.notes[at].r === 1 && n > 1 ? 2 : 1;
-    } else if (s.notes.length && !s.tie) { const n = pick(used); s.notes = [{ ...s.notes[0], n }]; const next = q.steps[(i + 1) % len]; if (next.tie) next.tie = 0; }
-    else if (!s.notes.length) s.notes = [hit(pick(used), 0, .5)];
+    } else if (s.notes.length && !s.tie) { const { a, c, r } = s.notes[0]; s.notes = pick(played).map(n => hit(n, a, c, r)); const next = q.steps[(i + 1) % len]; if (next.tie) next.tie = 0; }
+    else if (!s.notes.length) s.notes = pick(played).map(n => hit(n, 0, .5));
   }
 });

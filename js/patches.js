@@ -1,5 +1,6 @@
 /* Factory sounds and the jam the box starts with. Values left out of a patch take the common ones. */
 import { DEFAULTS } from '../audio/instruments/glod.js';
+import { DEFAULTS as POLY_DEFAULTS } from '../audio/instruments/poly.js';
 import { SOUNDS } from '../audio/instruments/drums.js';
 import { PAD_FIELDS, PADS } from '../audio/instruments/sampler.js';
 import { blank, hit, SLOTS } from './patterns.js';
@@ -37,7 +38,19 @@ const DRUMS = [
 
 const SAMPLER = [{ name: 'Pads', values: Object.fromEntries(Array.from({ length: PADS }, (_, i) => Object.entries(PAD_FIELDS).map(([f, v]) => [`pad${i + 1}.${f}`, v])).flat()) }];
 
-export const FACTORY = { glod: GLOD, drums: DRUMS, sampler: SAMPLER };
+const { age: _, ...POLY_COMMON } = POLY_DEFAULTS, V = (name, values) => ({ name, values: { ...POLY_COMMON, gate: .7, ...values } });
+const POLY = [
+  V('Church hall', { w1: 0, w2: 1, cut: .5, cont: .22, atk: .22, dec: .7, sus: .7, rel: .55, pwm: .4, chorus: 1 }),
+  V('Woodpile', { w1: 1, w2: 0, tune2: .06, cut: .4, res: .25, cont: .5, fdec: .38, atk: 0, dec: .45, sus: .15, rel: .35, sub: .3, chorus: 1, spread: .7 }),
+  V('Winter light', { w1: 0, w2: 0, oct2: 2, tune2: .15, mix: .35, cut: .48, cont: .15, atk: .62, dec: .8, sus: .85, rel: .72, lflt: .2, rate: .25, chorus: 3, thin: .35, spread: .9 }),
+  V('Rubber boots', { w1: 1, w2: 1, oct2: 0, tune2: 0, cut: .36, res: .5, cont: .55, fdec: .3, atk: 0, dec: .35, sus: .05, rel: .25, pwm: 0, width: .7, chorus: 2 }),
+  V('Reed organ', { w1: 1, w2: 1, oct2: 2, tune2: .03, width: .75, mix: .42, cut: .62, res: .05, cont: 0, trk: .3, atk: .12, dec: .3, sus: 1, rel: .15, pwm: .08, chorus: 2 }),
+  V('Ice on the bay', { w1: 2, w2: 2, oct2: 2, tune2: .05, cut: .66, res: .1, cont: .25, fdec: .45, atk: 0, dec: .66, sus: 0, rel: .66, strum: .4, chorus: 1, spread: 1 }),
+  V('Brass band', { w1: 0, w2: 0, tune2: .1, cut: .38, res: .12, cont: .5, fdec: .62, atk: .3, dec: .6, sus: .75, rel: .3, chorus: 0, lpit: .15, rate: .82 }),
+  V('Ferry horn', { w1: 0, w2: 1, oct2: 0, tune2: .09, cut: .33, res: .35, cont: .3, fdec: .7, atk: .4, dec: .8, sus: .8, rel: .6, sub: .5, noise: .2, lflt: .3, rate: .3, chorus: 1 })
+];
+
+export const FACTORY = { poly: POLY, glod: GLOD, drums: DRUMS, sampler: SAMPLER };
 
 /* Written like a drum chart: one row per sound, x a hit, X an accent, o a hit that comes half the time */
 function drums(bars, rows) {
@@ -68,11 +81,16 @@ function starterGlod() {
   const c = notes(1, [[0, 33, 6, 1], [8, 33], [10, 36, 3], [14, 31, 2]]);
   return fill([a, b, c]);
 }
+function starterPoly() {
+  const am = [57, 60, 64, 67], f = [53, 57, 60, 64], g = [55, 59, 62], c = [55, 60, 64, 67], em = [52, 55, 59, 62];
+  return fill([notes(2, [[0, am, 6], [6, am], [11, am, 3], [22, em], [27, g, 4]]), notes(2, [[0, am, 10], [14, am, 2, 1], [16, f, 8], [24, c, 6]]), notes(2, [[2, am], [5, am, 1, 1], [10, c], [13, g], [18, am], [21, am, 1, 1], [26, c], [29, em, 2]])]);
+}
 
 /* Where every mix and effect knob starts. Measured so that the mix is as loud with effects as without. */
 export const MIX_DEFAULTS = {
   drums: { level: .8, pan: .5, drive: .25, duck: 0, delay: 0, reverb: .22 },
   glod: { level: .8, pan: .5, drive: .25, duck: .35, delay: .4, reverb: .32 },
+  poly: { level: .8, pan: .5, drive: .1, duck: .45, delay: .2, reverb: .42 },
   sampler: { level: .8, pan: .5, drive: .15, duck: .2, delay: .15, reverb: .22 }
 };
 export const EFFECT_DEFAULTS = {
@@ -85,5 +103,5 @@ export const noSamples = () => Array(PADS).fill(null);
 
 export function newProject(starter = false) {
   const track = (type, variations) => ({ type, patch: { ...FACTORY[type][0].values }, patchName: FACTORY[type][0].name, ...MIX_DEFAULTS[type], muted: false, solo: false, slot: 0, variations });
-  return { version: 4, bpm: 104, swing: .12, age: .4, when: 'bar', click: false, effects: { ...EFFECT_DEFAULTS }, scenes: fill(starter ? [0, 1, 2].map(s => ({ pick: [s, s, 0], mutes: [false, false, false] })) : []), tracks: [track('drums', starter ? starterDrums() : fill([])), track('glod', starter ? starterGlod() : fill([])), { ...track('sampler', fill([])), samples: noSamples() }] };
+  return { version: 5, bpm: 104, swing: .12, age: .4, when: 'bar', click: false, key: 9, scale: 'minor', lock: false, chord: 'triad', effects: { ...EFFECT_DEFAULTS }, scenes: fill(starter ? [0, 1, 2].map(s => ({ pick: [s, s, s, 0], mutes: [false, false, false, false] })) : []), tracks: [track('drums', starter ? starterDrums() : fill([])), track('glod', starter ? starterGlod() : fill([])), track('poly', starter ? starterPoly() : fill([])), { ...track('sampler', fill([])), samples: noSamples() }] };
 }

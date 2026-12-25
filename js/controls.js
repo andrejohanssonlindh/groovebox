@@ -2,7 +2,9 @@
    kind: knob, pick (a few choices) or switch. */
 import { attackTime, decayTime, lfoHz, tuneSemis } from '../audio/instruments/glod.js';
 import { OWN, SOUNDS } from '../audio/instruments/drums.js';
+import * as poly from '../audio/instruments/poly.js';
 import { PADS } from '../audio/instruments/sampler.js';
+import { KEYS } from './harmony.js';
 
 export const percent = v => `${Math.round(v * 100)}%`;
 const hertz = v => { const h = 16 * 2 ** (10 * v); return h < 1000 ? `${Math.round(h)} Hz` : `${(h / 1000).toFixed(1)} kHz`; };
@@ -43,16 +45,25 @@ const PAD = {
 const SAMPLER = {};
 for (let i = 1; i <= PADS; i++) for (const f in PAD) SAMPLER[`pad${i}.${f}`] = { ...PAD[f], sound: `Pad ${i}` };
 
-export const CONTROLS = { glod: GLOD, drums: DRUMS, sampler: SAMPLER };
-/* What each kind of track is called, and how many rows its steps have. No rows means notes on a keyboard. */
-export const TRACKS = { drums: { name: 'Drums', rows: SOUNDS.length }, glod: { name: 'Glöd', rows: 0 }, sampler: { name: 'Sampler', rows: PADS } };
+const VOICE_WAVES = ['Saw', 'Pulse', 'Triangle'];
+const POLY = {
+  cut: knob('Cutoff', hertz), res: knob('Resonance'), cont: knob('Contour'), fdec: knob('Contour time', v => seconds(poly.decayTime(v))), trk: knob('Key track'),
+  atk: knob('Attack', v => seconds(poly.attackTime(v))), dec: knob('Decay', v => seconds(poly.decayTime(v))), sus: knob('Sustain'), rel: knob('Release', v => seconds(poly.decayTime(v) * .8)), vol: knob('Volume'),
+  w1: pick('Wave 1', VOICE_WAVES), w2: pick('Wave 2', VOICE_WAVES), oct2: pick('Octave 2', ['Down', 'Same', 'Up']), tune2: knob('Tune 2', v => { const s = poly.detune(v); return `${s > 0 ? '+' : ''}${Math.abs(s) < .95 ? `${Math.round(s * 100)} ct` : `${s.toFixed(1)} st`}`.replace('-', '−'); }, -1, 1), mix: knob('Balance', v => v < .03 ? 'Only 1' : v > .97 ? 'Only 2' : percent(v)),
+  width: knob('Pulse width'), sub: knob('Low square'), noise: knob('Noise'), thin: knob('Thin out'),
+  rate: knob('Rate', v => `${poly.lfoHz(v).toFixed(1)} Hz`), pwm: knob('To width'), lflt: knob('To filter'), lpit: knob('To pitch'),
+  chorus: pick('Chorus', ['Off', 'Slow', 'Fast', 'Both']), spread: knob('Spread'), strum: knob('Strum', v => v < .02 ? 'Together' : `${Math.round(v * v * 120)} ms apart`), gate: knob('Note length')
+};
+
+export const CONTROLS = { poly: POLY, glod: GLOD, drums: DRUMS, sampler: SAMPLER };
+/* What each kind of track is called, how many rows its steps have (none means notes on a keyboard) and how many notes fit in a step */
+export const TRACKS = { drums: { name: 'Drums', rows: SOUNDS.length, most: 8 }, glod: { name: 'Glöd', rows: 0, most: 3 }, poly: { name: 'Kör', rows: 0, most: 4 }, sampler: { name: 'Sampler', rows: PADS, most: 8 } };
 export const SOUND_KEYS = SOUNDS;
 /* What the readout calls a control, with its sound where the label alone is not enough */
 export const fullName = c => c.sound ? `${c.sound} ${c.label.toLowerCase()}` : c.label;
 export const canMove = c => c.kind === 'knob' && c.label !== 'Note length';
 
-const NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
-export const noteName = n => NAMES[n % 12] + (Math.floor(n / 12) - 1);
+export const noteName = n => KEYS[n % 12] + (Math.floor(n / 12) - 1);
 
 /* The name of a row in the step grid: a drum sound, or what is on a pad */
 export const rowName = (track, row) => track.type === 'drums' ? SOUND_NAMES[SOUND_KEYS[row]] : track.samples[row]?.name || `Pad ${row + 1}`;

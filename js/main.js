@@ -85,7 +85,7 @@ const tracks = store.project.tracks.map((t, i) => {
 function select(i) { selected = i; showView(); }
 
 // Views: made once per track and kept, so changing between them is instant
-const made = {}, makers = { jam: () => makeJam(openSheet), play: i => makePlay(i, openSheet), steps: i => makeSteps(i, () => openSheet(makeTools(i))), sound: i => makeSound(i, openSheet) };
+const made = {}, makers = { jam: () => makeJam(openSheet, { selected: () => selected, select: i => { selected = i; showSelected(); } }), play: i => makePlay(i, openSheet), steps: i => makeSteps(i, () => openSheet(makeTools(i)), openSheet), sound: i => makeSound(i, openSheet) };
 let current = null;
 function showView() {
   const key = view === 'jam' ? 'jam' : `${view}${selected}`;
@@ -93,8 +93,9 @@ function showView() {
   made[key] ||= makers[view](selected);
   current = made[key]; $('stage').replaceChildren(current.el); current.show();
   for (const b of $('views').children) b.setAttribute('aria-current', b.dataset.view === view ? 'page' : 'false');
-  tracks.forEach((b, i) => { b.classList.toggle('selected', i === selected); b.setAttribute('aria-pressed', i === selected); });
+  showSelected();
 }
+function showSelected() { tracks.forEach((b, i) => { b.classList.toggle('selected', i === selected); b.setAttribute('aria-pressed', i === selected); }); current?.chosen?.(); }
 function setView(v) { view = v; showView(); }
 for (const b of $('views').children) b.onclick = () => setView(b.dataset.view);
 addEventListener('resize', () => current?.show());
