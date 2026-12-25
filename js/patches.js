@@ -111,15 +111,19 @@ function starterPoly() {
 
 /* Where every mix and effect knob starts. Measured so that the mix is as loud with effects as without. */
 export const MIX_DEFAULTS = {
-  drums: { level: .8, pan: .5, drive: .25, duck: 0, delay: 0, reverb: .22 },
+  drums: { level: .8, pan: .5, drive: 0, duck: 0, delay: 0, reverb: 0 }, // set for each drum on its own
   glod: { level: .8, pan: .5, drive: .25, duck: .35, delay: .4, reverb: .32 },
   fold: { level: .62, pan: .5, drive: .1, duck: .25, delay: .45, reverb: .35 },
   poly: { level: .8, pan: .5, drive: .1, duck: .45, delay: .2, reverb: .42 },
   sampler: { level: .8, pan: .5, drive: .15, duck: .2, delay: .15, reverb: .22 }
 };
+/* Each drum's own way through the mix. It stays when another kit is chosen, unless the kit was saved with its own. */
+export const PIPES = ['pan', 'drive', 'delay', 'reverb', 'duck'];
+export const pipesOf = (one = {}) => Object.fromEntries(SOUNDS.flatMap(s => PIPES.filter(f => s !== 'kick' || f !== 'duck').map(f => [`${s}.${f}`, one[f] ?? (f === 'pan' ? .5 : f === 'drive' ? .25 : f === 'reverb' ? s === 'kick' ? .08 : .24 : 0)])));
+export const defaultsFor = type => ({ ...FACTORY[type][0].values, ...(type === 'drums' && pipesOf()) });
 export const EFFECT_DEFAULTS = {
   'delay.time': 2, 'delay.repeats': .45, 'delay.tone': .5, 'delay.wobble': .3,
-  'reverb.type': 0, 'reverb.decay': .45, 'reverb.tone': .5, glue: .45, tape: .35
+  'reverb.type': 0, 'reverb.decay': .45, 'reverb.tone': .5, 'duck.length': .4, glue: .45, tape: .35
 };
 
 /* A sampler track also says which sound is on each pad: { id, name } or null */
@@ -132,12 +136,12 @@ export const hasGroove = type => type in GROOVES;
    Its id follows it through every change of order; its colour is a number from 0 to 7. */
 export function makeTrack(type, colour = 0, written = 0, first = 0) {
   const all = hasGroove(type) ? GROOVES[type]().filter(Boolean) : [], from = all.length ? first % all.length : 0;
-  return { id: makeId(), type, colour, patch: { ...FACTORY[type][0].values }, patchName: FACTORY[type][0].name, ...MIX_DEFAULTS[type], muted: false, solo: false, slot: 0, variations: fill(all.slice(from, from + written)), ...(type === 'sampler' && { samples: noSamples() }) };
+  return { id: makeId(), type, colour, patch: defaultsFor(type), patchName: FACTORY[type][0].name, ...MIX_DEFAULTS[type], muted: false, solo: false, slot: 0, variations: fill(all.slice(from, from + written)), ...(type === 'sampler' && { samples: noSamples() }) };
 }
 
 /* An empty jam, or the example with one of each instrument */
 export function newProject(starter = false) {
-  return { version: 7, bpm: 104, swing: .12, age: .4, when: 'bar', click: false, key: 9, scale: 'minor', lock: false, chord: 'triad', effects: { ...EFFECT_DEFAULTS },
+  return { version: 8, bpm: 104, swing: .12, age: .4, when: 'bar', click: false, key: 9, scale: 'minor', lock: false, chord: 'triad', effects: { ...EFFECT_DEFAULTS },
     scenes: fill(starter ? [0, 1, 2].map(s => ({ pick: [s, s, s, s, 0], mutes: Array(5).fill(false) })) : []),
     tracks: starter ? ['drums', 'glod', 'fold', 'poly', 'sampler'].map((type, i) => makeTrack(type, i, SLOTS)) : [] };
 }

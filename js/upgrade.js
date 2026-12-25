@@ -1,12 +1,12 @@
 /* Brings a saved jam up to date, one version at a time, as the format changes.
    Returns null for anything this version cannot read. */
-import { EFFECT_DEFAULTS, makeTrack, MIX_DEFAULTS } from './patches.js';
+import { EFFECT_DEFAULTS, makeTrack, MIX_DEFAULTS, pipesOf } from './patches.js';
 import { isEmpty, SLOTS } from './patterns.js';
 import { makeId } from './sampling.js';
 
 const fresh = type => makeTrack(type), at2 = (list, x) => [...list.slice(0, 2), x, ...list.slice(2)];
 const STEPS = {
-  1: p => ({ ...p, version: 2, effects: { ...EFFECT_DEFAULTS }, tracks: p.tracks.map(t => ({ ...MIX_DEFAULTS[t.type], ...t })) }), // effects arrived
+  1: p => ({ ...p, version: 2, effects: { ...EFFECT_DEFAULTS }, tracks: p.tracks.map(t => ({ ...MIX_DEFAULTS[t.type], ...(t.type === 'drums' && { drive: .25, reverb: .22 }), ...t })) }), // effects arrived
   2: p => ({ ...p, version: 3, scenes: Array(SLOTS).fill(null) }), // scenes arrived
   3: p => ({ ...p, version: 4, tracks: [...p.tracks, fresh('sampler')], scenes: p.scenes.map(s => s && { pick: [...s.pick, 0], mutes: [...s.mutes, false] }) }), // the sampler arrived
   4: p => ({ ...p, version: 5, key: 9, scale: 'minor', lock: false, chord: 'triad', tracks: at2(p.tracks, fresh('poly')), scenes: p.scenes.map(s => s && { pick: at2(s.pick, 0), mutes: at2(s.mutes, false) }) }), // chords arrived, between Glöd and the sampler
@@ -14,9 +14,11 @@ const STEPS = {
   6: p => { // tracks can be added and removed: the ones that were never used go
     const keep = p.tracks.map((t, i) => t.variations.some(v => !isEmpty(v)) || t.samples?.some(Boolean) ? i : -1).filter(i => i >= 0), only = list => keep.map(i => list[i]);
     return { ...p, version: 7, tracks: only(p.tracks).map((t, i) => ({ ...t, id: makeId(), colour: i })), scenes: p.scenes.map(s => s && { pick: only(s.pick), mutes: only(s.mutes) }) };
-  }
+  },
+  // each drum got its own way through the mix, and starts with what all of them had
+  7: p => ({ ...p, version: 8, effects: { ...p.effects, 'duck.length': EFFECT_DEFAULTS['duck.length'] }, tracks: p.tracks.map(t => t.type !== 'drums' ? t : { ...t, patch: { ...pipesOf({ drive: t.drive, delay: t.delay, reverb: t.reverb, duck: t.duck, pan: .5 }), ...t.patch }, drive: 0, delay: 0, reverb: 0, duck: 0 }) })
 };
-export const LATEST = 7;
+export const LATEST = 8;
 
 export function upgrade(saved) {
   let project = saved?.project;

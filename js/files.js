@@ -1,6 +1,6 @@
 /* Turning a capture or a jam into a file, and reading a jam back. */
 import { CONTROLS, EFFECTS, TRACKS } from './controls.js';
-import { FACTORY, makeTrack, MOST_TRACKS, newProject } from './patches.js';
+import { defaultsFor, FACTORY, makeTrack, MOST_TRACKS, newProject } from './patches.js';
 import { CHORDS, SCALES } from './harmony.js';
 import { SLOTS } from './patterns.js';
 import { LONGEST } from './sampling.js';
@@ -52,7 +52,7 @@ function pattern(p, type) {
   for (const [k, values] of Object.entries(p.motion || {})) { const c = Object.hasOwn(CONTROLS[type], k) && CONTROLS[type][k]; if (c && Array.isArray(values)) motion[k] = Array.from({ length }, (_, i) => Number.isFinite(values[i]) ? number(values[i], c.low, c.high, null) : null); }
   return { bars, steps, motion };
 }
-const patchOf = (given, type) => fields(given, FACTORY[type][0].values, k => CONTROLS[type][k]);
+const patchOf = (given, type) => fields(given, defaultsFor(type), k => CONTROLS[type][k]);
 const name = v => String(v ?? 'Sound').slice(0, 24);
 
 /* Reads a backup and rebuilds it from known parts only, so a damaged or strange file can never upset the box.

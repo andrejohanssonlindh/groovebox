@@ -3,7 +3,7 @@
 import { audio } from './audio.js';
 import { canMove, CONTROLS, fullName, TRACKS } from './controls.js';
 import * as P from './patterns.js';
-import { FACTORY, hasGroove, makeTrack, MOST_TRACKS, newProject } from './patches.js';
+import { FACTORY, hasGroove, makeTrack, MOST_TRACKS, newProject, pipesOf } from './patches.js';
 import { addSample, sampleOf } from './samples.js';
 import { makeId } from './sampling.js';
 
@@ -182,6 +182,17 @@ export function pastePattern(i) { if (canPaste(i)) { editPattern(i, 'Paste', () 
 export function toggleMute(i) { const on = !track(i).muted; store.setMix(i, { muted: on }); say(titleOf(i), on ? 'Muted' : 'On'); }
 export function toggleSolo(i) { store.setMix(i, { solo: !track(i).solo }); }
 export const setMix = (i, values) => store.setMix(i, values);
+/* How much of a track goes into an effect. Drums have an amount each: together they read as the highest,
+   and are moved together, keeping their proportions even after a visit to zero. */
+const shapes = new Map(), amountsOf = (values, key) => Object.keys(values).filter(k => k.endsWith(`.${key}`));
+export function amount(i, key) { const t = track(i); return t.type === 'drums' && key !== 'level' ? Math.max(...amountsOf(t.patch, key).map(k => t.patch[k])) : t[key]; }
+export function setAmount(i, key, v) {
+  const t = track(i); if (t.type !== 'drums' || key === 'level') return store.setMix(i, { [key]: v });
+  const names = amountsOf(t.patch, key), most = amount(i, key), id = `${t.id} ${key}`; if (most > .001) shapes.set(id, names.map(k => t.patch[k] / most));
+  const shape = shapes.get(id) || names.map(() => 1), values = { ...t.patch }; names.forEach((k, n) => { values[k] = v * shape[n]; });
+  store.change(`Drums ${key}`, [{ kind: 'patch', track: i, value: { values, name: t.patchName } }], `amount ${i} ${key}`);
+}
+export const amountDefault = key => Math.max(...amountsOf(pipesOf(), key).map(k => pipesOf()[k]));
 export const setEffect = (name, value) => store.setEffects({ [name]: value });
 /* Hold an effect on the whole mix. An amount of null lets go. */
 export const perform = (name, amount) => send({ t: 'perform', name, amount });

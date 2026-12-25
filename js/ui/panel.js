@@ -1,7 +1,7 @@
 /* Every knob of one track in a single list, the most played ones first. Nothing hides behind a tab. */
 import * as box from '../box.js';
-import { CONTROLS, fullName, percent, SOUND_KEYS } from '../controls.js';
-import { FACTORY, MIX_DEFAULTS } from '../patches.js';
+import { centre, CONTROLS, fullName, percent, SOUND_KEYS } from '../controls.js';
+import { defaultsFor, FACTORY, MIX_DEFAULTS, PIPES } from '../patches.js';
 import { h, pressed } from './dom.js';
 import { makeKnob } from './knob.js';
 import { laneSheet } from './lane.js';
@@ -14,12 +14,11 @@ const SECTIONS = {
 };
 const SHORT = [[/^Oscillator \d$/, 'On'], [/^Osc \d (.)/, (_, x) => x.toUpperCase()]];
 const short = label => SHORT.reduce((s, [a, b]) => s.replace(a, b), label);
-const centre = v => Math.abs(v - .5) < .02 ? 'Centre' : `${Math.round(Math.abs(v - .5) * 200)}% ${v < .5 ? 'left' : 'right'}`;
-const MIX = [['Level', 'level'], ['Pan', 'pan', centre], ['Drive', 'drive'], ['Echo', 'delay'], ['Reverb', 'reverb'], ['Duck', 'duck']];
+const MIX = [['Level', 'level'], ['Pan', 'pan', centre], ['Drive', 'drive'], ['Echo', 'delay'], ['Reverb', 'reverb'], ['Duck', 'duck', v => v < .02 ? 'Off' : `${percent(v)} down at each kick`]];
 
 export function makePanel(i, chosen, openSheet) {
   const { type } = box.track(i), controls = CONTROLS[type]; let parts = [], moves = '';
-  const plain = k => { const { patchName } = box.track(i); return [...box.saved().userPatches, ...FACTORY[type]].find(p => (p.type || type) === type && p.name === patchName)?.values[k] ?? FACTORY[type][0].values[k]; };
+  const plain = k => { const { patchName } = box.track(i); return [...box.saved().userPatches, ...FACTORY[type]].find(p => (p.type || type) === type && p.name === patchName)?.values[k] ?? defaultsFor(type)[k]; };
   function control(k) {
     const c = controls[k], value = () => box.track(i).patch[k]; let el;
     if (c.kind === 'knob') { el = makeKnob({ ...c, get: () => box.valueNow(i, k), set: v => box.setControl(i, k, v), reset: () => plain(k), start: () => box.grab(i, k), end: () => box.letGo(i, k), say: box.say }); el.control = k; }
@@ -28,9 +27,9 @@ export function makePanel(i, chosen, openSheet) {
     parts.push(el); return el;
   }
   const section = (title, items) => { const g = h('div', { class: 'panel' }, items); g.style.setProperty('--cols', Math.max(5, items.length)); return h('section', {}, h('h3', {}, title), g); };
-  const mix = () => section('In the mix', MIX.filter(([, k]) => k !== 'duck' || type !== 'drums').map(([label, k, read = percent]) => { const el = makeKnob({ label, read, get: () => box.track(i)[k], set: v => box.setMix(i, { [k]: v }), reset: () => MIX_DEFAULTS[type][k], say: box.say }); parts.push(el); return el; }));
+  const mix = () => section(type === 'drums' ? 'All drums' : 'In the mix', MIX.filter((_, n) => type !== 'drums' || n < 2).map(([label, k, read = percent]) => { const el = makeKnob({ label, read, get: () => box.track(i)[k], set: v => box.setMix(i, { [k]: v }), reset: () => MIX_DEFAULTS[type][k], say: box.say }); parts.push(el); return el; }));
   const editor = type === 'sampler' ? makePadEditor(i, openSheet, control, () => chosen.sound) : null;
-  const drum = () => { const s = SOUND_KEYS[chosen.sound], fields = ['tune', 'decay', 'tone', 'own', 'level'].map(f => `${s}.${f}`); return section(controls[fields[0]].sound, fields.map(control)); };
+  const drum = () => { const s = SOUND_KEYS[chosen.sound], fields = ['tune', 'decay', 'tone', 'own', 'level'].map(f => `${s}.${f}`); const { sound } = controls[fields[0]]; return [section(sound, fields.map(control)), section(`${sound} in the mix`, PIPES.map(f => `${s}.${f}`).filter(k => controls[k]).map(control))]; };
 
   // Recorded movement: what there is, and a way to take it off
   const list = h('div', { class: 'chips' }), moved = h('section', { class: 'moved' }, h('h3', {}, 'Recorded movement'), list);
@@ -43,7 +42,7 @@ export function makePanel(i, chosen, openSheet) {
   const show = () => { parts.forEach(p => p.show()); editor?.show(); showMoves(); };
   function build() {
     parts = []; moves = null; editor?.build();
-    el.replaceChildren(moved, ...(type === 'drums' ? [drum()] : editor ? [editor.el] : SECTIONS[type].map(([title, ...names]) => section(title, names.map(control)))), mix()); show();
+    el.replaceChildren(moved, ...(type === 'drums' ? drum() : editor ? [editor.el] : SECTIONS[type].map(([title, ...names]) => section(title, names.map(control)))), mix()); show();
   }
   build();
   return { el, build, show, busy: () => !!el.querySelector('.held'), update(what) { if (what === 'pads') build(); else if (['step', 'patch', 'mix', 'slot', 'variation', 'clock'].includes(what)) show(); } };

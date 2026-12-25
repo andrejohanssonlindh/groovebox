@@ -14,7 +14,7 @@ export function drawSample(canvas, id, patch, pad) {
   if (!outlines.has(key)) { if (outlines.size > 60) outlines.clear(); outlines.set(key, outline(s, bars)); }
   const o = outlines.get(key), a = patch[`pad${pad + 1}.start`], b = patch[`pad${pad + 1}.end`], from = Math.min(a, b), to = Math.max(a, b);
   for (let k = 0; k < bars; k++) {
-    const at = k / bars, top = h / 2 - o[k * 2 + 1] * h / 2, bottom = h / 2 - o[k * 2] * h / 2; g.fillStyle = css.getPropertyValue(at >= from && at < to ? '--cobalt' : '--line');
+    const at = k / bars, top = h / 2 - o[k * 2 + 1] * h / 2, bottom = h / 2 - o[k * 2] * h / 2; g.fillStyle = css.getPropertyValue(at >= from && at < to ? '--lit' : '--line');
     g.fillRect(k * w / bars, top, Math.max(1, w / bars - .5 * ratio), Math.max(ratio, bottom - top));
   }
 }

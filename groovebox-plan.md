@@ -351,6 +351,14 @@ Song timeline, cloud sync, sharing between users, plugin formats, more than five
 | 2026-12-25 | A track that is added later is muted in the scenes stored before it. Removing, swapping and copying tracks can be undone |
 | 2026-12-25 | Pressing record starts the music if it is standing still |
 | 2026-12-25 | The branch cannot be opened from GitHub Pages, which only serves main, so it is tried as a private page in Claude with its own separate jam. The live app stays as it was |
+| 2026-12-25 | André: "Eons better. Switch the old out for this." The second interface is now the live app, and its rows above hold where they differ from sections 2 to 5 |
+| 2026-12-25 | Each drum has its own pan, drive, echo, reverb and duck inside the one drum track, so a snare can sit in a big room while the kick stays dry. Not a track per drum: that would use up the 8 tracks and split one beat over several patterns. A second drum track is for a second beat or another length |
+| 2026-12-25 | On the Mix page the drums still have one amount per effect: it shows the wettest drum and moves them all in proportion |
+| 2026-12-25 | Duck follows every kick drum. The kick itself never ducks. How fast the sound comes back is a knob on the Mix page |
+| 2026-12-25 | Everything about a track as a whole (swap, copy, remove, its sounds) opens from its name: tap it on its page, or hold it on Jam. Edit is only about the variation that plays |
+| 2026-12-25 | Top row: play, record, undo, Jam, Mix, menu. Tempo, swing, key, metronome and capture are in the menu. The tracks have the whole bottom row. The line that drew the sound is gone from the main screen |
+| 2026-12-25 | Light and dark. It follows the phone until one is chosen in the menu |
+| 2026-12-25 | When an update changes the format of a saved jam, the jam as it was is kept on the phone for a month |
 
 ---
 

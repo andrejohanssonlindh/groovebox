@@ -39,7 +39,7 @@ class Voice {
     this.sweep = 0; this.sweepFall = 0; this.hz = 100; this.shape = 0; this.own = 0;
     this.ph = 0; this.ph2 = 0; this.phases = new Float64Array(6);
     this.f1 = new Filter(sr); this.f2 = new Filter(sr);
-    this.last = 0; this.residue = 0; this.choke = 1;
+    this.last = 0; this.residue = 0; this.choke = 1; this.dcx = this.dcy = 0;
   }
 }
 
@@ -48,11 +48,12 @@ export class Drums {
     this.sr = sampleRate; this.seed = seed; this.age = .4;
     this.p = {}; this.voices = SOUNDS.map(() => new Voice(sampleRate));
     for (const s of SOUNDS) this.p[s] = { tune: .5, decay: .5, tone: .5, level: .8, own: .5 };
+    this.pipes = SOUNDS.map(() => ({ pan: .5, drive: 0, duck: 0, delay: 0, reverb: 0 })); // each sound's own way through the mix, which the engine follows
     this.where = {}; // control name to [sound, field], made once so set() never builds strings
     for (const s of SOUNDS) for (const f of ['tune', 'decay', 'tone', 'level', 'own']) this.where[`${s}.${f}`] = [this.p[s], f];
+    SOUNDS.forEach((s, k) => { for (const f in this.pipes[k]) this.where[`${s}.${f}`] = [this.pipes[k], f]; });
     this.residueFall = Math.exp(-1 / (sampleRate * .0015));
     this.chokeFall = Math.exp(-1 / (sampleRate * .004));
-    this.dcx = this.dcy = 0;
   }
 
   rnd() { let x = this.seed; x ^= x << 13; x ^= x >>> 17; x ^= x << 5; this.seed = x; return x / 2147483648; }
@@ -156,24 +157,27 @@ export class Drums {
     return sat((v.f1.band * 1.1 + v.f1.high * .2) * (v.amp * .7 + v.amp2 * .5));
   }
 
-  render(out, n) {
+  /* Adds one sound to `out`. Each sound comes out on its own, so that each can go its own way through the mix.
+     Returns false when there was nothing left of it to hear. */
+  renderPart(k, out, n) {
+    const v = this.voices[k];
+    if (!v.on && v.residue === 0 && Math.abs(v.dcy) < QUIET) { v.dcx = v.dcy = 0; return false; }
     for (let i = 0; i < n; i++) {
-      let mix = 0;
-      for (let k = 0; k < 8; k++) {
-        const v = this.voices[k];
-        if (v.on) {
-          let y = k === KICK ? this.kick(v) : k === SNARE ? this.snare(v) : k === CLAP ? this.clap(v)
-            : k === CLOSED || k === OPEN ? this.hat(v) : k === METAL ? this.metal(v) : this.tom(v);
-          v.t++; v.amp *= v.fall; v.amp2 *= v.fall2; v.sweep *= v.sweepFall; v.gain *= v.choke;
-          y *= v.gain * LEVEL[k]; v.last = y; mix += y;
-          if ((v.amp < QUIET && v.amp2 < QUIET && (k !== CLAP || v.t > this.sr * .1)) || v.gain < QUIET) { v.on = false; v.last = 0; }
-        }
-        if (v.residue !== 0) { mix += v.residue; v.residue *= this.residueFall; if (Math.abs(v.residue) < QUIET) v.residue = 0; }
+      let x = 0;
+      if (v.on) {
+        x = k === KICK ? this.kick(v) : k === SNARE ? this.snare(v) : k === CLAP ? this.clap(v)
+          : k === CLOSED || k === OPEN ? this.hat(v) : k === METAL ? this.metal(v) : this.tom(v);
+        v.t++; v.amp *= v.fall; v.amp2 *= v.fall2; v.sweep *= v.sweepFall; v.gain *= v.choke;
+        x *= v.gain * LEVEL[k]; v.last = x;
+        if ((v.amp < QUIET && v.amp2 < QUIET && (k !== CLAP || v.t > this.sr * .1)) || v.gain < QUIET) { v.on = false; v.last = 0; }
       }
-      this.dcy = this.dcy * .9985 + mix - this.dcx; this.dcx = mix;
-      out[i] = sat(this.dcy * .9);
+      if (v.residue !== 0) { x += v.residue; v.residue *= this.residueFall; if (Math.abs(v.residue) < QUIET) v.residue = 0; }
+      v.dcy = v.dcy * .9985 + x - v.dcx; v.dcx = x;
+      out[i] += sat(v.dcy * .9);
     }
+    return true;
   }
+  render(out, n) { out.fill(0); for (let k = 0; k < 8; k++) this.renderPart(k, out, n); }
 }
 
 // Balance between the sounds at equal level settings, set by measurement

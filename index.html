@@ -9,6 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
+<script>/* Before anything is drawn, so that dark never starts with a flash of light */ (() => { let t; try { t = localStorage.getItem("hard.look"); } catch {} document.documentElement.dataset.theme = t === "light" || t === "dark" ? t : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"; })();</script>
 <link rel="stylesheet" href="css/app.css">
 <script type="module" src="js/main.js"></script>
 </head>
@@ -18,14 +19,14 @@
     <button id="playing" type="button" aria-label="Play"></button>
     <button id="record" type="button" aria-label="Record"></button>
     <button id="undo" type="button" aria-label="Undo. Hold to redo"></button>
-    <button id="tempo" type="button" aria-label="Tempo"><canvas id="scope" aria-hidden="true"></canvas><b></b><span>bpm</span></button>
-    <button id="capture" type="button" aria-label="Capture the last 4 minutes. Hold for bars"></button>
-    <button id="menu" type="button" aria-label="Menu"></button>
+    <button id="jam" class="whole" type="button">Jam</button>
+    <button id="mix" class="whole" type="button">Mix</button>
+    <button id="menu" type="button" aria-label="Tempo, capture and more"></button>
     <p id="readout" role="status"><span id="say-label"></span><b id="say-value"></b></p>
   </div>
   <p id="unsaved" role="alert" hidden>This jam is not being saved. Free up space on the phone.</p>
   <div id="stage"></div>
-  <nav id="places" aria-label="Pages"></nav>
+  <nav id="places" aria-label="Tracks"></nav>
   <div id="shade" hidden></div>
   <div id="sheet" role="dialog" aria-label="Tools" hidden><div id="sheet-body"></div><button id="sheet-close" type="button">Close</button></div>
 </main>

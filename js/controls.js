@@ -3,6 +3,7 @@
 import { attackTime, decayTime, lfoHz, tuneSemis } from '../audio/instruments/glod.js';
 import { OWN, SOUNDS } from '../audio/instruments/drums.js';
 import * as fold from '../audio/instruments/fold.js';
+import { duckTime } from '../audio/effects/duck.js';
 import * as poly from '../audio/instruments/poly.js';
 import { PADS } from '../audio/instruments/sampler.js';
 import { KEYS } from './harmony.js';
@@ -11,6 +12,7 @@ export const percent = v => `${Math.round(v * 100)}%`;
 const hertz = v => { const h = 16 * 2 ** (10 * v); return h < 1000 ? `${Math.round(h)} Hz` : `${(h / 1000).toFixed(1)} kHz`; };
 const seconds = s => s < 1 ? `${Math.round(s * 1000)} ms` : `${s.toFixed(1)} s`;
 const tuning = v => { const s = tuneSemis(v), t = Math.abs(s) < .95 ? `${Math.round(s * 100)} ct` : `${s.toFixed(1)} st`; return (s > 0 ? '+' : '') + t.replace('-', '−'); };
+export const centre = v => Math.abs(v - .5) < .02 ? 'Centre' : `${Math.round(Math.abs(v - .5) * 200)}% ${v < .5 ? 'left' : 'right'}`;
 const knob = (label, read = percent, low = 0, high = 1) => ({ kind: 'knob', label, read, low, high });
 const pick = (label, options) => ({ kind: 'pick', label, options, read: v => options[v], low: 0, high: options.length - 1 });
 const flip = label => ({ kind: 'switch', label, read: v => v ? 'On' : 'Off', low: 0, high: 1 });
@@ -30,12 +32,14 @@ for (const i of [1, 2, 3]) Object.assign(GLOD, {
 export const SOUND_NAMES = { kick: 'Kick', snare: 'Snare', clap: 'Clap', closed: 'Closed hat', open: 'Open hat', low: 'Low tom', high: 'High tom', metal: 'Metal' };
 const OWN_NAMES = { punch: 'Punch', wires: 'Wires', spread: 'Spread', grit: 'Grit', bend: 'Bend', clang: 'Clang' };
 const DRUMS = {};
-for (const s of SOUNDS) for (const [f, label] of [['tune', 'Tune'], ['decay', 'Decay'], ['tone', 'Tone'], ['own', OWN_NAMES[OWN[s]]], ['level', 'Level']]) DRUMS[`${s}.${f}`] = { ...knob(label), sound: SOUND_NAMES[s] };
+for (const s of SOUNDS) for (const [f, label, read] of [['tune', 'Tune'], ['decay', 'Decay'], ['tone', 'Tone'], ['own', OWN_NAMES[OWN[s]]], ['level', 'Level'], ['pan', 'Pan', centre], ['drive', 'Drive'], ['delay', 'Echo'], ['reverb', 'Reverb'], ['duck', 'Duck']])
+  if (s !== 'kick' || f !== 'duck') DRUMS[`${s}.${f}`] = { ...knob(label, read), sound: SOUND_NAMES[s] }; // the kick is what the others make room for
 
 const of = (unit, control) => ({ ...control, unit });
 export const EFFECTS = {
   'delay.time': pick('Time', ['1 step', '2 steps', '3 steps', '1 beat', '6 steps', '2 beats']), 'delay.repeats': of('Delay', knob('Repeats')), 'delay.tone': of('Delay', knob('Tone')), 'delay.wobble': of('Delay', knob('Wobble')),
   'reverb.type': pick('Kind', ['Plate', 'Spring']), 'reverb.decay': of('Reverb', knob('Length')), 'reverb.tone': of('Reverb', knob('Tone')),
+  'duck.length': of('Duck', knob('Comes back in', v => seconds(duckTime(v) * 1.5))),
   glue: knob('Glue'), tape: knob('Tape')
 };
 

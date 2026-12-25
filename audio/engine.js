@@ -10,6 +10,7 @@ import { CHUNK, Sequencer } from './sequencer.js';
 import { Recorder } from './recorder.js';
 import { StressRig } from './stress-rig.js';
 import { Bus } from './effects/bus.js';
+import { duckTime } from './effects/duck.js';
 import { TapeDelay } from './effects/delay.js';
 import { Performance } from './effects/performance.js';
 import { Reverb } from './effects/reverb.js';
@@ -25,8 +26,9 @@ class Track {
   constructor(type, sampleRate, id) {
     this.type = type; this.id = id; this.left = FADE; this.samples = [];
     this.instrument = new INSTRUMENTS[type](sampleRate);
-    // What the mix knobs say, and the same values gliding after them
-    this.mix = { level: .8, pan: .5, drive: 0, duck: 0, delay: 0, reverb: 0 }; this.now = { ...this.mix }; this.peak = 0; this.warm = this.warmR = 0;
+    // What the mix knobs say, and the same values gliding after them, once for the track or once for each of its sounds
+    this.mix = { level: .8, pan: .5, drive: 0, duck: 0, delay: 0, reverb: 0 }; this.peak = 0;
+    this.strips = Array.from({ length: this.instrument.pipes?.length || 1 }, () => ({ now: { ...this.mix }, warm: 0, warmR: 0 }));
     this.patch = {};          // what the knobs say, to return to when recorded movement ends
     this.grabbed = new Set(); // knobs under a finger, which recorded movement leaves alone
     this.moving = null;       // the movement now in charge of some knobs
@@ -48,7 +50,8 @@ export class Engine {
     this.echoL = chunk(); this.echoR = chunk(); this.roomL = chunk(); this.roomR = chunk();
     this.delay = new TapeDelay(sampleRate); this.reverb = new Reverb(sampleRate); this.bus = new Bus(sampleRate); this.performance = new Performance(sampleRate);
     this.age = .4;
-    this.kick = 0; this.dip = 0;               // set by each kick, followed by ducking
+    this.kick = 0; this.dip = 0; this.kickFall = .9982; // set by each kick, followed by ducking
+    this.goal = { level: 0, pan: 0, drive: 0, duck: 0, delay: 0, reverb: 0 };
     this.throwing = 0; this.throwS = 0; this.dropping = 0; this.dropS = 0;
     this.plain = 0; this.plainS = 0;           // 1 plays the mix without any effects, for comparing
     this.loudWet = this.loudPlain = 1e-4;
@@ -132,6 +135,7 @@ export class Engine {
   setEffect(name, value) {
     if (!Number.isFinite(value)) return;
     if (name === 'glue' || name === 'tape') this.bus[name] = value;
+    else if (name === 'duck.length') this.kickFall = Math.exp(-CHUNK / this.sr / duckTime(value));
     else { const at = name.indexOf('.'), unit = name.slice(0, at); if (unit === 'delay' || unit === 'reverb') this[unit].set(name.slice(at + 1), value); }
   }
 
@@ -185,7 +189,7 @@ export class Engine {
     for (let from = 0, c = 0; from < n; from += CHUNK, c++) {
       this.offset = from; this.seq.advance(CHUNK);
       mixL.fill(0); mixR.fill(0); plainL.fill(0); plainR.fill(0); echoL.fill(0); echoR.fill(0); roomL.fill(0); roomR.fill(0);
-      this.kick *= .9982; this.dip += (this.kick * this.kick - this.dip) * (this.kick * this.kick > this.dip ? .12 : .06); // about 3 ms down, a fifth of a second back
+      this.kick *= this.kickFall; this.dip += (this.kick * this.kick - this.dip) * (this.kick * this.kick > this.dip ? .12 : .06); // about 3 ms down, a fifth of a second back
       this.throwS += (this.throwing - this.throwS) * .06; this.dropS += (this.dropping - this.dropS) * .08;
       const open = 1 - this.dropS, sag = 1 - this.dip * this.age * .05; // the supply sags a little under each kick
       for (let i = 0; i < this.tracks.length; i++) { this.move(i); this.renderTrack(this.tracks[i], this.parts[c], sag * open); }
@@ -202,12 +206,23 @@ export class Engine {
     }
   }
 
-  /* One track, through its own drive and level, into the mix and towards the delay and reverb. `open` is how much the whole box lets through. */
+  /* One track into the mix. `open` is how much the whole box lets through. */
   renderTrack(t, part, open) {
-    const { mixL, mixR, plainL, plainR, echoL, echoR, roomL, roomR } = this, v = t.now;
-    const other = t.instrument.stereo ? this.right : part; t.instrument.render(part, CHUNK, other);
+    const { instrument: x, strips, mix } = t, { pipes } = x;
+    if (!pipes) { const other = x.stereo ? this.right : part; x.render(part, CHUNK, other); this.strip(t, strips[0], part, other, open, mix); return; }
+    for (let k = 0; k < pipes.length; k++) { // each sound goes its own way; what is set for the track as a whole is the least it gets
+      const p = pipes[k], s = strips[k], goal = this.goal; part.fill(0);
+      goal.level = mix.level; goal.drive = Math.max(p.drive, mix.drive); goal.duck = k === KICK ? 0 : Math.max(p.duck, mix.duck); goal.delay = Math.max(p.delay, mix.delay); goal.reverb = Math.max(p.reverb, mix.reverb); goal.pan = Math.max(0, Math.min(1, mix.pan + p.pan - .5));
+      if (x.renderPart(k, part, CHUNK)) this.strip(t, s, part, part, open, goal);
+      else { for (let j = 0; j < MIX.length; j++) s.now[MIX[j]] = goal[MIX[j]]; s.warm = 0; }
+    }
+  }
+
+  /* Drive, ducking, level and pan, and the way to the delay and reverb */
+  strip(t, s, part, other, open, goal) {
+    const { mixL, mixR, plainL, plainR, echoL, echoR, roomL, roomR } = this, v = s.now;
     if (t.left < FADE) for (let j = 0; j < CHUNK; j++) { const g = (t.left + 1 - j / CHUNK) / FADE; part[j] *= g; if (other !== part) other[j] *= g; }
-    for (let k = 0; k < MIX.length; k++) v[MIX[k]] += (t.mix[MIX[k]] - v[MIX[k]]) * .03;
+    for (let k = 0; k < MIX.length; k++) v[MIX[k]] += (goal[MIX[k]] - v[MIX[k]]) * .03;
     const g = v.level * v.level * 1.5, pl = Math.cos(v.pan * Math.PI / 2) * g, pr = Math.sin(v.pan * Math.PI / 2) * g;
     const pre = 1 + v.drive * v.drive * 11, post = Math.pow(pre, .27 * v.drive - .8), soft = 1 - .45 * v.drive, wet = Math.min(1, v.drive * 6);
     const duck = (1 - v.duck * this.dip) * open, echo = v.delay * v.delay * 1.8 + this.throwS * .8, room = v.reverb * v.reverb * 1.3 + this.age * .012; // tracks leak into the room
@@ -215,9 +230,9 @@ export class Engine {
     for (let j = 0; j < CHUNK; j++) {
       const x = part[j], z = other[j], a = x < 0 ? -x : x; if (a > peak) peak = a;
       plainL[j] += x * pl; plainR[j] += z * pr;
-      t.warm += (sat(x * pre + .08 * v.drive) * post - t.warm) * soft;
-      let w = t.warm; if (other !== part) { t.warmR += (sat(z * pre + .08 * v.drive) * post - t.warmR) * soft; w = t.warmR; }
-      const l = (x + (t.warm - x) * wet) * duck * pl, r = (z + (w - z) * wet) * duck * pr;
+      s.warm += (sat(x * pre + .08 * v.drive) * post - s.warm) * soft;
+      let w = s.warm; if (other !== part) { s.warmR += (sat(z * pre + .08 * v.drive) * post - s.warmR) * soft; w = s.warmR; }
+      const l = (x + (s.warm - x) * wet) * duck * pl, r = (z + (w - z) * wet) * duck * pr;
       mixL[j] += l; mixR[j] += r; echoL[j] += l * echo; echoR[j] += r * echo; roomL[j] += l * room; roomR[j] += r * room;
     }
     if (peak > t.peak) t.peak = peak;

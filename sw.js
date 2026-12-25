@@ -2,15 +2,15 @@
    always belong to the same version. A new version is fetched beside it and waits until the app
    has been closed, unless the person asks for it before switching the sound on.
    Run `node tests/stamp.js` after changing any file: it updates VERSION. */
-const VERSION = '0.7-33d80d';
+const VERSION = '0.8-af72fb';
 const FILES = [
   './', 'manifest.webmanifest', 'css/app.css',
   'fonts/familjen-grotesk.woff2',
-  'js/main.js', 'js/audio.js', 'js/awake.js', 'js/box.js', 'js/controls.js', 'js/database.js', 'js/files.js', 'js/harmony.js', 'js/patches.js', 'js/patterns.js',
+  'js/main.js', 'js/audio.js', 'js/awake.js', 'js/box.js', 'js/controls.js', 'js/database.js', 'js/files.js', 'js/harmony.js', 'js/look.js', 'js/patches.js', 'js/patterns.js',
   'js/samples.js', 'js/sampling.js', 'js/saving.js', 'js/scope.js', 'js/store.js', 'js/stress.js', 'js/stress-run.js', 'js/upgrade.js',
   'js/ui/add.js', 'js/ui/dom.js', 'js/ui/jam.js', 'js/ui/key.js', 'js/ui/keyboard.js', 'js/ui/knob.js', 'js/ui/lane.js', 'js/ui/mini.js', 'js/ui/mix.js', 'js/ui/pad-editor.js', 'js/ui/panel.js', 'js/ui/sampling-sheet.js', 'js/ui/slider.js', 'js/ui/step-sheet.js', 'js/ui/strip.js', 'js/ui/surface.js', 'js/ui/track.js', 'js/ui/variations.js', 'js/ui/wave.js',
   'audio/worklet.js', 'audio/engine.js', 'audio/limiter.js', 'audio/recorder.js', 'audio/sequencer.js', 'audio/stress-rig.js',
-  'audio/effects/bus.js', 'audio/effects/delay.js', 'audio/effects/performance.js', 'audio/effects/reverb.js',
+  'audio/effects/bus.js', 'audio/effects/delay.js', 'audio/effects/duck.js', 'audio/effects/performance.js', 'audio/effects/reverb.js',
   'audio/instruments/drums.js', 'audio/instruments/fold.js', 'audio/instruments/glod.js', 'audio/instruments/poly.js', 'audio/instruments/sampler.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'
 ];

@@ -32,7 +32,7 @@ export function makeVariations(i) {
     more.hidden = isEmpty(variations[now]) || used === SLOTS;
     tiles.forEach((tile, s) => {
       if (tile.hidden) return; const p = variations[s], on = s === now, key = `${on} ${tile.mini.clientWidth} ${tile.mini.clientHeight}`; if (drawn[s]?.p === p && drawn[s].key === key) return;
-      drawn[s] = { p, key }; drawMini(tile.mini, p, type, css.getPropertyValue(on ? '--on-ember' : '--hue'));
+      drawn[s] = { p, key }; drawMini(tile.mini, p, type, css.getPropertyValue(on ? '--on-ember' : '--lit'));
     });
     places();
   };
