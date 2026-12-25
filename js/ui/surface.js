@@ -3,8 +3,8 @@ import * as box from '../box.js';
 import { noteName, rowName, TRACKS } from '../controls.js';
 import { chordName } from '../harmony.js';
 import * as P from '../patterns.js';
-import { buzz, h, pressed } from './dom.js';
-import { allowed, keyName, keySheet, keySignature, notesFor } from './key.js';
+import { buzz, h, icon, pressed } from './dom.js';
+import { allowed, keyName, keySheet, keySignature, keyRows, notesFor } from './key.js';
 import { makeKeyboard } from './keyboard.js';
 import { makeSampling } from './sampling-sheet.js';
 import { stepSheet } from './step-sheet.js';
@@ -16,8 +16,8 @@ const shown = { steps: true, hands: true }; // the same on every track, for as l
 const START = { glod: 45, fold: 69, poly: 57 };
 
 /* choose() is asked when another drum or pad is struck; it says no while a knob is held, so that the knob stays put */
-export function makeSurface(i, chosen, openSheet, choose) {
-  const { type } = box.track(i), grid = TRACKS[type].rows > 0, variations = makeVariations(i); let page = 0, last = null;
+export function makeSurface(i, chosen, openSheet, edit, choose) {
+  const { type } = box.track(i), grid = TRACKS[type].rows > 0, variations = makeVariations(i, edit); let page = 0, last = null;
   const pattern = () => box.patternOf(i), bars = () => pattern()?.bars || 1;
   const hands = (grid ? makePads : makeKeys)(i, { openSheet, strike(n) { if (n !== chosen.sound) { const was = chosen.sound; chosen.sound = n; if (choose()) showSteps(); else chosen.sound = was; } return chosen.sound; }, played(notes) { last = notes; }, chosen });
 
@@ -45,9 +45,10 @@ export function makeSurface(i, chosen, openSheet, choose) {
   steps.onkeydown = e => { const c = e.target.closest('.step'); if (c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); begin(page * 16 + +c.dataset.col); } };
 
   const bar = h('button', { type: 'button', class: 'bar', onclick: () => { page = (page + 1) % bars(); showSteps(); } });
+  const bin = h('button', { type: 'button', class: 'bin', onclick: () => box.removeVariation(i) }, icon('<path d="M5 7h14M10 7V4.5h4V7M7 7l.8 12.5h8.4L17 7M10.3 10.5v5.5M13.7 10.5v5.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>'));
   const flip = (key, label) => { const b = h('button', { type: 'button', class: 'show', 'aria-label': `Show ${label.toLowerCase()}`, onclick: () => { shown[key] = !shown[key]; arrange(); } }, label); b.key = key; return b; };
   const flips = [flip('steps', 'Steps'), flip('hands', grid ? 'Pads' : 'Keys')], hint = h('p', { class: 'hint' }, grid ? type === 'drums' ? 'Hit a pad, then tap steps. They take the drum you hit last.' : 'Fill a pad, then tap steps. They take the pad you hit last.' : 'Play a key, then tap steps. They take what you played last.');
-  const el = h('div', { class: 'surface' }, h('div', { class: 'over' }, variations.el, bar, flips), hint, steps, hands.el);
+  const el = h('div', { class: 'surface' }, h('div', { class: 'over' }, variations.el, bin, bar, flips), hint, steps, hands.el);
   const arrange = () => { steps.hidden = !shown.steps; hands.el.hidden = !shown.hands; flips.forEach(b => pressed(b, shown[b.key])); el.classList.toggle('roomy', !shown.steps); hands.build?.(!shown.steps); show(); };
 
   function showSteps() {
@@ -63,7 +64,8 @@ export function makeSurface(i, chosen, openSheet, choose) {
       cell.setAttribute('aria-label', `Step ${step + 1}${x ? grid ? ', on' : `, ${notes.map(y => noteName(y.n)).join(' ')}` : ', empty'}`);
     });
   }
-  const show = () => { variations.show(); showSteps(); hands.show(); };
+  const showBin = () => { bin.hidden = !box.canRemove(i); bin.setAttribute('aria-label', `Remove variation ${P.LETTERS[box.slotOf(i)]}`); };
+  const show = () => { variations.show(); showBin(); showSteps(); hands.show(); };
   arrange();
   return {
     el, quiet: hands.quiet, show: arrange,
@@ -103,7 +105,7 @@ function makeKeys(i, { openSheet, played }) {
   const { type } = box.track(i), poly = type === 'poly', playing = new Map(), chords = new Map(); // how many fingers are on each note, and what each key started
   const start = n => { if (chords.has(n)) return; const notes = notesFor(i, n); chords.set(n, notes); for (const x of notes) { const c = playing.get(x) || 0; playing.set(x, c + 1); if (!c) box.noteOn(i, x); } if (notes.length > 1) box.say(chordName(notes) || 'Chord', notes.map(noteName).join(' ')); };
   const stop = n => { for (const x of chords.get(n) || []) { const c = playing.get(x) - 1; if (c) playing.set(x, c); else { playing.delete(x); box.noteOff(i, x); } } chords.delete(n); };
-  let octave = type === 'fold' ? 4 : type === 'poly' ? 3 : 2, signature = '', latch = false, board = null, two = false, flat = false; const latched = new Set(), down = new Set();
+  let octave = type === 'fold' ? 4 : type === 'poly' ? 3 : 2, signature = '', latch = false, board = null, room = false, flat = false; const latched = new Set(), down = new Set();
   const light = () => { const s = box.live.playing && box.saved().audible(i) ? box.patternOf(i)?.steps[box.live.steps[i]] : null; board.light(new Set([...playing.keys(), ...(s ? s.notes.map(x => x.n) : [])])); };
   const press = n => {
     if (latch && down.size === 0) { for (const m of latched) if (m !== n) stop(m); const again = latched.has(n); latched.clear(); if (again) { stop(n); light(); return; } }
@@ -115,13 +117,14 @@ function makeKeys(i, { openSheet, played }) {
   const knob = h('i'), strip = h('div', { class: 'bend', 'aria-hidden': 'true' }, h('span', {}, 'Bend'), knob); let finger = null;
   const bendTo = x => { knob.style.transform = `translateX(${x * 50}cqw)`; box.bend(i, x); }, bendAt = e => { const r = strip.getBoundingClientRect(); bendTo(Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width * 2 - 1) * 1.1))); };
   strip.onpointerdown = e => { if (finger !== null) return; finger = e.pointerId; strip.setPointerCapture(finger); bendAt(e); }; strip.onpointermove = e => { if (e.pointerId === finger) bendAt(e); }; strip.onpointerup = strip.onpointercancel = e => { if (e.pointerId === finger) { finger = null; bendTo(0); } };
-  const shiftBy = d => { octave = Math.max(1, Math.min(6, octave + d)); build(two); box.say('Octave', String(octave)); }, holder = h('div', { class: 'holder' });
+  const shiftBy = d => { octave = Math.max(1, Math.min(6, octave + d)); build(room); box.say('Octave', String(octave)); }, holder = h('div', { class: 'holder' });
   const label = n => { const { chord, lock } = box.project(), whole = poly && chord !== 'single'; return !lock ? (n % 12 ? '' : noteName(n)) : whole ? chordName(notesFor(i, n)) || noteName(n) : noteName(n); };
   function build(roomy) {
-    two = roomy; flat = wide.matches; quiet(); const { lock, key: root } = box.project(), c = (octave + 1) * 12 + (lock ? root > 6 ? root - 12 : root : 0); signature = keySignature(); key.textContent = keyName(poly);
-    board = makeKeyboard(two && !wide.matches ? [[c + 12, c + 24], [c, c + 12]] : [[c, c + 12]], { press, lift, only: lock ? allowed : null, label }); holder.replaceChildren(board); pressed(hold, latch); light();
+    room = roomy; flat = wide.matches; quiet(); const rows = keyRows(), two = rows === 'two' ? !flat || room || box.project().lock : rows === 'auto' && room && !flat; /* sideways, two rows of piano keys need the place of the steps */ el.classList.toggle('two', two); const { lock, key: root } = box.project(), c = (octave + 1) * 12 + (lock ? root > 6 ? root - 12 : root : 0); signature = keySignature(); key.textContent = keyName(poly);
+    board = makeKeyboard(two ? [[c + 12, c + 24], [c, c + 12]] : [[c, c + 12]], { press, lift, only: lock ? allowed : null, label }); holder.replaceChildren(board); pressed(hold, latch); light();
   }
+  const el = h('div', { class: 'keys' }, h('div', { class: 'row' }, h('button', { type: 'button', 'aria-label': 'Octave down', onclick: () => shiftBy(-1) }, '−'), h('button', { type: 'button', 'aria-label': 'Octave up', onclick: () => shiftBy(1) }, '+'), hold, key, strip), holder);
   build(false);
-  return { el: h('div', { class: 'keys' }, h('div', { class: 'row' }, h('button', { type: 'button', 'aria-label': 'Octave down', onclick: () => shiftBy(-1) }, '−'), h('button', { type: 'button', 'aria-label': 'Octave up', onclick: () => shiftBy(1) }, '+'), hold, key, strip), holder),
-    build(roomy) { if (roomy !== two || flat !== wide.matches || signature !== keySignature()) build(roomy); }, show: light, light, quiet, changed() { if (signature !== keySignature()) build(two); } };
+  return { el,
+    build(roomy) { if (roomy !== room || flat !== wide.matches || signature !== keySignature()) build(roomy); }, show: light, light, quiet, changed() { if (signature !== keySignature()) build(room); } };
 }

@@ -85,7 +85,7 @@ async function atSize(width, height, colorScheme = 'light') {
     await page.locator('.head .name').click(); await fits(page, `${size}-${k}-sounds`); await page.click('#sheet-close'); await page.locator('.head .strong').click(); await fits(page, `${size}-${k}-edit`); await page.click('#sheet-close');
   }
   const full = await page.locator('.step').evaluateAll(a => a.findIndex(x => x.classList.contains('full') || x.classList.contains('now') && x.textContent)); await press(page, page.locator('.step').nth(full), 600); await page.mouse.up(); await fits(page, `${size}-step`); await page.click('#sheet-close');
-  await page.locator('.keyname').click(); await fits(page, `${size}-key`); await page.getByText('Show only').click(); await page.getByRole('radio', { name: '9th' }).click(); await page.click('#sheet-close'); await fits(page, `${size}-locked`);
+  await page.locator('.keyname').click(); await fits(page, `${size}-key`); await page.getByRole('radio', { name: 'Two', exact: true }).click(); await page.click('#sheet-close'); assert.equal(await page.locator('.manual').count(), height < 500 ? 1 : 2); assert.ok(await page.locator('.step').first().isVisible()); await fits(page, `${size}-two-rows`); await page.locator('.keyname').click(); await page.getByRole('button', { name: 'D♯', exact: true }).click(); await page.getByText('Show only').click(); await page.getByRole('radio', { name: '9th' }).click(); await page.click('#sheet-close'); await fits(page, `${size}-locked`); assert.ok(await page.locator('.sharp').count() > 4, 'black keys stay black'); assert.equal(await page.locator('.manual').count(), 2); await page.locator('.keyname').click(); await page.getByRole('radio', { name: 'One', exact: true }).click(); await page.click('#sheet-close'); assert.equal(await page.locator('.manual').count(), 1);
   for (const name of ['Drums', 'Glöd', 'Plåt']) await add(name, 'With a groove'); assert.equal(await page.locator('.chips .more').isVisible(), false, 'eight is the most');
   await fits(page, `${size}-eight`); await jamPage(page); await fits(page, `${size}-jam`); await page.locator('.scenes .more').click(); await fits(page, `${size}-scenes`);
   await press(page, page.locator('.scene:visible').first(), 400); await page.mouse.up(); await fits(page, `${size}-scene`); await page.click('#sheet-close');
@@ -126,6 +126,12 @@ async function theApp() {
   // Scenes
   const scene = n => page.locator('.scene').nth(n); await scene(1).click(); await waitLive(page, s => s.slots[0] === 1 && s.slots[1] === 1, 'scene two'); await tile(0, 2).click(); await waitLive(page, s => s.slots[0] === 2, 'moved on');
   await page.locator('.scenes .more').click(); await waitLive(page, s => s.project.scenes[3]?.pick[0] === 2, 'stored'); await page.click('#undo'); await waitLive(page, s => !s.project.scenes[3], 'unstored');
+
+  // A variation can be taken away where it is seen; the scene that used it follows along, and undo brings all of it back
+  const before = (await jam()).project, at0 = (await jam()).slots[0], lettered = 'ABCDEFGH'[at0]; assert.ok(before.tracks[0].variations.filter(Boolean).length > 1); await name(0).click();
+  await page.getByRole('button', { name: `Remove variation ${lettered}` }).click(); await waitLive(page, s => s.slots[0] !== at0 && !s.project.tracks[0].variations[at0], 'variation removed'); assert.ok((await jam()).project.scenes.every(s => !s || s.pick[0] !== at0)); assert.ok(await page.locator('.surface .tile').nth(at0).isHidden());
+  await page.click('#undo'); await waitLive(page, s => s.slots[0] === at0 && s.project.tracks[0].variations[at0], 'variation back'); assert.deepEqual((await jam()).project.scenes, before.scenes);
+  await jamPage(page); await press(page, tile(0, at0), 600); await page.mouse.up(); await page.locator('#sheet').getByText(`Remove variation ${lettered}`).click(); await waitLive(page, s => s.slots[0] !== at0, 'removed from Jam'); await page.click('#undo'); await waitLive(page, s => s.slots[0] === at0, 'back again');
 
   // Tracks come and go while it plays
   await page.locator('.blocks .more').last().click(); await page.locator('#sheet .picker section', { hasText: 'Glöd' }).getByText('With a groove').click(); await waitLive(page, s => s.project.tracks.length === 5 && s.slots.length === 5, 'a second Glöd');

@@ -1,16 +1,16 @@
 /* The variations of one track, as many as there are, and a + for the next one. Used on Jam and on the track's own page.
-   Tap to queue, hold to borrow. */
+   Tap to queue, hold to borrow. Holding the one that plays opens what can be done to it. */
 import * as box from '../box.js';
 import { isEmpty, LETTERS, SLOTS } from '../patterns.js';
 import { h, tapOrHold } from './dom.js';
 import { drawMini } from './mini.js';
 
-export function makeVariations(i) {
+export function makeVariations(i, edit) {
   const tiles = Array.from({ length: SLOTS }, (_, slot) => {
     const mini = h('canvas'), bar = h('i', { class: 'progress' }), tile = h('button', { class: 'tile', type: 'button' }, h('b', {}, LETTERS[slot]), mini, bar); Object.assign(tile, { mini, bar });
     tapOrHold(tile, {
       tap: () => { box.queue(i, slot); if (!box.live.playing) box.say(box.titleOf(i), LETTERS[slot]); },
-      hold: () => { if (slot !== box.slotOf(i)) { box.borrow(i, slot); box.say('Borrowing', LETTERS[slot]); } }, release: () => box.giveBack(i)
+      hold: () => { if (slot === box.slotOf(i)) return edit(); box.borrow(i, slot); box.say('Borrowing', LETTERS[slot]); }, release: () => box.giveBack(i)
     });
     return tile;
   });

@@ -127,6 +127,15 @@ export function startEmpty(i) {
   store.change(`Empty variation, ${nameOf(i, to)}`, [{ kind: 'jump', track: i, value: to }]); say(P.LETTERS[to], 'Empty');
 }
 
+/* Takes away the variation that plays and moves to the nearest one before it, or else after it. Scenes that used it follow along. */
+export const canRemove = i => track(i).variations.some(p => !P.isEmpty(p));
+export function removeVariation(i) {
+  const from = slotOf(i), used = k => k !== from && !P.isEmpty(track(i).variations[k]), all = [...Array(P.SLOTS).keys()]; if (live.borrowed[i] || !canRemove(i)) return;
+  const to = all.slice(0, from).reverse().find(used) ?? all.find(used) ?? from;
+  const scenes = store.project.scenes.flatMap((s, n) => s && s.pick[i] === from && to !== from ? [{ kind: 'scene', slot: n, value: { ...s, pick: s.pick.map((p, k) => k === i ? to : p) } }] : []);
+  store.change(`Remove ${nameOf(i, from)}`, [...(to !== from ? [{ kind: 'jump', track: i, value: to }] : []), { kind: 'variation', track: i, slot: from, value: null }, ...scenes]); say(`${nameOf(i, from)} removed`, 'Undo brings it back');
+}
+
 // Tracks. Undo brings a removed one back with everything on it.
 const freeColour = () => { for (let c = 0; c < MOST_TRACKS; c++) if (!store.project.tracks.some(t => t.colour === c)) return c; return 0; };
 const setTracks = (label, tracks, scene) => store.change(label, [{ kind: 'tracks', value: { tracks, scenes: store.project.scenes.map(s => s && scene(s)) } }]);

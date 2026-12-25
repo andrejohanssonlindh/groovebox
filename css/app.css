@@ -131,8 +131,10 @@ output,dd,#tempo b{font-variant-numeric:tabular-nums}
 .over .tiles{flex:1}
 .over .tile{flex-basis:44px;padding-bottom:7px}
 .over .tile b{font-size:15px}
-.show,.bar{min-width:46px;padding:0 6px;font-size:14px;background:none;box-shadow:inset 0 0 0 1.5px var(--line)}
+.show,.bar,.bin{min-width:46px;padding:0 6px;font-size:14px;background:none;box-shadow:inset 0 0 0 1.5px var(--line)}
 .bar.now{box-shadow:inset 0 -5px 0 var(--ember),inset 0 0 0 1.5px var(--line)}
+.bin{min-width:44px;padding:0;display:grid;place-items:center}
+.bin svg{width:22px;height:22px}
 .hint{font-size:14px;line-height:1.2}
 .pads{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:clamp(48px,8dvh,72px);gap:5px}
 .roomy .pads{grid-auto-rows:clamp(64px,11dvh,110px)}
@@ -146,6 +148,8 @@ output,dd,#tempo b{font-variant-numeric:tabular-nums}
 .dots .on{background:var(--lit)}
 .keys{display:flex;flex-direction:column;gap:6px;height:clamp(150px,25dvh,230px)}
 .roomy .keys{height:clamp(240px,40dvh,350px)}
+.keys.two{height:clamp(214px,33dvh,300px)}
+.roomy .keys.two{height:clamp(240px,40dvh,350px)}
 .keys .row button{min-width:44px;padding:0 9px}
 .bend{flex:1;container-type:inline-size;position:relative;height:44px;border-radius:7px;background:var(--line);display:flex;align-items:center;padding-left:10px;touch-action:none;font-size:14px;min-width:60px}
 .bend i{position:absolute;left:calc(50% - 5px);width:10px;height:100%;border-radius:5px;background:var(--iron)}
@@ -155,6 +159,8 @@ output,dd,#tempo b{font-variant-numeric:tabular-nums}
 .keyboard button{position:absolute;top:0;min-height:0;padding:0 0 8px;display:flex;align-items:flex-end;justify-content:center;touch-action:none;font-size:14px}
 .keyboard .white{background:var(--white-key);color:#1d2b28;height:100%;border-radius:3px 3px 7px 7px;box-shadow:inset 0 0 0 1px var(--line);z-index:0}
 .keyboard .black{height:58%;border-radius:0 0 5px 5px;background:var(--black-key);z-index:1}
+.keyboard .tight{font-size:12px;letter-spacing:-.04em}
+.keyboard .sharp{background:var(--black-key);color:#e6ece2}
 .keyboard .down.down{background:var(--ember);color:var(--on-ember)}
 
 /* Sampler */
@@ -305,7 +311,7 @@ dd{margin:0;font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
   .head button{min-height:44px}
   .over{height:44px;flex:none}
   .stepgrid{flex:none;grid-template-rows:repeat(2,44px)}
-  .surface .keys,.roomy .keys{flex:1;height:auto;min-height:0}
+  .surface .keys.keys,.roomy .keys.keys{flex:1;height:auto;min-height:0}
   .surface .pads{flex:1;min-height:0;grid-auto-rows:minmax(44px,1fr)}
   .surface .twelve{grid-template-columns:repeat(6,minmax(0,1fr))}
   .twelve .pad canvas{display:none}

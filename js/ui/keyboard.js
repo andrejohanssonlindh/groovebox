@@ -2,19 +2,20 @@
 import { noteName } from '../controls.js';
 import { h } from './dom.js';
 
-/* rows: [[lowest, highest], ...] from the top. With `only`, just the notes it allows are shown, all as wide keys. label(note) names a key.
+/* rows: [[lowest, highest], ...] from the top. With `only`, just the notes it allows are shown, all as wide keys, the black ones still black. label(note) names a key.
    press(note) and lift(note) are called once per key, however many fingers are on it. */
 export function makeKeyboard(rows, { press, lift = () => {}, slide = true, only = null, label = n => n % 12 ? '' : noteName(n) }) {
-  const keys = new Map(), fingers = new Map(), isBlack = n => !only && [1, 3, 6, 8, 10].includes(n % 12), shown = n => !only || only(n);
+  const keys = [], fingers = new Map(), sharp = n => [1, 3, 6, 8, 10].includes(n % 12), isBlack = n => !only && sharp(n), shown = n => !only || only(n);
   const el = h('div', { class: 'keyboard' }, rows.map(([low, high]) => {
     const whites = []; for (let n = low; n <= high; n++) if (shown(n) && !isBlack(n)) whites.push(n);
     const row = h('div', { class: 'manual' }); let w = 0;
     for (let n = low; n <= high; n++) {
       if (!shown(n)) continue;
-      const black = isBlack(n), key = h('button', { class: black ? 'black' : 'white', type: 'button', data: { note: n }, 'aria-label': noteName(n) }, black ? '' : label(n));
+      const black = isBlack(n), key = h('button', { class: black ? 'black' : sharp(n) ? 'white sharp' : 'white', type: 'button', data: { note: n }, 'aria-label': noteName(n) }, black ? '' : label(n));
+      if (key.textContent.length > 6) key.classList.add('tight');
       key.style.left = `${(black ? w - .32 : w) / whites.length * 100}%`; key.style.width = `${(black ? .64 : 1) / whites.length * 100}%`;
       if (!black) w++;
-      keys.set(n, key); row.append(key);
+      keys.push([n, key]); row.append(key);
     }
     return row;
   }));

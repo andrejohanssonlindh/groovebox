@@ -359,6 +359,8 @@ Song timeline, cloud sync, sharing between users, plugin formats, more than five
 | 2026-12-25 | Top row: play, record, undo, Jam, Mix, menu. Tempo, swing, key, metronome and capture are in the menu. The tracks have the whole bottom row. The line that drew the sound is gone from the main screen |
 | 2026-12-25 | Light and dark. It follows the phone until one is chosen in the menu |
 | 2026-12-25 | When an update changes the format of a saved jam, the jam as it was is kept on the phone for a month |
+| 2026-12-25 | Keyboards have one or two rows, chosen beside the key and remembered on the phone. With only the notes of the key shown, all keys are equally wide but the black ones stay black |
+| 2026-12-25 | A bin beside the variations removes the one that plays and moves to the nearest other one. Scenes that used it follow along. Undo brings all of it back. On Jam, holding the variation that plays opens the same tools as Edit |
 
 ---
 
