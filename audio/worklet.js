@@ -1,0 +1,30 @@
+/* The single AudioWorklet. It runs the engine and, once a second, reports how busy it has been. */
+import { Engine } from './engine.js';
+
+// Chrome has no precise clock in here. Whole milliseconds, averaged over hundreds of blocks, give a fair load figure.
+const now = globalThis.performance?.now ? () => performance.now() : () => Date.now();
+
+registerProcessor('groovebox', class extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.engine = new Engine(sampleRate);
+    this.report = { load: 0, lostMs: 0 };
+    this.busy = 0; this.frames = 0; this.origin = now() - currentTime * 1000; this.lag = Infinity; this.lastLag = null;
+    this.port.onmessage = e => this.engine.message(e.data);
+  }
+
+  process(inputs, outputs) {
+    const [left, right] = outputs[0], start = now();
+    // How far the audio clock has fallen behind real time. It only jumps when sound was lost.
+    this.lag = Math.min(this.lag, start - this.origin - currentTime * 1000);
+    this.engine.render(left, right, left.length);
+    this.busy += now() - start; this.frames += left.length;
+    if (this.frames >= sampleRate) {
+      this.report.load = this.busy / (this.frames / sampleRate * 1000);
+      this.report.lostMs = this.lastLag === null ? 0 : Math.max(0, this.lag - this.lastLag);
+      this.port.postMessage(this.report);
+      this.lastLag = this.lag; this.lag = Infinity; this.busy = 0; this.frames = 0;
+    }
+    return true;
+  }
+});

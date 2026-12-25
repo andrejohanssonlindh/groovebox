@@ -1,0 +1,336 @@
+# Groovebox plan
+
+Working name: **Härd** (Swedish for "hearth"). Change it whenever you like.
+
+A jam-first groovebox for the phone, with warm, analogue-style sound. Built as an installable web app, made and tested entirely from a phone.
+
+Decisions below are the starting point. Anything marked *(open)* still needs an answer.
+
+---
+
+## 1. What it is
+
+- **For jamming.** Playing, layering, muting, switching and tweaking while it runs.
+- **Not for finishing songs.** No timeline, no arranger, no export-stems workflow.
+- **Main device:** Galaxy S26 Ultra, upright first, sideways supported.
+- **Original instrument.** Own name, look, sounds and layout. Hardware can inspire how something works, never how it looks or what it is called.
+
+### Rules that settle arguments
+
+1. Playback never stops because of an edit, a save, a switch or a screen change.
+2. Anything used mid-jam is one tap away. Two at most.
+3. Every destructive action can be undone.
+4. If a feature costs audio stability, stability wins.
+5. Fewer, better controls. A new control must earn its space on a phone.
+
+---
+
+## 2. Tracks
+
+| # | Track | What it is | Voices |
+|---|---|---|---|
+| 1 | Drums | 8 synthesised sounds, each with its own row of steps | 8 |
+| 2 | Glöd | The existing three-oscillator synth | 1 (3-note paraphonic) |
+| 3 | Mono 2 | Second mono synth with a different character | 1 |
+| 4 | Poly | Chords and pads, one filter per voice | 4 |
+| 5 | Sampler | 12 pads: one-shots, loops, slices | 8 |
+
+**Drums:** kick, snare, clap, closed hat, open hat, low tom, high tom, metal. The closed hat cuts off the open hat. Each sound gets tune, decay, tone and level, plus one control of its own.
+
+**Mono 2** *(open)*: suggestion is a two-oscillator synth with a wavefolder, so it does bright and metallic where Glöd does fat and round.
+
+**Poly:** two oscillators, filter and envelopes per voice, chorus on the way out. Each voice is slightly out of step with the others in tuning, filter and timing.
+
+---
+
+## 3. Variations and scenes
+
+This is the heart of the box.
+
+### Variations
+
+- Every track has **8 variations**, A to H.
+- Each track switches on its own. Drums can be on C while Glöd stays on A.
+- A variation holds **notes, length and recorded knob movement**.
+- The **sound belongs to the track**, so all its variations share one patch. Knob movement gives a variation its own character.
+- Length is 1, 2 or 4 bars per variation. Tracks may run different lengths against each other.
+
+### Switching
+
+- Tap a variation and it queues, blinking until it takes over.
+- Switch timing is a global setting: **now, next beat, next bar (default), end of pattern**.
+- "Now" keeps the position in the bar, so the groove never restarts from step 1.
+- Tap a queued variation again to cancel it.
+- Hold a variation to **borrow** it: it plays while held, then returns to the previous one. Good for fills.
+
+### Making variations without stopping
+
+- **Branch:** copies the current variation into the next empty slot and moves to the copy. The original stays safe and the music keeps going.
+- Copy, paste, clear and undo for each variation.
+- Quick changes: shift left or right, halve, double, thin out, randomise a little.
+
+### Scenes
+
+- A scene remembers **which variation each track is on, plus mutes**.
+- 8 scenes in a row above the variation grid.
+- Tap to queue all tracks together.
+- **Branch all:** branches every track at once and stores the result as a new scene.
+- A scene points to variations and does not copy them. Editing a variation changes it in every scene that uses it.
+
+---
+
+## 4. Screens
+
+### Always visible
+
+- Play, record, undo, tempo
+- Five track buttons: tap to select, hold to mute, with activity lights
+- Capture button
+- Small scope that doubles as the value readout
+
+### Four views
+
+**Jam** (home)
+- Grid of 5 tracks by 8 variations. At 412 px wide this fits with targets of about 44 px.
+- Scene row above, mute and solo per track.
+- Performance strip below: step repeat, filter sweep, delay throw, drop.
+
+**Play**
+- Synths: two stacked rows of keys upright, one long keyboard sideways, bend and hold.
+- Drums and sampler: large pads.
+- Optional scale lock, so there are no wrong notes.
+
+**Steps**
+- Synths: 16 large steps per page, up to 4 pages.
+- A chord sits in one step. The pad shows a chord mark, and tapping it shows the notes on a keyboard.
+- Drums: one row per sound, with all 8 rows visible.
+- Knob movement: draw it with a finger, one control at a time.
+- Per step: tie, accent, chance, repeat.
+
+**Sound**
+- Full panel for the selected track, patch browser and save.
+- Effects and mix share this view behind a tab.
+
+---
+
+## 5. Effects
+
+| Effect | Where | Notes |
+|---|---|---|
+| Tape delay | Shared, send per track | Tempo-synced, wobble, darker with each repeat |
+| Spring or plate reverb | Shared, send per track | One reverb, chosen by ear *(open)* |
+| Drive | Per track | Cheap saturation |
+| Ducking | Per track | Kick pushes other tracks down |
+| Bus compressor and tape | Whole mix | The "glue" |
+| Performance effects | Whole mix, while held | Filter, repeat, crush, throw |
+
+A safety limiter always sits last.
+
+---
+
+## 6. Analogue feel
+
+Carried over from Glöd:
+
+- Oscillators drift on their own and tug at each other when close in pitch
+- Tuning warms up after switch-on
+- Mixer and filter saturate, and resonance thins the bass
+- Envelopes never repeat exactly
+- **Age** control, now global, with an optional offset per track
+
+New at box level:
+
+- Every drum hit differs slightly in level, tone and decay
+- Slight leakage between tracks
+- A shared "power supply" that sags a little on heavy kicks
+- Mix saturation that responds to the whole band
+
+Timing stays tight. Looseness comes from swing and chosen groove, never from sloppy scheduling.
+
+---
+
+## 7. Technical plan
+
+### Platform
+
+- Installable web app, HTML and JavaScript, no framework.
+- Code in a GitHub repository, hosted with GitHub Pages.
+- On GitHub's free plan the repository must be public for this. Jams and samples stay on the phone.
+- Works offline after the first visit.
+- Native Android shell is a later option, not part of this plan.
+
+### Audio engine
+
+- **One AudioWorklet** renders all tracks, effects and the sequencer.
+- The sequencer lives in the audio thread, so timing never depends on the screen.
+- The interface sends messages and never touches audio directly.
+- Every instrument follows one small contract: `noteOn`, `noteOff`, `set`, `render`. New instruments plug in without changes elsewhere.
+- Every engine must also run in Node, so it can be measured without a browser.
+- No memory allocation inside the render loop.
+
+### Performance budget
+
+Glöd rendered 10 seconds of audio in about 0.42 seconds on the cloud test machine, roughly 4% of one core. The phone will differ and has not been measured.
+
+Rough estimate, counted in "Glöds":
+
+| Part | Cost |
+|---|---|
+| Glöd | 1 |
+| Mono 2 | 1 |
+| Poly, 4 voices | 4 |
+| Drums | 1.5 |
+| Sampler | 0.5 |
+| Effects | 1 |
+| **Total** | **9** |
+
+- Target: under **50%** of the available audio time on the phone, to leave room for heat.
+- If it goes over, reduce in this order: poly voices, oversampling on quiet voices, reverb quality.
+
+### Storage
+
+- Projects and samples in IndexedDB, with a request for persistent storage.
+- Autosave while playing. It must be limited to a steady interval, not postponed by each new change. Glöd had exactly that bug.
+- **Backup:** export and import a whole project, samples included, as one file.
+- Every saved file carries a version number, and older versions must keep loading.
+
+### Sampling
+
+- Import audio files from the phone.
+- Record from the microphone, with permission asked on first use.
+- Resample the box's own output straight to a pad.
+- Trim, reverse, tune, loop, and slice into equal parts or by hits.
+
+### Capture
+
+- Continuously keeps the last 4 minutes of the mix in memory, about 46 MB as 16-bit stereo.
+- One tap saves it as a WAV file, or sends the last few bars to the sampler.
+
+### Data model, first sketch
+
+```js
+project = {
+  version: 1, name, bpm, swing, age, switchMode: 'bar',
+  tracks: [{
+    type: 'glod', patch: {}, level, pan, sends: { delay, reverb }, drive, duck,
+    variations: [            // always 8, null when empty
+      { bars: 1, steps: [{ notes: [], tie, accent, chance, repeat }], motion: { cut: [] } }
+    ]
+  }],
+  scenes: [{ pick: [0, 0, 0, 0, 0], mutes: [] }],
+  fx: {}, sampleIds: []
+}
+```
+
+Drum steps use the same shape, with each sound treated as a note number.
+
+### Lessons from Glöd to keep
+
+- Audio can only start from a real tap, so there is a clear switch-on.
+- Vertical knob drag with sideways as a helper, double-tap to reset, value shown away from the thumb.
+- Pointer events tracked per finger, so knobs and keys work at once.
+- Knobs that follow recorded movement turn on screen by themselves.
+- Phone speakers lose bass. Check sounds on headphones and on the speaker.
+- Test at 412 px wide, at both 760 and 891 px tall, and sideways at 891 by 350.
+
+---
+
+## 8. Build order
+
+One stage at a time. Play each one on the phone before starting the next.
+
+**Stage 0: Foundation**
+Repository, hosting, install, offline use, engine shell and a hidden stress test.
+*Done when:* it is installed on the phone, makes a sound offline, and the stress test shows how many Glöds the phone can run for 10 minutes without crackling.
+
+**Stage 1: First jam**
+Drums, Glöd, shared sequencer, 8 variations per track, switch timing, mutes, branch, undo.
+*Done when:* a 15-minute jam is fun without stopping playback once.
+
+**Stage 2: Glue**
+Delay, reverb, drive, ducking, bus compressor, performance strip.
+*Done when:* the same patterns clearly sound better with it on, at matched loudness.
+
+**Stage 3: Scenes and capture**
+Scene row, branch all, last-4-minutes capture, project backup.
+*Done when:* a good moment can be saved after it has happened.
+
+**Stage 4: Sampler**
+Import, microphone, pads, trim, slice, resample.
+*Done when:* a sound from the room is in the beat within 20 seconds.
+
+**Stage 5: Poly**
+Four-voice synth, chord steps, scale lock.
+*Done when:* chords are easy to enter and the processing budget still holds.
+
+**Stage 6: Mono 2 and polish**
+Second mono synth, more patches, sideways layout, MIDI if wanted.
+
+### Not doing for now
+
+Song timeline, cloud sync, sharing between users, plugin formats, more than five tracks.
+
+---
+
+## 9. How we work
+
+- Each stage starts with a short proposal: what changes, what it looks like, what could go wrong.
+- Small steps, each one leaving a working version online.
+- Sound engines are measured before release: level, stability, tuning, aliasing and processing cost.
+- Claude can measure sound but cannot hear it. Feedback on feel comes from playing.
+- Decisions get added to the log below, so they are not argued twice.
+
+### Useful feedback after a test
+
+1. Which track, variation and patch?
+2. What did you do, and what did you expect?
+3. Any crackling, delay or heat?
+4. What did you reach for and not find?
+
+---
+
+## 10. Open questions
+
+1. Is 8 variations per track enough, or should there be a second page of 8?
+2. Should a variation be able to carry its own patch, as an opt-in?
+3. Mono 2: wavefolder synth, acid-style bass, or simple FM?
+4. Spring reverb or plate?
+5. Is a microphone sampler more important than chords? If so, swap stages 4 and 5.
+6. Final name and look.
+
+## 11. Decision log
+
+| Date | Decision |
+|---|---|
+| 2026-12-25 | Jam-first, no song mode |
+| 2026-12-25 | Installable web app, hosted on GitHub Pages |
+| 2026-12-25 | Independent variations per track, plus scenes |
+| 2026-12-25 | Each instrument is one file in `audio/instruments/`: `noteOn`, `noteOff`, `set`, `render` |
+| 2026-12-25 | Glöd keeps its original sound; a Node test compares it with the first version |
+| 2026-12-25 | A new app version waits until the app is next opened, so it never interrupts playing |
+| 2026-12-25 | Tested steps go straight to `main`, the live version, without André approving code |
+| 2026-12-25 | Stress test: find the limit, hold three quarters of it for 10 minutes. The plan fits if 9 Glöds use 50% or less with no gaps |
+
+---
+
+## 12. Project instructions to paste
+
+```text
+We are building a jam-first groovebox as an installable web app for an Android phone.
+Follow groovebox-plan.md. Work on one stage at a time and do not start the next until I say so.
+Playback must never stop because of an edit, save, switch or screen change.
+Keep the design original: own name, look, sounds and layout.
+Plain HTML and JavaScript, no framework or build step. All audio runs in one AudioWorklet.
+Test engines in Node, and test the interface at 412x760, 412x891 and 891x350.
+I work only from my phone, so never ask me to use a computer or a terminal.
+Keep replies short. After each change, tell me what to try and what to listen for.
+Add new decisions to the decision log in groovebox-plan.md.
+```
+
+## 13. First message to send in the project
+
+```text
+Read groovebox-plan.md and glod-synth.html. Start stage 0.
+First tell me, step by step for my phone, what you need me to set up on GitHub.
+Then propose the file structure and the stress test before writing code.
+```

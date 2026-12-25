@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Härd</title>
+<meta name="description" content="A jam-first groovebox for the phone.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#dfe5dc">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/app.css">
+<script type="module" src="js/main.js"></script>
+</head>
+<body>
+<main id="play">
+  <header>
+    <h1 id="name">Härd</h1>
+    <button id="install" class="quiet" hidden>Install</button>
+  </header>
+  <canvas id="scope" aria-hidden="true"></canvas>
+  <button id="power" class="main">Switch on</button>
+  <p id="problem" role="alert" hidden>The sound could not start. Tap again, or close the app and open it once more.</p>
+  <div id="keys" role="group" aria-label="Glöd keys"></div>
+  <footer>
+    <p><span id="offline" role="status">Saving an offline copy</span><br><span id="version"></span></p>
+    <button id="update" class="quiet" hidden>Use it now</button>
+  </footer>
+</main>
+
+<section id="stress" aria-labelledby="stress-title" hidden>
+  <div id="stress-setup" class="sheet">
+    <h2 id="stress-title">Stress test</h2>
+    <p id="stress-message" role="status" hidden></p>
+    <p>Adds Glöds until the sound breaks up, then holds a safe number for 10 minutes. It takes about 13 minutes, or longer if it has to step down.</p>
+    <p>Unplug the charger, use the speaker or wired headphones, and leave the app open.</p>
+    <fieldset>
+      <legend>Sound delay</legend>
+      <label><input type="radio" name="buffer" value="fast" checked> Fastest response</label>
+      <label><input type="radio" name="buffer" value="safe"> Safer</label>
+    </fieldset>
+    <button id="begin" class="main">Start the test</button>
+    <div id="saved"></div>
+    <button class="quiet stress-close">Back</button>
+  </div>
+  <div id="stress-live" class="sheet" hidden>
+    <h2 id="phase"></h2>
+    <p class="big"><b id="live-count"></b> Glöds</p>
+    <p id="live-time"></p>
+    <canvas id="stress-scope" aria-hidden="true"></canvas>
+    <dl><div><dt>Load</dt><dd id="live-load"></dd></div><div><dt>Gaps</dt><dd id="live-gaps"></dd></div></dl>
+    <button id="stop" class="quiet">Stop</button>
+  </div>
+  <div id="stress-result" class="sheet" hidden>
+    <h2 id="verdict"></h2>
+    <p id="verdict-detail"></p>
+    <p class="big"><b id="result-held"></b> Glöds held for 10 minutes</p>
+    <dl id="result-rows"></dl>
+    <button id="copy" class="main">Copy result</button>
+    <div class="pair"><button id="again" class="quiet">Test again</button><button class="quiet stress-close">Back</button></div>
+  </div>
+</section>
+</body>
+</html>

@@ -1,0 +1,52 @@
+/* The only file that talks to the audio engine. Everything else uses these functions. */
+const LATENCY = { fast: 'interactive', safe: .06 };
+
+let ctx = null, node = null, analyser = null, reportedLoss = 0;
+let stateListener = () => {}, loadListener = () => {};
+
+export const audio = {
+  setting: 'fast',
+  get running() { return ctx?.state === 'running'; },
+  get started() { return !!ctx; },
+  get sampleRate() { return ctx?.sampleRate; },
+  /* Seconds from the engine to the speaker, as the browser reports it */
+  get delay() { return ctx ? (ctx.baseLatency || 0) + (ctx.outputLatency || 0) : 0; },
+  get countsGaps() { return !!ctx?.playbackStats; },
+  /* Gaps in the sound since switch-on. Older Chrome has no counter, so lost time is used instead. */
+  get gaps() { return ctx?.playbackStats ? ctx.playbackStats.underrunEvents : reportedLoss; },
+
+  onstate(fn) { stateListener = fn; },
+  onload(fn) { loadListener = fn; },
+
+  /* Must be called from a real tap */
+  async start(setting = this.setting) {
+    if (ctx) return ctx.resume();
+    this.setting = setting; reportedLoss = 0;
+    const mine = ctx = new AudioContext({ latencyHint: LATENCY[setting] });
+    mine.onstatechange = () => { if (ctx === mine) stateListener(); };
+    const resumed = mine.resume();
+    try {
+      await mine.audioWorklet.addModule('audio/worklet.js');
+      if (ctx !== mine) return;
+      node = new AudioWorkletNode(mine, 'groovebox', { numberOfInputs: 0, outputChannelCount: [2] });
+      node.port.onmessage = e => { if (e.data.lostMs > 8) reportedLoss++; loadListener(e.data.load); };
+      analyser = mine.createAnalyser(); analyser.fftSize = 1024;
+      node.connect(analyser); node.connect(mine.destination);
+      await resumed;
+    } catch (err) { if (ctx === mine) { ctx = node = analyser = null; } mine.close(); throw err; }
+    stateListener();
+  },
+
+  /* The buffer size is fixed when audio starts, so changing it means starting again. Only the stress test does this. */
+  async restart(setting) {
+    const old = ctx; ctx = node = analyser = null;
+    if (old) old.close();
+    await this.start(setting);
+  },
+
+  wake() { if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); },
+  send(message) { node?.port.postMessage(message); },
+  noteOn(note, track = 0) { this.send({ t: 'on', track, note }); },
+  noteOff(note, track = 0) { this.send({ t: 'off', track, note }); },
+  scope(target) { if (analyser) analyser.getFloatTimeDomainData(target); else target.fill(0); return target; }
+};
