@@ -159,7 +159,7 @@ output,dd,#tempo b{font-variant-numeric:tabular-nums}
 .keyboard button{position:absolute;top:0;min-height:0;padding:0 0 8px;display:flex;align-items:flex-end;justify-content:center;touch-action:none;font-size:14px}
 .keyboard .white{background:var(--white-key);color:#1d2b28;height:100%;border-radius:3px 3px 7px 7px;box-shadow:inset 0 0 0 1px var(--line);z-index:0}
 .keyboard .black{height:58%;border-radius:0 0 5px 5px;background:var(--black-key);z-index:1}
-.keyboard .tight{font-size:12px;letter-spacing:-.04em}
+.keyboard .tight{font-size:11.5px;letter-spacing:-.05em}
 .keyboard .sharp{background:var(--black-key);color:#e6ece2}
 .keyboard .down.down{background:var(--ember);color:var(--on-ember)}
 

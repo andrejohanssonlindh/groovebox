@@ -12,7 +12,7 @@ export function makeKeyboard(rows, { press, lift = () => {}, slide = true, only 
     for (let n = low; n <= high; n++) {
       if (!shown(n)) continue;
       const black = isBlack(n), key = h('button', { class: black ? 'black' : sharp(n) ? 'white sharp' : 'white', type: 'button', data: { note: n }, 'aria-label': noteName(n) }, black ? '' : label(n));
-      if (key.textContent.length > 6) key.classList.add('tight');
+      if (key.textContent.length > 5) key.classList.add('tight');
       key.style.left = `${(black ? w - .32 : w) / whites.length * 100}%`; key.style.width = `${(black ? .64 : 1) / whites.length * 100}%`;
       if (!black) w++;
       keys.push([n, key]); row.append(key);
