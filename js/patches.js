@@ -1,5 +1,6 @@
 /* Factory sounds and the jam the box starts with. Values left out of a patch take the common ones. */
 import { DEFAULTS } from '../audio/instruments/glod.js';
+import { DEFAULTS as FOLD_DEFAULTS } from '../audio/instruments/fold.js';
 import { DEFAULTS as POLY_DEFAULTS } from '../audio/instruments/poly.js';
 import { SOUNDS } from '../audio/instruments/drums.js';
 import { PAD_FIELDS, PADS } from '../audio/instruments/sampler.js';
@@ -33,7 +34,11 @@ const DRUMS = [
   kit('Cellar', [[.45, .5, .35, .55, .85], [.45, .45, .5, .5, .75], [.45, .45, .45, .5, .7], [.5, .45, .45, .45, .6], [.5, .5, .45, .45, .55], [.45, .5, .35, .45, .75], [.45, .5, .35, .45, .75], [.5, .4, .45, .4, .55]]),
   kit('Iron door', [[.6, .3, .75, .8, .85], [.6, .3, .75, .75, .75], [.6, .3, .75, .3, .7], [.75, .3, .8, .2, .6], [.75, .4, .8, .2, .5], [.6, .35, .7, .7, .75], [.6, .35, .7, .7, .75], [.7, .55, .7, .8, .6]]),
   kit('Wool', [[.3, .75, .1, .25, .9], [.3, .35, .15, .35, .75], [.3, .5, .15, .6, .7], [.3, .35, .1, .8, .6], [.35, .4, .1, .8, .5], [.3, .65, .1, .3, .75], [.35, .65, .1, .3, .75], [.25, .3, .15, .2, .5]]),
-  kit('Matchbox', [[.8, .15, .6, .9, .8], [.85, .15, .6, .3, .75], [.8, .15, .6, .1, .7], [.9, .15, .7, .6, .6], [.9, .25, .7, .6, .5], [.85, .2, .5, .9, .75], [.95, .2, .5, .9, .7], [.9, .15, .6, .6, .55]])
+  kit('Matchbox', [[.8, .15, .6, .9, .8], [.85, .15, .6, .3, .75], [.8, .15, .6, .1, .7], [.9, .15, .7, .6, .6], [.9, .25, .7, .6, .5], [.85, .2, .5, .9, .75], [.95, .2, .5, .9, .7], [.9, .15, .6, .6, .55]]),
+  kit('Snowfall', [[.35, .6, .15, .15, .85], [.55, .3, .25, .85, .65], [.55, .6, .3, .8, .6], [.65, .25, .3, .7, .5], [.6, .65, .3, .7, .45], [.4, .6, .15, .2, .7], [.5, .6, .15, .2, .7], [.85, .7, .3, .15, .4]]),
+  kit('Shipyard', [[.4, .4, .9, 1, .85], [.35, .5, .85, .4, .75], [.3, .35, .8, .7, .7], [.3, .4, .7, 0, .6], [.3, .55, .7, 0, .5], [.25, .45, .85, .8, .75], [.3, .45, .85, .8, .75], [.3, .75, .85, 1, .55]]),
+  kit('Kitchen', [[.7, .25, .35, .4, .85], [.95, .2, .4, .15, .7], [.95, .25, .5, 0, .65], [1, .1, .55, 1, .6], [1, .3, .55, 1, .5], [1, .25, .3, .6, .7], [1, .2, .4, .6, .7], [1, .35, .5, .35, .55]]),
+  kit('Long hall', [[.4, .9, .3, .5, .8], [.4, .75, .45, .6, .7], [.4, .8, .4, .7, .65], [.45, .6, .4, .4, .55], [.4, .85, .4, .4, .5], [.35, .85, .3, .5, .7], [.4, .85, .3, .5, .7], [.4, .85, .4, .5, .5]])
 ];
 
 const SAMPLER = [{ name: 'Pads', values: Object.fromEntries(Array.from({ length: PADS }, (_, i) => Object.entries(PAD_FIELDS).map(([f, v]) => [`pad${i + 1}.${f}`, v])).flat()) }];
@@ -50,7 +55,21 @@ const POLY = [
   V('Ferry horn', { w1: 0, w2: 1, oct2: 0, tune2: .09, cut: .33, res: .35, cont: .3, fdec: .7, atk: .4, dec: .8, sus: .8, rel: .6, sub: .5, noise: .2, lflt: .3, rate: .3, chorus: 1 })
 ];
 
-export const FACTORY = { poly: POLY, glod: GLOD, drums: DRUMS, sampler: SAMPLER };
+const { age: __, ...FOLD_COMMON } = FOLD_DEFAULTS, F = (name, values) => ({ name, values: { ...FOLD_COMMON, gate: .5, ...values } });
+const FOLDS = [
+  F('Tin roof', {}),
+  F('Sheet bass', { ratio: 1, tune2: .1, bend2: .3, fold: .3, lean: .25, cont: .45, fdec: .4, tone: .55, body: .35, dec: .5, sus: .45, rel: .25, shape: .4 }),
+  F('Tram bell', { ratio: 5, bend2: .5, fold: .05, cont: .3, fdec: .62, tone: .85, body: .25, dec: .72, sus: 0, rel: .68 }),
+  F('Bandsaw', { ratio: 1, tune2: .2, bend2: .6, fold: .6, lean: .3, cont: .2, tone: .72, body: .15, atk: .1, dec: .5, sus: .8, rel: .3, glide: .3, lpit: .12, rate: .82, shape: 1 }),
+  F('Dripping tap', { ratio: 2, bend2: .1, fold: .12, cont: .25, fdec: .15, tone: .7, body: .85, dec: .3, sus: 0, rel: .3 }),
+  F('Slow weld', { ratio: 3, bend2: .35, fold: .45, cont: .1, tone: .62, body: .1, atk: .5, dec: .7, sus: .85, rel: .6, lfold: .6, lbend: .3, rate: .2, noise: .15 }),
+  F('Oil drum', { ratio: 6, bend2: .55, ring: .35, fold: .2, lean: .3, cont: .5, fdec: .3, tone: .6, body: .6, dec: .48, sus: 0, rel: .45, noise: .2 }),
+  F('Fuse box', { ratio: 4, bend2: .4, ring: .8, fold: .55, cont: .55, fdec: .25, tone: .8, body: .3, dec: .4, sus: .1, rel: .2 }),
+  F('Glass harp', { ratio: 3, bend2: .12, fold: .08, cont: .08, tone: .8, body: .2, atk: .45, dec: .7, sus: .8, rel: .62, lpit: .1, rate: .78 }),
+  F('Rust', { ratio: 7, bend2: .7, mix: .4, fold: .7, lean: .5, cont: .4, tone: .66, body: .45, dec: .5, sus: .3, rel: .35, noise: .3 })
+];
+
+export const FACTORY = { fold: FOLDS, poly: POLY, glod: GLOD, drums: DRUMS, sampler: SAMPLER };
 
 /* Written like a drum chart: one row per sound, x a hit, X an accent, o a hit that comes half the time */
 function drums(bars, rows) {
@@ -81,6 +100,9 @@ function starterGlod() {
   const c = notes(1, [[0, 33, 6, 1], [8, 33], [10, 36, 3], [14, 31, 2]]);
   return fill([a, b, c]);
 }
+function starterFold() {
+  return fill([notes(1, [[3, 69], [6, 72], [7, 69], [11, 76, 1, 1], [14, 67]]), notes(2, [[4, 69], [7, 72, 1, 1], [10, 76], [20, 77], [23, 76, 1, 1], [26, 72], [30, 67]]), notes(1, [[0, 81, 2, 1], [6, 79], [8, 76, 2]])]);
+}
 function starterPoly() {
   const am = [57, 60, 64, 67], f = [53, 57, 60, 64], g = [55, 59, 62], c = [55, 60, 64, 67], em = [52, 55, 59, 62];
   return fill([notes(2, [[0, am, 6], [6, am], [11, am, 3], [22, em], [27, g, 4]]), notes(2, [[0, am, 10], [14, am, 2, 1], [16, f, 8], [24, c, 6]]), notes(2, [[2, am], [5, am, 1, 1], [10, c], [13, g], [18, am], [21, am, 1, 1], [26, c], [29, em, 2]])]);
@@ -90,6 +112,7 @@ function starterPoly() {
 export const MIX_DEFAULTS = {
   drums: { level: .8, pan: .5, drive: .25, duck: 0, delay: 0, reverb: .22 },
   glod: { level: .8, pan: .5, drive: .25, duck: .35, delay: .4, reverb: .32 },
+  fold: { level: .62, pan: .5, drive: .1, duck: .25, delay: .45, reverb: .35 },
   poly: { level: .8, pan: .5, drive: .1, duck: .45, delay: .2, reverb: .42 },
   sampler: { level: .8, pan: .5, drive: .15, duck: .2, delay: .15, reverb: .22 }
 };
@@ -103,5 +126,5 @@ export const noSamples = () => Array(PADS).fill(null);
 
 export function newProject(starter = false) {
   const track = (type, variations) => ({ type, patch: { ...FACTORY[type][0].values }, patchName: FACTORY[type][0].name, ...MIX_DEFAULTS[type], muted: false, solo: false, slot: 0, variations });
-  return { version: 5, bpm: 104, swing: .12, age: .4, when: 'bar', click: false, key: 9, scale: 'minor', lock: false, chord: 'triad', effects: { ...EFFECT_DEFAULTS }, scenes: fill(starter ? [0, 1, 2].map(s => ({ pick: [s, s, s, 0], mutes: [false, false, false, false] })) : []), tracks: [track('drums', starter ? starterDrums() : fill([])), track('glod', starter ? starterGlod() : fill([])), track('poly', starter ? starterPoly() : fill([])), { ...track('sampler', fill([])), samples: noSamples() }] };
+  return { version: 6, bpm: 104, swing: .12, age: .4, when: 'bar', click: false, key: 9, scale: 'minor', lock: false, chord: 'triad', effects: { ...EFFECT_DEFAULTS }, scenes: fill(starter ? [0, 1, 2].map(s => ({ pick: [s, s, s, s, 0], mutes: Array(5).fill(false) })) : []), tracks: [track('drums', starter ? starterDrums() : fill([])), track('glod', starter ? starterGlod() : fill([])), track('fold', starter ? starterFold() : fill([])), track('poly', starter ? starterPoly() : fill([])), { ...track('sampler', fill([])), samples: noSamples() }] };
 }

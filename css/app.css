@@ -37,10 +37,10 @@ output,dd,#tempo b{font-variant-numeric:tabular-nums}
 #menu.news::after{content:"";position:absolute;top:8px;right:8px;width:9px;height:9px;border-radius:50%;background:var(--cobalt)}
 #status{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--gap)}
 #tracks{display:flex;gap:5px}
-#tracks button{display:flex;align-items:center;gap:6px;padding:0 9px 0 8px;background:none;box-shadow:inset 0 0 0 1.5px var(--line);color:inherit;touch-action:none}
+#tracks button{position:relative;min-width:46px;padding:0 7px 4px;background:none;box-shadow:inset 0 0 0 1.5px var(--line);color:inherit;touch-action:none}
 #tracks button.selected{background:var(--glaze);box-shadow:inset 0 0 0 2px var(--iron)}
 #tracks button.silent{text-decoration:line-through;color:var(--soft)}
-#tracks i{width:9px;height:9px;border-radius:50%;background:var(--ember);opacity:0;box-shadow:0 0 0 1.5px var(--line)}
+#tracks i{position:absolute;left:8px;right:8px;bottom:6px;height:4px;border-radius:2px;background:var(--ember);opacity:0}
 #readout{position:relative;height:44px;border-block:1.5px solid var(--line)}
 #scope{position:absolute;inset:0;width:100%;height:100%;color:var(--iron)}
 #readout p{position:absolute;inset:0 0 0 auto;max-width:calc(100vw - 24px);padding-left:10px;background:var(--tile);pointer-events:none;z-index:1;display:flex;flex-direction:column;justify-content:center;align-items:flex-end;text-align:right;line-height:1.15;font-size:13px;white-space:nowrap;opacity:0}
@@ -63,7 +63,7 @@ output,dd,#tempo b{font-variant-numeric:tabular-nums}
 .scenes{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px}
 .scene{padding:0;min-height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05;touch-action:none}
 .scene b{font-size:17px}
-.scene small{font-size:13px;white-space:nowrap}
+.scene small{font-size:13px;letter-spacing:.06em;white-space:nowrap}
 .scene.empty{background:none;box-shadow:inset 0 0 0 1.5px var(--line);color:var(--soft)}
 .scene.on{background:var(--ember);color:var(--on-ember)}
 .scene.waits{animation:wait .5s steps(1) infinite}
@@ -262,10 +262,11 @@ dd{margin:0;font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
   #stage{grid-area:3/2/4/4}
   #views{grid-area:1/1/4/2;grid-template:repeat(4,1fr)/72px}
   #views button{border-top:0;border-left:4px solid var(--line);text-align:left;padding-left:9px}
-  .jam{display:grid;grid-template:auto repeat(2,minmax(0,1fr)) auto/repeat(6,minmax(0,1fr));column-gap:12px}
+  .jam{display:grid;grid-template:auto repeat(3,minmax(0,1fr)) auto/repeat(6,minmax(0,1fr));column-gap:12px}
   .scenes{grid-column:1/-1}
   .block{grid-column:span 3}
-  .when,.strip{grid-column:span 3}
+  .when{grid-column:span 3;align-items:stretch}
+  .strip{grid-column:1/-1}
   .when .pick{min-height:44px}
   .scene{min-height:44px}
   .strip button{min-height:44px}

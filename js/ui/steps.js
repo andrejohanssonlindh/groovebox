@@ -13,7 +13,7 @@ const chanceText = c => c < 1 ? `${Math.round(c * 100)}%` : '';
 
 export function makeSteps(i, openTools, openSheet) {
   const { type } = box.track(i), { rows, most } = TRACKS[type], grid = rows > 0, controls = CONTROLS[type]; // a grid of hits, or notes from a keyboard
-  let brush = 'notes', page = 0, picked = 0, last = null, octave = 3, lane = { drums: 'closed.decay', glod: 'cut', poly: 'cut', sampler: 'pad1.tone' }[type], slot = -1;
+  let brush = 'notes', page = 0, picked = 0, last = null, octave = type === 'fold' ? 4 : 3, lane = { drums: 'closed.decay', glod: 'cut', fold: 'fold', poly: 'cut', sampler: 'pad1.tone' }[type], slot = -1;
   const pattern = () => box.patternOf(i), length = () => (pattern()?.bars || 1) * 16;
   const perPage = () => grid && !wide.matches && brush !== 'move' ? 8 : 16;
   const edit = (label, fn, merge) => box.editPattern(i, label, fn, merge);
@@ -70,7 +70,7 @@ export function makeSteps(i, openTools, openSheet) {
     const tap = step => {
       if (brush !== 'notes') { picked = step; return use(step, null); }
       const s = pattern()?.steps[step];
-      if (!s?.notes.length) edit('Note', p => P.setChord(p, step, last || notesFor(i, type === 'poly' ? 57 : 45))); // an empty step takes what was played last
+      if (!s?.notes.length) edit('Note', p => P.setChord(p, step, last || notesFor(i, { glod: 45, fold: 69, poly: 57 }[type]))); // an empty step takes what was played last
       else if (picked === step) edit('Remove note', p => P.setChord(p, step, [])); // a second tap empties it
       picked = step; buzz(6); refresh();
     };

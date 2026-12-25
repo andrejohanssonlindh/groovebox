@@ -2,6 +2,7 @@
    kind: knob, pick (a few choices) or switch. */
 import { attackTime, decayTime, lfoHz, tuneSemis } from '../audio/instruments/glod.js';
 import { OWN, SOUNDS } from '../audio/instruments/drums.js';
+import * as fold from '../audio/instruments/fold.js';
 import * as poly from '../audio/instruments/poly.js';
 import { PADS } from '../audio/instruments/sampler.js';
 import { KEYS } from './harmony.js';
@@ -55,9 +56,16 @@ const POLY = {
   chorus: pick('Chorus', ['Off', 'Slow', 'Fast', 'Both']), spread: knob('Spread'), strum: knob('Strum', v => v < .02 ? 'Together' : `${Math.round(v * v * 120)} ms apart`), gate: knob('Note length')
 };
 
-export const CONTROLS = { poly: POLY, glod: GLOD, drums: DRUMS, sampler: SAMPLER };
+const FOLD = {
+  fold: knob('Fold'), lean: knob('Lean'), cont: knob('Contour'), fdec: knob('Contour time', v => seconds(fold.decayTime(v))), tone: knob('Tone', hertz), body: knob('Body'),
+  atk: knob('Attack', v => seconds(fold.attackTime(v))), dec: knob('Decay', v => seconds(fold.decayTime(v))), sus: knob('Sustain'), rel: knob('Release', v => seconds(fold.decayTime(v) * .8)), glide: knob('Glide'), vol: knob('Volume'),
+  shape: knob('Shape', v => v < .02 ? 'Sine' : v > .98 ? 'Triangle' : percent(v)), ratio: pick('Second one at', ['Half', 'Same', '1½ times', 'Twice', '3 times', 'Bell', 'Gong', 'Glass']), tune2: knob('Tune 2', v => { const s = fold.detune(v); return `${s > 0 ? '+' : ''}${Math.round(s * 100)} ct`.replace('-', '−'); }, -1, 1), bend2: knob('Bend'), mix: knob('Mix in 2'), ring: knob('Ring'), noise: knob('Noise'),
+  rate: knob('Rate', v => `${fold.lfoHz(v).toFixed(1)} Hz`), lfold: knob('To fold'), lbend: knob('To bend'), lpit: knob('To pitch'), gate: knob('Note length')
+};
+
+export const CONTROLS = { fold: FOLD, poly: POLY, glod: GLOD, drums: DRUMS, sampler: SAMPLER };
 /* What each kind of track is called, how many rows its steps have (none means notes on a keyboard) and how many notes fit in a step */
-export const TRACKS = { drums: { name: 'Drums', rows: SOUNDS.length, most: 8 }, glod: { name: 'Glöd', rows: 0, most: 3 }, poly: { name: 'Kör', rows: 0, most: 4 }, sampler: { name: 'Sampler', rows: PADS, most: 8 } };
+export const TRACKS = { drums: { name: 'Drums', rows: SOUNDS.length, most: 8 }, glod: { name: 'Glöd', rows: 0, most: 3 }, fold: { name: 'Plåt', rows: 0, most: 1 }, poly: { name: 'Kör', rows: 0, most: 4 }, sampler: { name: 'Sampler', rows: PADS, most: 8 } };
 export const SOUND_KEYS = SOUNDS;
 /* What the readout calls a control, with its sound where the label alone is not enough */
 export const fullName = c => c.sound ? `${c.sound} ${c.label.toLowerCase()}` : c.label;

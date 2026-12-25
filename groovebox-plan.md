@@ -337,6 +337,9 @@ Song timeline, cloud sync, sharing between users, plugin formats, more than five
 | 2026-12-25 | A one-finger chord replaces what is in the step. Single notes add to it, up to four |
 | 2026-12-25 | Scale lock removes the other keys instead of greying them out, so the ones left are wider. It applies to Glöd too, and never changes notes already written |
 | 2026-12-25 | Jam has one row per track, so that five fit: tap the name to mute, hold it for solo. Branch works on the track touched last |
+| 2026-12-25 | Mono 2 is a wavefolder synth called Plåt, Swedish for "sheet metal". Folding adds harmonics where Glöd's filter takes them away. It sits after Glöd |
+| 2026-12-25 | Sounds: 12 for Glöd, 10 for Plåt, 8 for Kör and 8 drum kits |
+| 2026-12-25 | MIDI is left out until it is asked for |
 
 ---
 

@@ -53,7 +53,7 @@ export function makeJam(openSheet, tracks) {
   const showScenes = () => {
     const now = box.currentScene();
     scenes.forEach((b, n) => {
-      const s = box.project().scenes[n], waits = box.live.scene === n, text = s ? s.pick.map((p, i) => s.mutes[i] ? '–' : LETTERS[p]).join(' ') : '+';
+      const s = box.project().scenes[n], waits = box.live.scene === n, text = s ? s.pick.map((p, i) => s.mutes[i] ? '–' : LETTERS[p]).join('') : '+';
       if (b.picks.textContent !== text) b.picks.textContent = text;
       b.classList.toggle('empty', !s); b.classList.toggle('on', n === now); b.classList.toggle('waits', waits);
       b.setAttribute('aria-label', s ? `Scene ${n + 1}, ${text}${n === now ? ', playing' : waits ? ', queued' : ''}` : `Store scene ${n + 1}`);

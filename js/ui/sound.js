@@ -24,10 +24,17 @@ export function makeSound(i, openSheet) {
   const grid = (cols, ...items) => { const g = h('div', { class: 'panel' }, items); g.style.setProperty('--cols', cols); return g; };
 
   const editor = type === 'sampler' ? makePadEditor(i, openSheet, () => { parts = []; }, control) : null;
+  // The synths: which knobs are on each tab, as [columns, ...controls] for each group
+  const PANELS = {
+    glod: { first: [[5, 'cut', 'emp', 'cont', 'trk', 'drv', 'atk', 'dec', 'sus', 'glide', 'vol'], [2, 'rel', 'mode']], wobble: [[4, 'rate', 'depth', 'noise', 'gate'], [2, 'lwav', 'pink', 'lpit', 'lflt']] },
+    fold: { first: [[4, 'fold', 'lean', 'cont', 'fdec', 'tone', 'body', 'glide', 'vol'], [4, 'atk', 'dec', 'sus', 'rel']], osc: [[4, 'shape', 'bend2', 'tune2', 'mix'], [3, 'ratio', 'ring', 'noise']], wobble: [[4, 'rate', 'lfold', 'lbend', 'lpit'], [4, 'gate']] },
+    poly: { first: [[5, 'cut', 'res', 'cont', 'fdec', 'trk', 'atk', 'dec', 'sus', 'rel', 'vol']], osc: [[3, 'w1', 'w2', 'oct2'], [4, 'tune2', 'mix', 'width', 'sub', 'noise', 'thin']], wobble: [[4, 'rate', 'pwm', 'lflt', 'lpit'], [4, 'chorus', 'spread', 'strum', 'gate']] }
+  };
+  const groups = name => PANELS[type][name].map(([cols, ...names]) => grid(cols, names.map(control)));
   const pages = {
-    first: () => drums ? drumPanel() : type === 'sampler' ? [editor.el] : type === 'poly' ? [grid(5, ['cut', 'res', 'cont', 'fdec', 'trk', 'atk', 'dec', 'sus', 'rel', 'vol'].map(control))] : [grid(5, ['cut', 'emp', 'cont', 'trk', 'drv', 'atk', 'dec', 'sus', 'glide', 'vol'].map(control)), grid(2, control('rel'), control('mode'))],
-    osc: () => type === 'poly' ? [grid(3, ['w1', 'w2', 'oct2'].map(control)), grid(4, ['tune2', 'mix', 'width', 'sub', 'noise', 'thin'].map(control))] : [1, 2, 3].map(n => { const g = grid(5, ['on', 'oct', 'wav', 'tun', 'lvl'].map(f => control(`o${n}${f}`))); g.classList.add('osc'); return g; }),
-    wobble: () => type === 'poly' ? [grid(4, ['rate', 'pwm', 'lflt', 'lpit'].map(control)), grid(4, ['chorus', 'spread', 'strum', 'gate'].map(control))] : [grid(4, ['rate', 'depth', 'noise', 'gate'].map(control)), grid(2, ['lwav', 'pink', 'lpit', 'lflt'].map(control))],
+    first: () => drums ? drumPanel() : type === 'sampler' ? [editor.el] : groups('first'),
+    osc: () => type !== 'glod' ? groups('osc') : [1, 2, 3].map(n => { const g = grid(5, ['on', 'oct', 'wav', 'tun', 'lvl'].map(f => control(`o${n}${f}`))); g.classList.add('osc'); return g; }),
+    wobble: () => groups('wobble'),
     patches: patchList, mix: mixPanel, effects: effectsPanel
   };
   function drumPanel() {
@@ -66,7 +73,7 @@ export function makeSound(i, openSheet) {
     return [h('div', { class: 'mix' }, unit('Tape delay', ...['time', 'repeats', 'tone', 'wobble'].map(k => make(`delay.${k}`))), unit('Reverb', ...['type', 'decay', 'tone'].map(k => make(`reverb.${k}`))), unit('Whole mix', make('glue'), make('tape'), age)), compare];
   }
 
-  const tabs = choices('Panel', type === 'sampler' ? [['first', 'Pads'], ['mix', 'Mix'], ['effects', 'Effects']] : drums ? [['first', 'Sounds'], ['patches', 'Kits'], ['mix', 'Mix'], ['effects', 'Effects']] : [['first', 'Filter'], ['osc', 'Osc'], ['wobble', 'Wobble'], ['patches', 'Patches'], ['mix', 'Mix'], ['effects', 'Effects']], v => { tab = v; build(); });
+  const tabs = choices('Panel', type === 'sampler' ? [['first', 'Pads'], ['mix', 'Mix'], ['effects', 'Effects']] : drums ? [['first', 'Sounds'], ['patches', 'Kits'], ['mix', 'Mix'], ['effects', 'Effects']] : [['first', type === 'fold' ? 'Fold' : 'Filter'], ['osc', 'Osc'], ['wobble', 'Wobble'], ['patches', 'Patches'], ['mix', 'Mix'], ['effects', 'Effects']], v => { tab = v; build(); });
   const body = h('div', { class: 'body' }), el = h('div', { class: 'view sound' }, tabs, body);
   function build() { parts = []; if (tab === 'first') editor?.build(); body.replaceChildren(...pages[tab]()); tabs.show(tab); show(); }
   const show = () => { parts.forEach(p => p.show()); if (tab === 'first') editor?.show(); };

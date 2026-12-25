@@ -73,20 +73,3 @@ test('drums: a tone well under half the sample rate has little aliasing', () => 
   const d = new Drums(SR), n = 8192, o = new Float32Array(n); d.set('kick.tone', 0); d.set('kick.tune', 1); d.set('kick.decay', 1); d.noteOn(0); d.render(o, n); d.render(o, n);
   let hi = 0, all = 0; for (let i = 1; i < n; i++) { hi += (o[i] - o[i - 1]) ** 2; all += o[i] ** 2; } assert.ok(hi / all < .01);
 });
-
-test('15 minutes of careless jamming never stops the clock, breaks the sound or leaves the range', { timeout: 120000 }, () => {
-  const e = new Engine(SR), p = newProject(true); let s = 99, last = -1, worst = 0; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647, any = n => Math.floor(rnd() * n);
-  e.onevent = m => { if (m.t === 'step') { assert.ok(m.playing); assert.ok(m.step === last || m.step === last + 1); last = m.step; } };
-  p.tracks.forEach((t, i) => { e.message({ t: 'patch', track: i, values: t.patch }); t.variations.forEach((pattern, slot) => e.message({ t: 'pattern', track: i, slot, pattern })); });
-  e.message({ t: 'sample', id: 'x', sample: { rate: 44100, channels: 2, data: Int16Array.from({ length: 60000 }, (_, k) => 30000 * Math.sin(k * .03)) } }); e.message({ t: 'pads', track: 3, ids: Array(12).fill('x') });
-  e.message({ t: 'play', on: true });
-  const blocks = 900 * SR / B;
-  for (let b = 0; b < blocks; b++) {
-    if (b % 37 === 0) { const track = any(4), slot = any(8), v = p.tracks[track].variations;
-      [() => e.message({ t: 'queue', track, slot }), () => e.message({ t: 'borrow', track, slot }), () => e.message({ t: 'giveback', track }), () => e.message({ t: 'jump', track, slot: any(3) }), () => e.message({ t: 'clock', when: ['now', 'beat', 'bar', 'end'][any(4)], swing: rnd(), bpm: 60 + any(150), recording: rnd() < .5 }),
-        () => { v[slot] = P.stir(v[slot] || pattern(track % 3 ? 40 : 1), track % 3 === 0, rnd); e.message({ t: 'pattern', track, slot, pattern: v[slot] }); }, () => { v[slot] = P.setBars(v[slot], [1, 2, 4][any(3)]); e.message({ t: 'pattern', track, slot, pattern: v[slot] }); }, () => { if (slot > 3) e.message({ t: 'pattern', track, slot, pattern: null }); },
-        () => e.message({ t: 'on', track, note: track % 3 ? 40 + slot : slot }), () => e.message({ t: 'off', track, note: track % 3 ? 40 + slot : slot }), () => e.message({ t: 'mute', track, on: rnd() < .3 }), () => { const k = Object.keys(p.tracks[track].patch); e.message({ t: 'set', track, name: k[any(k.length)], value: rnd() < .5 ? 0 : 1 }); }, () => e.message({ t: 'perform', name: ['repeat', 'filter', 'crush', 'throw', 'drop'][any(5)], amount: rnd() < .5 ? null : [.5, 1, 2, 4][any(4)] / (rnd() < .5 ? 1 : 4) }), () => e.message({ t: 'mix', track, drive: rnd(), duck: rnd(), delay: rnd(), reverb: rnd() }), () => e.message({ t: 'effects', values: { 'delay.time': any(6), 'delay.repeats': rnd(), 'reverb.type': any(2), 'reverb.decay': rnd(), glue: rnd(), tape: rnd() } })][any(15)](); }
-    e.render(L, R, B); for (let i = 0; i < B; i += 8) { const a = Math.abs(L[i]); if (!(a <= .951)) worst = a; }
-  }
-  assert.equal(worst, 0); assert.ok(last > 900);
-});

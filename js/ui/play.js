@@ -45,7 +45,7 @@ function makeKeys(i, openSheet) {
   const poly = box.track(i).type === 'poly', playing = new Map(), chords = new Map(); // how many fingers are on each note, and what each key started
   const start = n => { if (chords.has(n)) return; const notes = notesFor(i, n); chords.set(n, notes); for (const x of notes) { const c = playing.get(x) || 0; playing.set(x, c + 1); if (!c) box.noteOn(i, x); } if (notes.length > 1) box.say(chordName(notes) || 'Chord', notes.map(noteName).join(' ')); };
   const stop = n => { for (const x of chords.get(n) || []) { const c = playing.get(x) - 1; if (c) playing.set(x, c); else { playing.delete(x); box.noteOff(i, x); } } chords.delete(n); };
-  let octave = 3, signature = '', latch = false, board = null; const latched = new Set(), down = new Set();
+  let octave = box.track(i).type === 'fold' ? 4 : 3, signature = '', latch = false, board = null; const latched = new Set(), down = new Set();
   const lights = () => { const s = box.live.playing && box.saved().audible(i) ? box.patternOf(i)?.steps[box.live.steps[i]] : null; board.light(new Set([...playing.keys(), ...(s ? s.notes.map(x => x.n) : [])])); };
   const press = n => {
     if (latch && down.size === 0) { for (const m of latched) if (m !== n) stop(m); const again = latched.has(n); latched.clear(); if (again) { stop(n); lights(); return; } }

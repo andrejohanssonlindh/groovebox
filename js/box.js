@@ -9,7 +9,8 @@ import { makeId } from './sampling.js';
 
 let store = null;
 const watchers = [], grabs = new Map();
-export const live = { playing: false, step: -1, slots: [0, 0, 0, 0], queued: [-1, -1, -1, -1], steps: [-1, -1, -1, -1], scene: -1, borrowed: [false, false, false, false], peaks: [0, 0, 0, 0], recording: false, plain: false };
+const each = value => Array(newProject().tracks.length).fill(value);
+export const live = { playing: false, step: -1, slots: each(0), queued: each(-1), steps: each(-1), scene: -1, borrowed: each(false), peaks: each(0), recording: false, plain: false };
 export const watch = fn => watchers.push(fn);
 const tell = what => watchers.forEach(fn => fn(what));
 

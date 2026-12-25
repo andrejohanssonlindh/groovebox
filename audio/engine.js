@@ -3,6 +3,7 @@
 import { Drums } from './instruments/drums.js';
 import { Glod } from './instruments/glod.js';
 import { Sampler } from './instruments/sampler.js';
+import { Fold } from './instruments/fold.js';
 import { Poly } from './instruments/poly.js';
 import { Limiter } from './limiter.js';
 import { CHUNK, Sequencer } from './sequencer.js';
@@ -13,7 +14,7 @@ import { TapeDelay } from './effects/delay.js';
 import { Performance } from './effects/performance.js';
 import { Reverb } from './effects/reverb.js';
 
-const INSTRUMENTS = { drums: Drums, glod: Glod, poly: Poly, sampler: Sampler };
+const INSTRUMENTS = { drums: Drums, glod: Glod, fold: Fold, poly: Poly, sampler: Sampler };
 const KICK = 0;
 const sat = x => x > 3 ? 1 : x < -3 ? -1 : x * (27 + x * x) / (27 + 9 * x * x);
 const MIX = ['level', 'pan', 'drive', 'duck', 'delay', 'reverb'];
@@ -30,7 +31,7 @@ class Track {
 }
 
 export class Engine {
-  constructor(sampleRate, blockSize = 128, types = ['drums', 'glod', 'poly', 'sampler']) {
+  constructor(sampleRate, blockSize = 128, types = ['drums', 'glod', 'fold', 'poly', 'sampler']) {
     this.sr = sampleRate; this.blockSize = blockSize;
     this.buf = new Float32Array(blockSize);
     this.parts = Array.from({ length: blockSize / CHUNK }, (_, i) => this.buf.subarray(i * CHUNK, (i + 1) * CHUNK));
