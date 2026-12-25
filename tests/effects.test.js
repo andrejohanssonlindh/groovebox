@@ -5,7 +5,7 @@ import { TapeDelay } from '../audio/effects/delay.js';
 import { Performance } from '../audio/effects/performance.js';
 import { Reverb } from '../audio/effects/reverb.js';
 import { EFFECT_DEFAULTS, newProject } from '../js/patches.js';
-import { upgrade } from '../js/upgrade.js';
+import { LATEST, upgrade } from '../js/upgrade.js';
 
 const SR = 48000, B = 128, peakOf = a => a.reduce((m, x) => Math.max(m, Math.abs(x)), 0), rmsOf = a => Math.sqrt(a.reduce((s, x) => s + x * x, 0) / a.length), decibels = x => 20 * Math.log10(x);
 const impulse = (fx, seconds) => { const n = SR * seconds, i = new Float32Array(n), l = new Float32Array(n), r = new Float32Array(n); i[0] = 1; fx.process(i, i, l, r, n); return [l, r]; };
@@ -51,6 +51,6 @@ test('held effects are transparent when nobody touches them, and leave without a
 });
 test('a jam saved by the first version opens with its music untouched', () => {
   const now = newProject(true), old = structuredClone(now); old.version = 1; delete old.effects; old.tracks.forEach(t => { delete t.drive; delete t.duck; delete t.delay; delete t.reverb; t.level = .6; });
-  const { project, userPatches } = upgrade({ project: old, userPatches: [1] }); assert.equal(project.version, 2); assert.deepEqual(userPatches, [1]); project.tracks.forEach((t, i) => { assert.equal(t.level, .6); assert.deepEqual(t.variations, now.tracks[i].variations); assert.ok(Number.isFinite(t.reverb)); });
+  const { project, userPatches } = upgrade({ project: old, userPatches: [1] }); assert.equal(project.version, LATEST); assert.deepEqual(userPatches, [1]); project.tracks.forEach((t, i) => { assert.equal(t.level, .6); assert.deepEqual(t.variations, now.tracks[i].variations); assert.ok(Number.isFinite(t.reverb)); });
   assert.equal(upgrade({ project: { version: 99 } }), null); assert.equal(upgrade(undefined), null);
 });

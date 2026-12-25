@@ -25,13 +25,14 @@ class TrackSequence {
 }
 
 export class Sequencer {
-  /* listener: { noteOn(track, note, accent), noteOff(track, note), step(), click(first), recorded(event) } */
+  /* listener: { noteOn(track, note, accent), noteOff(track, note), step(), click(first), recorded(event), scene(index), bar() } */
   constructor(sampleRate, tracks, listener) {
     this.sr = sampleRate; this.out = listener; this.seed = 5150;
     this.tracks = Array.from({ length: tracks }, () => new TrackSequence());
     this.bpm = 104; this.swing = 0; this.when = 'bar'; this.click = false; this.recording = false;
     this.playing = false; this.step = -1; this.pos = 0;
     this.repeat = 0; this.repeatFrom = 0;
+    this.scene = -1; this.picks = new Array(tracks).fill(-1); this.mutes = new Array(tracks).fill(false); // the scene that is waiting
   }
 
   chance() { let x = this.seed; x ^= x << 13; x ^= x >>> 17; x ^= x << 5; this.seed = x; return (x >>> 0) / 4294967296; }
@@ -57,6 +58,7 @@ export class Sequencer {
       if (t.borrowing) this.giveBack(i);
       if (t.queued >= 0) { t.slot = t.queued; t.queued = -1; }
     });
+    if (this.scene >= 0) this.startScene();
     this.step = -1; this.out.step();
   }
 
@@ -68,11 +70,30 @@ export class Sequencer {
   queue(i, slot) {
     const t = this.tracks[i];
     if (t.borrowing) this.giveBack(i);
+    this.picks[i] = -1; // a tap on one track wins over a waiting scene
     if (t.queued === slot || slot === t.slot) t.queued = -1; // tapping it again, or the one playing, cancels
     else if (!this.playing || this.when === 'now') this.switchTo(i, slot, false);
     else t.queued = slot;
     this.out.step();
   }
+  /* A scene changes every track and its mutes at the same moment */
+  queueScene(index, picks, mutes) {
+    if (this.scene === index) { this.scene = -1; this.out.step(); return; }
+    this.scene = index; picks.forEach((p, i) => { this.picks[i] = p; this.mutes[i] = mutes[i]; this.tracks[i].queued = -1; });
+    if (!this.playing || this.when === 'now') this.startScene(); this.out.step();
+  }
+  startScene() {
+    for (let i = 0; i < this.tracks.length; i++) {
+      const t = this.tracks[i]; if (t.borrowing) { t.borrowing = false; t.slot = t.homeSlot; t.origin = t.homeOrigin; }
+      if (this.picks[i] >= 0 && this.picks[i] !== t.slot) this.switchTo(i, this.picks[i], false);
+      this.mute(i, this.mutes[i]);
+    }
+    const index = this.scene; this.scene = -1; this.out.scene(index);
+  }
+  /* Has everything come to its end? The longest track decides. */
+  atEnd() { let longest = this.tracks[0]; for (const t of this.tracks) if (t.length > longest.length) longest = t; return (this.step - longest.origin) % longest.length === 0; }
+  due(ended) { return this.when === 'now' || (this.when === 'beat' && this.step % 4 === 0) || (this.when === 'bar' && this.step % 16 === 0) || (this.when === 'end' && ended); }
+
   /* Used by branch and undo: change at once and stay exactly where we are */
   jump(i, slot) { const t = this.tracks[i]; if (t.borrowing) t.borrowing = false; if (t.slot !== slot) this.switchTo(i, slot, true); this.out.step(); }
   borrow(i, slot) {
@@ -109,9 +130,11 @@ export class Sequencer {
   }
 
   startStep() {
+    if (this.scene >= 0 && this.due(this.atEnd())) this.startScene();
+    if (this.step % 16 === 0) this.out.bar();
     for (let i = 0; i < this.tracks.length; i++) {
       const t = this.tracks[i];
-      if (t.queued >= 0 && (this.when === 'now' || (this.when === 'beat' && this.step % 4 === 0) || (this.when === 'bar' && this.step % 16 === 0) || (this.when === 'end' && ((this.step - t.origin) % t.length) === 0)))
+      if (t.queued >= 0 && this.due((this.step - t.origin) % t.length === 0))
         this.switchTo(i, t.queued, false);
       this.startTrack(i, t);
     }

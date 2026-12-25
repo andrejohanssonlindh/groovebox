@@ -2,6 +2,7 @@
 import { audio } from './audio.js';
 import { keepAwake } from './awake.js';
 import * as box from './box.js';
+import { backup, download, fileName, readBackup, wav } from './files.js';
 import { loadSaved, startSaving } from './saving.js';
 import { drawScope } from './scope.js';
 import { Store } from './store.js';
@@ -29,10 +30,34 @@ const PLAY = '<path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/>', STOP = '<pat
 const playing = $('playing'), record = $('record'), tempo = $('tempo');
 $('undo').append(icon('<path d="M9 5 4.5 9.5 9 14M5 9.5h9a5.5 5.5 0 0 1 0 11h-3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>'));
 record.append(icon('<circle cx="12" cy="12" r="6.5" fill="currentColor"/>'));
+$('capture').append(icon('<path d="M12 4v10m-4.5-4L12 14.5 16.5 10M5 15v4.5h14V15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>'));
 $('menu').append(icon('<path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>'));
 playing.onclick = () => { box.play(!live.playing); buzz(8); };
 record.onclick = () => { box.setRecording(!live.recording); box.say('Record', live.recording ? (live.playing ? 'On' : 'On, press play') : 'Off'); };
 tapOrHold($('undo'), { tap: box.undo, hold: box.redo, ms: 450 });
+
+// Capture: a tap saves everything kept, holding offers exact bars
+const length = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+async function capture(bars = 0) {
+  $('capture').classList.add('busy'); box.say('Capture', 'Saving');
+  const got = await box.captureMix(bars); $('capture').classList.remove('busy');
+  if (!got) return box.say('Capture', 'Nothing yet, play first');
+  download(wav(got), fileName(bars ? `${bars} bar${bars > 1 ? 's' : ''}` : 'jam', 'wav')); buzz(12); box.say('Saved to Downloads', length(got.seconds));
+}
+tapOrHold($('capture'), { tap: () => capture(), hold: () => openSheet(captureSheet()), ms: 380 });
+function captureSheet() {
+  const b = (label, bars) => h('button', { type: 'button', onclick: () => { closeSheet(); capture(bars); } }, label);
+  return { el: h('div', { class: 'tools' }, h('h2', {}, 'Capture'), h('p', {}, 'Saves what you just played as a WAV file. Bars are cut on the bar line, ready to loop.'), h('div', { class: 'toolgrid' }, b('Last bar', 1), b('Last 2 bars', 2), b('Last 4 bars', 4), b('Last 8 bars', 8), b('Last 16 bars', 16), b('Last 4 minutes', 0))) };
+}
+
+// Backup
+const picker = h('input', { type: 'file', hidden: true, 'aria-label': 'Backup file' }); document.body.append(picker);
+picker.onchange = async () => {
+  const file = picker.files[0]; picker.value = ''; if (!file) return;
+  const read = file.size < 2e7 ? readBackup(await file.text().catch(() => '')) : null;
+  if (!read) return box.say('Could not open it', 'Not a Härd backup');
+  box.openProject(read.project, read.userPatches); closeSheet(); box.say('Opened', 'Undo brings the old jam back');
+};
 
 // Tempo: drag for quick changes, tap for the whole sheet
 const setTempo = v => { v = Math.round(Math.max(40, Math.min(220, v))); if (v !== store.project.bpm) box.setClock({ bpm: v }); box.say('Tempo', `${v} bpm`); };
@@ -56,7 +81,7 @@ const tracks = store.project.tracks.map((t, i) => {
 function select(i) { selected = i; showView(); }
 
 // Views: made once per track and kept, so changing between them is instant
-const made = {}, makers = { jam: () => makeJam(), play: makePlay, steps: i => makeSteps(i, () => openSheet(makeTools(i))), sound: makeSound };
+const made = {}, makers = { jam: () => makeJam(openSheet), play: makePlay, steps: i => makeSteps(i, () => openSheet(makeTools(i))), sound: makeSound };
 let current = null;
 function showView() {
   const key = view === 'jam' ? 'jam' : `${view}${selected}`;
@@ -99,6 +124,8 @@ function boxSheet() {
   const el = h('div', { class: 'tools' }, h('h2', {}, 'Härd'), line, update,
     h('div', { class: 'toolgrid two' },
       h('button', { type: 'button', onclick: () => { box.newJam(); closeSheet(); box.say('New jam', 'Undo brings it back'); } }, 'New jam'),
+      h('button', { type: 'button', onclick: () => { download(backup(store), fileName('backup', 'json')); box.say('Saved to Downloads', 'Backup'); } }, 'Back up this jam'),
+      h('button', { type: 'button', onclick: () => picker.click() }, 'Open a backup'),
       h('button', { type: 'button', onclick: () => { closeSheet(); box.play(false); $('box').hidden = true; openStress(version); } }, 'Stress test'),
       installer ? h('button', { type: 'button', onclick: install }, 'Install') : null));
   const show = () => { line.textContent = `${offlineText}. Version ${version}.`; };

@@ -78,5 +78,5 @@ export const EFFECT_DEFAULTS = {
 
 export function newProject(starter = false) {
   const track = (type, variations) => ({ type, patch: { ...FACTORY[type][0].values }, patchName: FACTORY[type][0].name, ...MIX_DEFAULTS[type], muted: false, solo: false, slot: 0, variations });
-  return { version: 2, bpm: 104, swing: .12, age: .4, when: 'bar', click: false, effects: { ...EFFECT_DEFAULTS }, tracks: [track('drums', starter ? starterDrums() : fill([])), track('glod', starter ? starterGlod() : fill([]))] };
+  return { version: 3, bpm: 104, swing: .12, age: .4, when: 'bar', click: false, effects: { ...EFFECT_DEFAULTS }, scenes: fill(starter ? [0, 1, 2].map(s => ({ pick: [s, s], mutes: [false, false] })) : []), tracks: [track('drums', starter ? starterDrums() : fill([])), track('glod', starter ? starterGlod() : fill([]))] };
 }

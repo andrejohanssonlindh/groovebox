@@ -20,6 +20,7 @@ registerProcessor('groovebox', class extends AudioWorkletProcessor {
     // How far the audio clock has fallen behind real time. It only jumps when sound was lost.
     this.lag = Math.min(this.lag, start - this.origin - currentTime * 1000);
     this.engine.render(left, right, left.length);
+    if (this.engine.recorder.reading) { const slice = this.engine.recorder.next(); this.port.postMessage({ t: 'slice', slice, last: !this.engine.recorder.reading }, [slice.buffer]); }
     this.busy += now() - start; this.frames += left.length;
     if ((this.sinceMeters += left.length) >= sampleRate / 20) {
       this.sinceMeters = 0; let any = false;

@@ -322,6 +322,11 @@ Song timeline, cloud sync, sharing between users, plugin formats, more than five
 | 2026-12-25 | Effect settings are tuned so the mix is as loud with effects as without. A compare button plays the jam without them at matched loudness |
 | 2026-12-25 | Step repeat goes round the steps themselves, not recorded audio, and lands where the music would have been |
 | 2026-12-25 | Drop silences the music but lets echoes and reverb ring on |
+| 2026-12-25 | Tapping an empty scene stores what plays now. Holding a scene lets you store over it or clear it |
+| 2026-12-25 | With "End", a scene waits for the longest track, so all tracks still change together |
+| 2026-12-25 | A tap on Capture saves everything kept to Downloads; holding it cuts exact bars. The recorder waits through silence |
+| 2026-12-25 | Opening a backup replaces the jam and can be undone. Files are rebuilt from known parts only, so a damaged one cannot upset the box |
+| 2026-12-25 | Saved files are named "Hard", without the dots, because some phones rename files with an ä |
 
 ---
 

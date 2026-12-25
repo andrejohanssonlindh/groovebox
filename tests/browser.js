@@ -80,7 +80,10 @@ async function atSize(width, height) {
   await page.click('#menu'); await fits(page, `${size}-menu`); await page.click('#sheet-close');
   const after = await live(page); assert.ok(after.playing && after.step > from + 8, 'never stopped');
 
-  await view(page, 'jam'); await page.click('#menu'); await page.locator('.toolgrid button').nth(1).click(); await fits(page, `${size}-stress-setup`);
+  await view(page, 'jam');
+  await press(page, page.locator('.scene').first(), 400); await page.mouse.up(); await fits(page, `${size}-scene`); await page.click('#sheet-close');
+  await press(page, page.locator('#capture'), 500); await page.mouse.up(); await fits(page, `${size}-capture`); await page.click('#sheet-close');
+  await page.click('#menu'); await page.locator('.toolgrid button', { hasText: 'Stress test' }).click(); await fits(page, `${size}-stress-setup`);
   await page.click('#begin'); await page.waitForFunction(() => +document.getElementById('live-count').textContent >= 2, null, { timeout: 30000 });
   assert.ok(await peak(page) > .02, 'the stress test makes sound'); await fits(page, `${size}-stress-live`);
   await page.click('#stop'); await page.click('#stress-setup .stress-close'); await page.waitForTimeout(700);
@@ -105,6 +108,23 @@ async function theApp() {
   await page.locator('.block').nth(1).getByText('Branch').click(); await waitLive(page, s => s.slots[1] === 3 && s.project.tracks[1].variations[3], 'branched');
   await page.click('#undo'); await waitLive(page, s => s.slots[1] === 0 && !s.project.tracks[1].variations[3], 'branch undone');
   await press(page, page.locator('#undo'), 600); await page.mouse.up(); await waitLive(page, s => s.slots[1] === 3, 'redone');
+
+  // Scenes: launch, branch all, undo
+  const scene = n => page.locator('.scene').nth(n); await scene(1).click(); await waitLive(page, s => s.slots[0] === 1 && s.slots[1] === 1, 'scene two'); await page.waitForTimeout(100); assert.ok(await scene(1).evaluate(b => b.classList.contains('on')));
+  await page.getByText('Branch all').click(); await waitLive(page, s => s.project.scenes[3] && s.slots[0] === 4 && s.slots[1] === 4, 'branched all'); await page.click('#undo'); await waitLive(page, s => !s.project.scenes[3] && s.slots[0] === 1 && !s.project.tracks[0].variations[4], 'one undo for branch all');
+  await scene(4).click(); await waitLive(page, s => !!s.project.scenes[4], 'stored'); await page.click('#undo');
+
+  // Capture the last bar and check the file against the tempo, with the clock still running
+  const stepBefore = (await jam()).step; await press(page, page.locator('#capture'), 500); await page.mouse.up(); let [file] = await Promise.all([page.waitForEvent('download'), page.getByText('Last bar').click()]);
+  const bytes = await readFile(await file.path()), rate = bytes.readUInt32LE(24), samples = (bytes.length - 44) / 4; assert.match(file.suggestedFilename(), /^Hard 1 bar /); assert.ok(Math.abs(samples / rate - 240 / 104) < .002, `${samples / rate} s`); let loud = 0; for (let k = 44; k < bytes.length; k += 2) loud = Math.max(loud, Math.abs(bytes.readInt16LE(k))); assert.ok(loud > 3000);
+  [file] = await Promise.all([page.waitForEvent('download'), page.click('#capture')]); assert.ok((await readFile(await file.path())).length > bytes.length); assert.ok((await jam()).step > stepBefore);
+
+  // Back up, change everything, open the backup, all while playing
+  const jamBefore = (await jam()).project; await page.click('#menu'); [file] = await Promise.all([page.waitForEvent('download'), page.getByText('Back up this jam').click()]); const path = await file.path();
+  await page.getByText('New jam').click(); await waitLive(page, s => !s.project.tracks[0].variations[0], 'new jam'); await page.locator('input[type=file]').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: await readFile(path) });
+  await waitLive(page, s => JSON.stringify(s.project.tracks.map(t => t.variations)) === JSON.stringify(jamBefore.tracks.map(t => t.variations)), 'backup opened'); assert.deepEqual((await jam()).project.scenes, jamBefore.scenes); assert.ok((await jam()).playing);
+  await page.click('#undo'); await page.click('#undo'); await waitLive(page, s => s.slots[1] === jamBefore.tracks[1].slot, 'back again');
+  await tile(1, 3).click(); await waitLive(page, s => s.slots[1] === 3, 'on to D');
 
   // The strip: an effect lasts as long as the finger
   const strip = page.locator('.strip button'), engineSteps = async () => { const seen = new Set(); for (let k = 0; k < 14; k++) { seen.add((await jam()).steps[0]); await page.waitForTimeout(60); } return seen.size; };

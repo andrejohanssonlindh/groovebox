@@ -7,7 +7,7 @@ import { newProject } from './patches.js';
 
 let store = null;
 const watchers = [], grabs = new Map();
-export const live = { playing: false, step: -1, slots: [0, 0], queued: [-1, -1], steps: [-1, -1], borrowed: [false, false], peaks: [0, 0], recording: false, plain: false };
+export const live = { playing: false, step: -1, slots: [0, 0], queued: [-1, -1], steps: [-1, -1], scene: -1, borrowed: [false, false], peaks: [0, 0], recording: false, plain: false };
 export const watch = fn => watchers.push(fn);
 const tell = what => watchers.forEach(fn => fn(what));
 
@@ -50,13 +50,16 @@ export function initBox(theStore) {
     else if (kind === 'project') sendProject();
     tell(kind);
   });
-  audio.onstart(sendProject); // a fresh engine knows nothing yet
+  audio.onstart(() => { if (capture) { capture.done(null); capture = null; } sendProject(); }); // a fresh engine knows nothing yet
   audio.onevent(m => {
     if (m.t === 'levels') { live.peaks = m.peaks; tell('levels'); }
     else if (m.t === 'recorded') recorded(m);
+    else if (m.t === 'scene') store.project.scenes[m.index]?.mutes.forEach((muted, i) => { if (track(i).muted !== muted || track(i).solo) store.setMix(i, { muted, solo: false }); });
+    else if (m.t === 'capture') captureBegins(m);
+    else if (m.t === 'slice') captureSlice(m);
     else if (m.t === 'step') {
       const moved = m.slots.some((s, i) => s !== live.slots[i]);
-      Object.assign(live, { playing: m.playing, step: m.step, slots: m.slots, queued: m.queued, steps: m.steps, borrowed: m.borrowed });
+      live.scene = m.scene; Object.assign(live, { playing: m.playing, step: m.step, slots: m.slots, queued: m.queued, steps: m.steps, borrowed: m.borrowed });
       m.slots.forEach((s, i) => { if (!m.borrowed[i] && track(i).slot !== s) { track(i).slot = s; store.dirty = true; } });
       if (live.recording && live.playing) for (const g of grabs.values()) if (g.moved) recordMove(g);
       if (moved) tell('slot');
@@ -80,14 +83,34 @@ export function editPattern(i, label, fn, merge = null, slot = slotOf(i)) {
   const before = track(i).variations[slot], after = fn(before);
   if (after !== before) store.change(`${label}, ${nameOf(i, slot)}`, [{ kind: 'variation', track: i, slot, value: after }], merge);
 }
+/* The next empty variation after this one, or -1 */
+function freeSlot(i, from) { for (let k = 1; k < P.SLOTS; k++) if (P.isEmpty(track(i).variations[(from + k) % P.SLOTS])) return (from + k) % P.SLOTS; return -1; }
 export function branch(i) {
-  const from = slotOf(i), pattern = patternOf(i), T = track(i);
+  const from = slotOf(i), pattern = patternOf(i);
   if (P.isEmpty(pattern)) return say('Nothing to branch', `${P.LETTERS[from]} is empty`);
-  let to = -1;
-  for (let k = 1; k < P.SLOTS && to < 0; k++) if (P.isEmpty(T.variations[(from + k) % P.SLOTS])) to = (from + k) % P.SLOTS;
+  const to = freeSlot(i, from);
   if (to < 0) return say('All 8 are in use', 'Clear one first');
   store.change(`Branch, ${nameOf(i, to)}`, [{ kind: 'variation', track: i, slot: to, value: P.copy(pattern) }, { kind: 'jump', track: i, value: to }]);
   say('Branched', `${P.LETTERS[from]} to ${P.LETTERS[to]}`);
+}
+
+// Scenes point at variations; they never copy them
+const matches = s => s && s.pick.every((p, i) => p === live.slots[i]) && s.mutes.every((m, i) => m === track(i).muted) && !store.project.tracks.some(t => t.solo);
+export const currentScene = () => store.project.scenes.findIndex(matches);
+export const sceneNow = () => ({ pick: store.project.tracks.map((t, i) => live.borrowed[i] ? t.slot : live.slots[i]), mutes: store.project.tracks.map((_, i) => !store.audible(i)) });
+export function launchScene(n) { const s = store.project.scenes[n]; if (s) send({ t: 'scene', index: n, picks: s.pick, mutes: s.mutes }); }
+export function storeScene(n) { store.change(`Scene ${n + 1}`, [{ kind: 'scene', slot: n, value: sceneNow() }]); say('Stored', `Scene ${n + 1}`); }
+export function clearScene(n) { store.change(`Clear scene ${n + 1}`, [{ kind: 'scene', slot: n, value: null }]); say('Cleared', `Scene ${n + 1}`); }
+export function branchAll() {
+  const T = store.project.tracks, now = sceneNow(), free = store.project.scenes.findIndex(s => !s), items = [];
+  if (now.pick.every((s, i) => P.isEmpty(T[i].variations[s]))) return say('Nothing to branch');
+  if (free < 0) return say('All 8 scenes are in use', 'Clear one first');
+  for (let i = 0; i < T.length; i++) {
+    const from = now.pick[i]; if (P.isEmpty(T[i].variations[from])) continue; // an empty track stays where it is
+    const to = freeSlot(i, from); if (to < 0) return say(`${T[i].type === 'drums' ? 'Drums' : 'Glöd'}: all 8 in use`, 'Clear one first');
+    now.pick[i] = to; items.push({ kind: 'variation', track: i, slot: to, value: P.copy(T[i].variations[from]) }, { kind: 'jump', track: i, value: to });
+  }
+  store.change(`Branch all, scene ${free + 1}`, [...items, { kind: 'scene', slot: free, value: now }]); say('Branched all', `Scene ${free + 1}`);
 }
 let clipboard = null;
 export const canPaste = i => clipboard?.type === track(i).type;
@@ -135,6 +158,21 @@ export function valueNow(i, name) {
 export function loadPatch(i, patch) {
   store.change(`Sound ${patch.name}`, [{ kind: 'patch', track: i, value: { values: { ...track(i).patch, ...patch.values }, name: patch.name } }]);
   say(patch.name);
+}
+
+// Capture: the engine hands over what it has kept, slice by slice
+let capture = null;
+/* bars: how many whole bars to cut, or 0 for everything kept. Resolves to { slices, rate, seconds }, or null when there is nothing. */
+export function captureMix(bars = 0) {
+  if (capture) return Promise.resolve(null);
+  return new Promise(done => { capture = { slices: [], done, rate: 0, length: 0 }; send({ t: 'capture', bars }); });
+}
+function captureBegins(m) { if (!capture) return; capture.rate = m.rate; capture.length = m.length; if (m.length < 1) { capture.done(null); capture = null; } }
+function captureSlice(m) { if (!capture) return; capture.slices.push(m.slice); if (m.last) { const { slices, rate, length, done } = capture; capture = null; done({ slices, rate, seconds: length / rate }); } }
+
+/* Puts another jam in place of this one. Undo brings the old one back. */
+export function openProject(project, patches = []) {
+  store.addPatches(patches); store.change('Open backup', [{ kind: 'project', value: project }]);
 }
 
 export function undo() { const label = store.undo(); say(label ? 'Undid' : 'Nothing to undo', label || ''); }

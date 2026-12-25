@@ -4,6 +4,7 @@ import { Drums } from './instruments/drums.js';
 import { Glod } from './instruments/glod.js';
 import { Limiter } from './limiter.js';
 import { CHUNK, Sequencer } from './sequencer.js';
+import { Recorder } from './recorder.js';
 import { StressRig } from './stress-rig.js';
 import { Bus } from './effects/bus.js';
 import { TapeDelay } from './effects/delay.js';
@@ -45,19 +46,22 @@ export class Engine {
     this.loudWet = this.loudPlain = 1e-4;
     this.clickLevel = 0; this.clickPhase = 0; this.clickHz = 0;
     this.onevent = () => {};
-    this.place = { t: 'step', playing: false, step: -1, slots: types.map(() => 0), queued: types.map(() => -1), steps: types.map(() => 0), borrowed: types.map(() => false) };
+    this.recorder = new Recorder(sampleRate); this.offset = 0;
+    this.place = { t: 'step', playing: false, step: -1, slots: types.map(() => 0), queued: types.map(() => -1), scene: -1, steps: types.map(() => 0), borrowed: types.map(() => false) };
     this.event = { t: 'recorded', kind: '', track: 0, slot: 0, note: 0, step: 0, length: 0 };
     this.seq = new Sequencer(sampleRate, types.length, {
       noteOn: (i, note, accent) => this.strike(i, note, accent),
       noteOff: (i, note) => this.tracks[i].instrument.noteOff(note),
       step: () => this.reportStep(),
+      scene: index => this.onevent({ t: 'scene', index }),
+      bar: () => this.recorder.markBar(this.offset),
       click: first => { this.clickLevel = .25; this.clickPhase = 0; this.clickHz = first ? 1900 : 1300; },
       recorded: (kind, track, slot, note, step, length) => { Object.assign(this.event, { kind, track, slot, note, step, length }); this.onevent(this.event); }
     });
   }
 
   reportStep() {
-    const p = this.place, q = this.seq; p.playing = q.playing; p.step = q.step;
+    const p = this.place, q = this.seq; p.playing = q.playing; p.step = q.step; p.scene = q.scene;
     q.tracks.forEach((t, i) => { p.slots[i] = t.slot; p.queued[i] = t.queued; p.steps[i] = q.step < 0 ? -1 : q.place(t); p.borrowed[i] = t.borrowing; });
     this.onevent(p);
   }
@@ -79,12 +83,14 @@ export class Engine {
       case 'plain': this.plain = m.on ? 1 : 0; break;
       case 'pattern': q.tracks[i].patterns[m.slot] = m.pattern; break;
       case 'queue': q.queue(i, m.slot); break;
+      case 'scene': q.queueScene(m.index, m.picks, m.mutes); break;
+      case 'capture': this.onevent({ t: 'capture', length: this.recorder.begin(m.bars), rate: this.sr }); break;
       case 'jump': q.jump(i, m.slot); break;
       case 'borrow': q.borrow(i, m.slot); break;
       case 'giveback': q.giveBack(i); break;
       case 'mute': q.mute(i, m.on); break;
       case 'clock': for (const k of ['bpm', 'swing', 'when', 'click', 'recording']) if (k in m) q[k] = m[k]; this.delay.setTempo(q.bpm); if (Number.isFinite(m.age)) this.age = m.age; break;
-      case 'play': if (m.on) q.play(); else { q.stop(); this.allNotesOff(); } break;
+      case 'play': if (m.on) { this.recorder.clearBars(); q.play(); } else { q.stop(); this.allNotesOff(); } break;
       case 'panic': this.allNotesOff(); break;
       case 'stress': // a count starts or changes the test, null ends it
         if (m.count === null) this.rig = null;
@@ -145,12 +151,13 @@ export class Engine {
     if (this.rig) this.rig.render(left, right, n);
     else this.renderTracks(left, right, n);
     this.limiter.process(left, right, n);
+    if (!this.rig) this.recorder.write(left, right, n);
   }
 
   renderTracks(left, right, n) {
     const { mixL, mixR, plainL, plainR, echoL, echoR, roomL, roomR } = this;
     for (let from = 0, c = 0; from < n; from += CHUNK, c++) {
-      this.seq.advance(CHUNK);
+      this.offset = from; this.seq.advance(CHUNK);
       mixL.fill(0); mixR.fill(0); plainL.fill(0); plainR.fill(0); echoL.fill(0); echoR.fill(0); roomL.fill(0); roomR.fill(0);
       this.kick *= .9982; this.dip += (this.kick * this.kick - this.dip) * (this.kick * this.kick > this.dip ? .12 : .06); // about 3 ms down, a fifth of a second back
       this.throwS += (this.throwing - this.throwS) * .06; this.dropS += (this.dropping - this.dropS) * .08;

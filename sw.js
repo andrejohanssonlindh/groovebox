@@ -2,14 +2,14 @@
    always belong to the same version. A new version is fetched beside it and waits until the app
    has been closed, unless the person asks for it before switching the sound on.
    Run `node tests/stamp.js` after changing any file: it updates VERSION. */
-const VERSION = '0.3-2d6736';
+const VERSION = '0.4-ceab43';
 const FILES = [
   './', 'manifest.webmanifest', 'css/app.css',
   'fonts/familjen-grotesk.woff2',
-  'js/main.js', 'js/audio.js', 'js/awake.js', 'js/box.js', 'js/controls.js', 'js/patches.js', 'js/patterns.js',
+  'js/main.js', 'js/audio.js', 'js/awake.js', 'js/box.js', 'js/controls.js', 'js/files.js', 'js/patches.js', 'js/patterns.js',
   'js/saving.js', 'js/scope.js', 'js/store.js', 'js/stress.js', 'js/stress-run.js', 'js/upgrade.js',
   'js/ui/dom.js', 'js/ui/jam.js', 'js/ui/keyboard.js', 'js/ui/knob.js', 'js/ui/mini.js', 'js/ui/play.js', 'js/ui/sound.js', 'js/ui/steps.js', 'js/ui/strip.js',
-  'audio/worklet.js', 'audio/engine.js', 'audio/limiter.js', 'audio/sequencer.js', 'audio/stress-rig.js',
+  'audio/worklet.js', 'audio/engine.js', 'audio/limiter.js', 'audio/recorder.js', 'audio/sequencer.js', 'audio/stress-rig.js',
   'audio/effects/bus.js', 'audio/effects/delay.js', 'audio/effects/performance.js', 'audio/effects/reverb.js',
   'audio/instruments/drums.js', 'audio/instruments/glod.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'

@@ -1,5 +1,5 @@
 /* The project and its history. Nothing here knows about the screen or the audio.
-   Listeners get (kind, track, slot): 'variation', 'patch', 'mix', 'effects', 'clock', 'jump', 'patches' or 'project'. */
+   Listeners get (kind, track, slot): 'variation', 'scene', 'patch', 'mix', 'effects', 'clock', 'jump', 'patches' or 'project'. */
 import { newProject } from './patches.js';
 
 const HISTORY = 200, MERGE_MS = 1500;
@@ -24,11 +24,12 @@ export class Store {
   }
   read(i) {
     const p = this.project, t = p.tracks[i.track];
-    return i.kind === 'project' ? p : i.kind === 'variation' ? t.variations[i.slot] : i.kind === 'patch' ? { values: t.patch, name: t.patchName } : t.slot;
+    return i.kind === 'project' ? p : i.kind === 'variation' ? t.variations[i.slot] : i.kind === 'patch' ? { values: t.patch, name: t.patchName } : i.kind === 'scene' ? p.scenes[i.slot] : t.slot;
   }
   write(i) {
     const t = this.project.tracks[i.track];
-    if (i.kind === 'project') this.project = i.value;
+    if (i.kind === 'scene') this.project.scenes[i.slot] = i.value;
+    else if (i.kind === 'project') this.project = i.value;
     else if (i.kind === 'variation') t.variations[i.slot] = i.value;
     else if (i.kind === 'patch') { t.patch = i.value.values; t.patchName = i.value.name; }
     else t.slot = i.value;
@@ -55,5 +56,7 @@ export class Store {
     this.userPatches = [...this.userPatches.filter(u => !(u.type === t.type && u.name === name)), { type: t.type, name, values: { ...t.patch } }];
     t.patchName = name; this.emit('patches', track);
   }
+  /* Sounds from a backup join the ones here; a sound with the same name keeps this phone's version */
+  addPatches(list) { this.userPatches = [...this.userPatches, ...list.filter(n => !this.userPatches.some(u => u.type === n.type && u.name === n.name))]; }
   deletePatch(patch) { this.userPatches = this.userPatches.filter(u => u !== patch); this.emit('patches', 0); }
 }
