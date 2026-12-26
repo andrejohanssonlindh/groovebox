@@ -4,7 +4,7 @@ import { audio } from './audio.js';
 import { MOST_LFOS } from '../audio/lfo.js';
 import { canMove, controlOf, CONTROLS, fullName, groupOf, TRACKS } from './controls.js';
 import * as P from './patterns.js';
-import { FACTORY, hasGroove, makeTrack, MOST_TRACKS, newProject, pipesOf } from './patches.js';
+import { FACTORY, hasGroove, makeTrack, MOST_TRACKS, newProject, pipesOf, unshaped } from './patches.js';
 import { PAD_FIELDS } from '../audio/instruments/sampler.js';
 import { addSample, sampleOf } from './samples.js';
 import { findNote, makeId, marksOf } from './sampling.js';
@@ -257,7 +257,8 @@ export function clearMovement(i, name = null) {
   editPattern(i, 'Remove movement', p => P.clearMotion(p, name)); say('Movement removed', what);
 }
 export function loadPatch(i, patch) {
-  store.change(`Sound ${patch.name}`, [{ kind: 'patch', track: i, value: { values: { ...track(i).patch, ...patch.values }, name: patch.name } }, ...(patch.lfos ? [{ kind: 'lfos', track: i, value: patch.lfos }] : [])]);
+  const rest = track(i).type === 'drums' ? unshaped() : {}; // a kit saved before drums had characters does not mention them
+  store.change(`Sound ${patch.name}`, [{ kind: 'patch', track: i, value: { values: { ...track(i).patch, ...rest, ...patch.values }, name: patch.name } }, ...(patch.lfos ? [{ kind: 'lfos', track: i, value: patch.lfos }] : [])]);
   say(patch.name);
 }
 

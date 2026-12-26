@@ -2,7 +2,7 @@
 import * as box from '../box.js';
 import { canLock, controlOf, CONTROLS, fullName, MIX_CONTROLS, SOUND_KEYS } from '../controls.js';
 import { defaultsFor, FACTORY, MIX_DEFAULTS, PIPES } from '../patches.js';
-import { h, pressed, tapOrHold } from './dom.js';
+import { choices, h, pressed, tapOrHold } from './dom.js';
 import { makeKnob } from './knob.js';
 import { laneSheet } from './lane.js';
 import { lfoPicker, lfoSheet } from './lfo-sheet.js';
@@ -42,7 +42,19 @@ export function makePanel(i, chosen, openSheet) {
   const section = (title, items, most = 6) => { const g = h('div', { class: 'panel' }, items); g.style.setProperty('--cols', Math.min(most, Math.max(5, items.length))); return h('section', {}, h('h3', {}, title), g); };
   const mix = () => section(type === 'drums' ? 'All drums' : 'In the mix', Object.keys(MIX_CONTROLS).filter(name => controlOf(type, name)).map(name => { if (chosen.at) return stepControl(name); const k = name.slice(4), el = makeKnob({ ...MIX_CONTROLS[name], get: () => box.track(i)[k], set: v => box.setMix(i, { [k]: v }), reset: () => MIX_DEFAULTS[type][k], hold: holdFor(name), say: box.say }); el.control = name; parts.push(el); return el; }));
   const editor = type === 'sampler' ? makePadEditor(i, openSheet, control, () => chosen.sound) : null;
-  const drum = () => { const s = SOUND_KEYS[chosen.sound], fields = ['tune', 'decay', 'tone', 'own', 'level'].map(f => `${s}.${f}`); const { sound } = controls[fields[0]]; return [section(sound, fields.map(control)), section(`${sound} in the mix`, PIPES.map(f => `${s}.${f}`).filter(k => controls[k]).map(control))]; };
+  /* For one step, picking the character that the drum has anyway gives it back to the track */
+  const character = (k, sound) => {
+    const c = controls[k], own = () => box.track(i).patch[k], el = choices(`${sound} character`, c.options.map((name, n) => [n, name]), v => {
+      if (!chosen.at) box.setControl(i, k, +v); else if (+v === Math.round(own())) box.clearLocks(i, chosen.at, k); else box.setLock(i, chosen.at, k, +v);
+      box.say(sound, c.read(+v)); el.show(); if (chosen.at) box.tryStep(i, chosen.at); else if (!box.live.playing) box.noteOn(i, chosen.sound);
+    }), mark = el.show;
+    el.show = () => mark(Math.round(chosen.at ? box.stepValue(i, chosen.at, k) : own())); el.control = k; parts.push(el); return el;
+  };
+  const drum = () => {
+    const s = SOUND_KEYS[chosen.sound], { sound } = controls[`${s}.tune`], knobs = list => list.map(f => `${s}.${f}`).filter(k => controls[k]).map(control), first = section(sound, knobs(['tune', 'decay', 'tone', 'own', 'level']));
+    first.children[0].after(character(`${s}.kind`, sound));
+    return [first, section(`Shape the ${sound.toLowerCase()}`, knobs(['snap', 'hold', 'slide', 'filter', 'crush'])), section(`${sound} in the mix`, knobs(PIPES))];
+  };
 
   /* A pad's knobs for one step. Where it starts and ends are knobs here, since the wave shows the pad as a whole. */
   const padStep = () => {

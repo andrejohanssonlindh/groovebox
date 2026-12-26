@@ -42,7 +42,7 @@ export function stepSheet(i, step, sound, setKnobs) {
   }
   const show = () => {
     const now = notes(), x = now[0]; title.textContent = `Step ${step + 1}, ${synth ? now.map(y => noteName(y.n)).join(' ') : box.track(i) && `${rowName(box.track(i), sound)}${now.some(y => pitchOf(y.n)) ? ` ${now.map(y => noteName(keyOf(y))).join(' ')}` : ''}`}`; if (!x) return;
-    long?.pick(synth ? P.spanAt(pattern(), step) : x.l || 1); chance.pick(x.c); repeat.pick(x.r); pressed(accent, x.a); pressed(ghost, ghostly()); const own = box.locksOf(i, at).length; knobs.textContent = own ? `Knobs for this step: ${own} set` : 'Set knobs for this step'; reset.hidden = !own; board?.light(new Set(now.map(y => synth ? y.n : keyOf(y))));
+    long?.pick(synth ? P.spanAt(pattern(), step) : x.l || 1); chance.pick(x.c); repeat.pick(x.r); pressed(accent, x.a); pressed(ghost, ghostly()); const own = box.locksOf(i, at).length; knobs.textContent = own ? `Its knobs: ${own} set` : 'Set knobs for this step'; reset.hidden = !own; board?.light(new Set(now.map(y => synth ? y.n : keyOf(y))));
   };
   show(); return { el: h('div', { class: `tools hue${colour}` }, title, board ? h('div', { class: `holder${two ? ' two' : ''}` }, board) : null, long, chance, repeat, h('div', { class: 'toolgrid' }, accent, ghost, remove), h('div', { class: 'pairs' }, knobs, reset)), show };
 }

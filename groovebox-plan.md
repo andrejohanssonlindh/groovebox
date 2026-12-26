@@ -35,7 +35,7 @@ Decisions below are the starting point. Anything marked *(open)* still needs an 
 | 4 | Poly | Chords and pads, one filter per voice | 4 |
 | 5 | Sampler | 12 pads: one-shots, loops, slices | 8 |
 
-**Drums:** kick, snare, clap, closed hat, open hat, low tom, high tom, metal. The closed hat cuts off the open hat. Each sound gets tune, decay, tone and level, plus one control of its own.
+**Drums:** kick, snare, clap, closed hat, open hat, low tom, high tom, metal. The closed hat cuts off the open hat. Each sound gets tune, decay, tone and level, plus one control of its own. Each also has four characters to choose from, and snap, hold, slide, filter and crush to shape it.
 
 **Mono 2** *(open)*: suggestion is a two-oscillator synth with a wavefolder, so it does bright and metallic where Glöd does fat and round.
 
@@ -367,6 +367,14 @@ Song timeline, cloud sync, sharing between users, plugin formats, more than five
 | 2026-12-25 | A pitch belongs to each sampler note in a step, so one pad can play melodies and chords |
 | 2026-12-25 | The wave has a margin, and a handle moves as far as the finger moves, from wherever the finger is. Nobody has to touch the edge of the screen |
 | 2026-12-25 | Android's back gesture closes a sheet, then leads to Jam, and leaves the app only from there. If it came out of a drag, it does nothing |
+| 2026-12-26 | Each drum has four characters, chosen on its page: kick Round, Boom, Knock, Rough; snare Skin, Crack, Rim, Brush; clap Hands, Crowd, Fingers, Slap; hats Tin, Sand, Glass, Static; toms Skin, Palm, Log, Zap; metal Plate, Bell, Block, Ride. The first is the drum as it always was, checked sample for sample, so old jams sound the same |
+| 2026-12-26 | Every drum has the same five shaping knobs: snap, hold, slide, filter and crush. In their resting place they do nothing. All drum knobs are read when the drum is hit, so a ringing hit keeps its sound |
+| 2026-12-26 | Choosing a character plays the drum once if the music stands still. Six new kits mix the characters; the eight old kits are unchanged |
+| 2026-12-26 | Knobs for one step: hold a step, then "Set knobs for this step". The page stays the same, but its knobs, switches and mix amounts are about that step until Done; a tap on another step moves on to it. Hold a knob to give it back to the track; Reset gives all of them back. A small ring marks steps with knobs of their own |
+| 2026-12-26 | A step's knobs hold until the next note of the same drum, pad or synth, as its sound may still ring. They win over recorded movement. A finger on a knob wins over both, and what is played by hand has the plain sound |
+| 2026-12-26 | Ghost sits beside Accent: one tap halves the level knob for that step |
+| 2026-12-26 | Any knob on a track's page can have one LFO, its way through the mix and note length included: hold the knob. It moves around where the knob stands, on top of everything else. A red dot shows where it is. Glöd, Plåt and Kör keep their own built-in one |
+| 2026-12-26 | LFOs stay when another sound is chosen, unless that sound was saved with its own. At most 16 on a track |
 
 ---
 
