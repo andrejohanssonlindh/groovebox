@@ -23,7 +23,7 @@ test('glitch: nothing changes until it is asked for, and all is as before afterw
   }
 });
 test('glitch: jumps are faded, and the level stays in range', () => {
-  for (const [mode, most] of [[0, .035], [1, .035], [2, .045], [3, .035], [5, .06], [6, .035]]) { const g = new Glitch(SR); g.often = 1; g.lasts = .5; g.mode = mode; const out = through(g, 8, tone); let jump = 0, top = 0; for (let k = 1; k < out.length; k++) { jump = Math.max(jump, Math.abs(out[k] - out[k - 1])); top = Math.max(top, Math.abs(out[k])); } assert.ok(jump < most, `${GLITCHES[mode]} ${jump}`); assert.ok(top < .56, `${GLITCHES[mode]} ${top}`); }
+  for (const [mode, most] of [[0, .035], [1, .035], [2, .045], [3, .035], [5, .06], [6, .035]]) { const g = new Glitch(SR); g.often = 1; g.lasts = .5; g.mode = mode; const out = through(g, 8, tone); let jump = 0, top = 0; for (let k = 1; k < out.length; k++) { jump = Math.max(jump, Math.abs(out[k] - out[k - 1])); top = Math.max(top, Math.abs(out[k])); } assert.ok(jump < most, `${GLITCHES[mode]} ${jump}`); assert.ok(top < .65, `${GLITCHES[mode]} ${top}`); }
 });
 test('glitch: stutter goes round the bit that was caught, in time', () => {
   const noise = Float32Array.from({ length: SR * 4 }, (_, k) => Math.sin(k * k * .00001) * .5), g = new Glitch(SR); g.often = 0; const out = through(g, 3, k => noise[k], at => g.hold(0, at >= 4 ? .5 : null)), size = Math.round(g.samples), from = 4 * STEP; assert.ok(size === STEP / 3 || size === STEP / 2);

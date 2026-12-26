@@ -99,7 +99,7 @@ export class Glitch {
         if (this.fade > 0) { const f = this.fade / this.fades; x += (this.read(this.l, this.oldBack) - x) * f; y += (this.read(this.r, this.oldBack) - y) * f; this.oldBack = Math.max(0, Math.min(this.size - 8, this.oldBack + 1 - this.oldSpeed)); this.fade--; }
         l[i] = x; r[i] = y;
       }
-      if (this.restL !== 0 || this.restR !== 0) { l[i] += this.restL; r[i] += this.restR; this.restL *= .985; this.restR *= .985; if (Math.abs(this.restL) + Math.abs(this.restR) < 1e-6) this.restL = this.restR = 0; }
+      if (this.restL !== 0 || this.restR !== 0) { l[i] += this.restL; r[i] += this.restR; this.restL *= .97; this.restR *= .97; if (Math.abs(this.restL) + Math.abs(this.restR) < 1e-6) this.restL = this.restR = 0; }
       if (this.kind === BRAKE && this.on) { this.speed = Math.max(0, this.speed - this.slow); this.open = Math.min(1, this.speed * 6); }
       if (this.speed !== 1) this.back = Math.max(0, Math.min(this.size - 8, this.back + 1 - this.speed));
       const dirty = this.bits > 0 ? 1 : 0; this.dirt += (dirty - this.dirt) * .02; if (!dirty && this.dirt < .001) this.dirt = 0;
