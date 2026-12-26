@@ -33,5 +33,8 @@ export function upgrade(saved) {
   let project = saved?.project;
   while (project && project.version !== LATEST) project = STEPS[project.version]?.(project);
   if (project?.tracks?.some(t => t && !t.lfos)) project = { ...project, tracks: project.tracks.map(t => t && { lfos: [], ...t }) }; // jams from before LFOs simply have none
+  // Settings that came later without changing the format start where they do nothing
+  if (project?.effects) project = { ...project, effects: { ...EFFECT_DEFAULTS, ...project.effects } };
+  if (project?.tracks?.some(t => t && t.glitch === undefined)) project = { ...project, tracks: project.tracks.map(t => t && { glitch: 0, ...t }) };
   return project ? { ...saved, project } : null;
 }

@@ -73,14 +73,14 @@ export function readBackup(buffer) {
     key: whole(g.key, 0, 11, 9), scale: Object.hasOwn(SCALES, String(g.scale)) ? g.scale : 'minor', lock: !!g.lock, chord: Object.hasOwn(CHORDS, String(g.chord)) ? g.chord : 'triad',
     effects: fields(g.effects, base.effects, k => EFFECTS[k]),
     tracks: given.map((s, n) => {
-      const t = makeTrack(s.type, n), { level, pan, drive, duck, delay, reverb } = t;
-      return { ...t, ...fields(s, { level, pan, drive, duck, delay, reverb }, () => null), colour: whole(s.colour, 0, MOST_TRACKS - 1, n), id: /^[a-z0-9]{8,40}$/.test(s.id) && given.findIndex(x => x.id === s.id) === n ? s.id : t.id,
+      const t = makeTrack(s.type, n), { level, pan, drive, duck, delay, reverb, glitch } = t;
+      return { ...t, ...fields(s, { level, pan, drive, duck, delay, reverb, glitch }, () => null), colour: whole(s.colour, 0, MOST_TRACKS - 1, n), id: /^[a-z0-9]{8,40}$/.test(s.id) && given.findIndex(x => x.id === s.id) === n ? s.id : t.id,
         patch: patchOf(s.patch, t.type), patchName: name(s.patchName), lfos: lfosOf(s.lfos, t.type), muted: !!s.muted, solo: !!s.solo, slot: whole(s.slot, 0, SLOTS - 1, 0), variations: t.variations.map((_, i) => pattern(s.variations?.[i], t.type)),
         ...(t.samples && { samples: t.samples.map((_, i) => { const x = s.samples?.[i]; return x && sounds.has(x.id) ? { id: x.id, name: name(x.name) } : null; }) }) };
     }),
     scenes: base.scenes.map((_, i) => { const s = g.scenes?.[i]; return s && Array.isArray(s.pick) ? { pick: places.map(k => whole(s.pick[k], 0, SLOTS - 1, 0)), mutes: places.map(k => !!s.mutes?.[k]) } : null; })
   };
-  for (const k in EFFECTS) if (EFFECTS[k].kind === 'pick') project.effects[k] = Math.round(project.effects[k]);
+  for (const k in EFFECTS) if (EFFECTS[k].kind !== 'knob') project.effects[k] = Math.round(project.effects[k]);
   for (const t of project.tracks) for (const k in CONTROLS[t.type]) if (CONTROLS[t.type][k].kind !== 'knob') t.patch[k] = Math.round(t.patch[k]);
   const userPatches = (Array.isArray(saved.userPatches) ? saved.userPatches : []).filter(u => Object.hasOwn(FACTORY, u?.type ?? '')).map(u => ({ type: u.type, name: name(u.name), values: patchOf(u.values, u.type), ...(Array.isArray(u.lfos) && { lfos: lfosOf(u.lfos, u.type) }) }));
   return { project, userPatches, sounds };

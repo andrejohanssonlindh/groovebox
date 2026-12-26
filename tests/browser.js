@@ -99,7 +99,7 @@ async function atSize(width, height, colorScheme = 'light') {
   for (const name of ['Drums', 'Glöd', 'Plåt']) await add(name, 'With a groove'); assert.equal(await page.locator('.chips .more').isVisible(), false, 'eight is the most');
   await fits(page, `${size}-eight`); await jamPage(page); await fits(page, `${size}-jam`); await page.locator('.scenes .more').click(); await fits(page, `${size}-scenes`);
   await press(page, page.locator('.scene:visible').first(), 400); await page.mouse.up(); await fits(page, `${size}-scene`); await page.click('#sheet-close');
-  await mixPage(page); await fits(page, `${size}-mix`); await page.locator('.mixer').evaluate(e => e.scrollTo(0, 700)); await fits(page, `${size}-mix-2`);
+  await mixPage(page); await fits(page, `${size}-mix`); for (const name of ['Level', 'Echo', 'Reverb', 'Glitch', 'Drive', 'Duck', 'Glue', 'Tape']) { const part = page.locator('.unit', { has: page.locator('.fold', { hasText: name }) }).first(), open = () => part.locator('.body').isVisible(); if (!await open()) await part.locator('.fold').click(); assert.ok(await open(), name); await part.evaluate(e => e.scrollIntoView()); await fits(page, `${size}-mix-${name}`); await part.locator('.fold').click(); assert.ok(!await open()); } await page.locator('.fold', { hasText: 'Level' }).click();
   await page.click('#menu'); await fits(page, `${size}-menu`); await page.locator('#sheet').evaluate(e => { for (const x of [e, ...e.querySelectorAll('*')]) x.scrollTop = 9999; }); await fits(page, `${size}-menu-2`);
   const theme = () => page.evaluate(() => document.documentElement.dataset.theme), other = colorScheme === 'dark' ? 'light' : 'dark'; assert.equal(await theme(), colorScheme); await page.getByRole('radio', { name: other, exact: false }).last().click(); assert.equal(await theme(), other); await page.getByRole('radio', { name: 'Like the phone' }).click(); assert.equal(await theme(), colorScheme); await page.click('#sheet-close');
   const after = await live(page); assert.ok(after.playing && after.step > from + 8, 'never stopped');
@@ -190,8 +190,10 @@ async function theApp() {
   // Effects: heard while held, without changing the jam; each track has its own amount
   await mixPage(page); const mixOf = async () => { const p = (await jam()).project; return JSON.stringify([p.effects, p.tracks.map(t => [t.delay, t.reverb, t.drive, t.duck, t.level])]); }, mixBefore = await mixOf();
   await press(page, page.locator('.hear').first(), 400); assert.equal(await page.locator('.hear.held').count(), 1); await page.mouse.up(); assert.equal(await mixOf(), mixBefore);
+  await page.locator('.fold', { hasText: 'Echo' }).click(); await page.getByRole('radio', { name: '⅓ beat', exact: true }).click(); assert.equal((await jam()).project.effects['delay.time'], 7); await page.getByRole('radio', { name: 'Free' }).click(); assert.equal(await page.getByRole('radio', { name: '⅓ beat', exact: true }).isVisible(), false); assert.ok(await knob(page, 'Time').first().isVisible());
+  await jamPage(page); await mixPage(page); assert.ok(await knob(page, 'Repeats').isVisible(), 'what was open is open still');
   const fader = page.getByRole('slider', { name: 'Glöd echo' }), f0 = await fader.boundingBox(); await page.mouse.move(f0.x + 20, f0.y + 20); await page.mouse.down(); await page.mouse.move(f0.x + 110, f0.y + 20, { steps: 8 }); await page.mouse.up(); assert.ok((await jam()).project.tracks[1].delay > .75);
-  await page.locator('.pick').filter({ hasText: 'Kind' }).click(); assert.equal((await jam()).project.effects['reverb.type'], 1);
+  await page.locator('.fold', { hasText: 'Reverb' }).click(); await page.getByRole('radio', { name: 'Spring' }).click(); assert.equal((await jam()).project.effects['reverb.type'], 1);
 
   // Every drum has its own way through the mix; the kick has no duck, and the mix page moves them all
   await track(page, 0).click(); await page.locator('.pad').nth(0).click(); assert.equal(await knob(page, 'Duck').count(), 0); await page.locator('.pad').nth(2).click(); const wet = knob(page, 'Reverb'); await wet.focus(); for (let k = 0; k < 12; k++) await page.keyboard.press('ArrowUp');
@@ -204,6 +206,7 @@ async function theApp() {
   // The strip on Jam lasts as long as the finger
   await jamPage(page); const strip = page.locator('.strip button'), distinct = async () => { const seen = new Set(); for (let k = 0; k < 14; k++) { seen.add((await jam()).steps[0]); await page.waitForTimeout(60); } return seen.size; };
   await press(page, strip.nth(0), 700); assert.ok(await distinct() <= 2, 'repeating two steps'); await page.mouse.up(); await page.waitForTimeout(300); assert.ok(await distinct() > 3, 'running on');
+  const glitch = page.locator('.strip .glitch'), g0 = await glitch.boundingBox(); await page.mouse.move(g0.x + 30, g0.y + 30); await page.mouse.down(); await page.mouse.move(g0.x - 60, g0.y + 30, { steps: 6 }); assert.equal(await glitch.locator('small').textContent(), 'Broken'); assert.match(await page.locator('#readout').textContent(), /Broken 50%/); await page.waitForTimeout(200); assert.ok((await live(page)).playing); await page.mouse.up(); assert.equal(await page.locator('.strip .held').count(), 0); assert.equal(await glitch.locator('small').textContent(), 'Broken', 'stays for the next time');
   await row(1).locator('.mute').click(); assert.ok((await jam()).project.tracks[1].muted); await row(1).locator('.mute').click();
 
   // Capture, back up, open the backup

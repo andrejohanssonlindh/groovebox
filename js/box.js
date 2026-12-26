@@ -27,7 +27,7 @@ export const patternOf = i => track(i).variations[live.slots[i]];
 
 const send = (m, transfer) => audio.send(m, transfer);
 const sendMutes = () => store.project.tracks.forEach((_, i) => send({ t: 'mute', track: i, on: !store.audible(i) }));
-const sendMix = i => { const { level, pan, drive, duck, delay, reverb } = track(i); send({ t: 'mix', track: i, level, pan, drive, duck, delay, reverb }); };
+const sendMix = i => { const { level, pan, drive, duck, delay, reverb, glitch } = track(i); send({ t: 'mix', track: i, level, pan, drive, duck, delay, reverb, glitch }); };
 const sendEffects = () => send({ t: 'effects', values: store.project.effects });
 const sendClock = () => {
   const { bpm, swing, when, click, age } = store.project;
@@ -197,10 +197,11 @@ export function toggleSolo(i) { store.setMix(i, { solo: !track(i).solo }); }
 export const setMix = (i, values) => store.setMix(i, values);
 /* How much of a track goes into an effect. Drums have an amount each: together they read as the highest,
    and are moved together, keeping their proportions even after a visit to zero. */
+const whole = key => key === 'level' || key === 'glitch'; // the same for all drums of a track
 const shapes = new Map(), amountsOf = (values, key) => Object.keys(values).filter(k => k.endsWith(`.${key}`));
-export function amount(i, key) { const t = track(i); return t.type === 'drums' && key !== 'level' ? Math.max(...amountsOf(t.patch, key).map(k => t.patch[k])) : t[key]; }
+export function amount(i, key) { const t = track(i); return t.type === 'drums' && !whole(key) ? Math.max(...amountsOf(t.patch, key).map(k => t.patch[k])) : t[key]; }
 export function setAmount(i, key, v) {
-  const t = track(i); if (t.type !== 'drums' || key === 'level') return store.setMix(i, { [key]: v });
+  const t = track(i); if (t.type !== 'drums' || whole(key)) return store.setMix(i, { [key]: v });
   const names = amountsOf(t.patch, key), most = amount(i, key), id = `${t.id} ${key}`; if (most > .001) shapes.set(id, names.map(k => t.patch[k] / most));
   const shape = shapes.get(id) || names.map(() => 1), values = { ...t.patch }; names.forEach((k, n) => { values[k] = v * shape[n]; });
   store.change(`Drums ${key}`, [{ kind: 'patch', track: i, value: { values, name: t.patchName } }], `amount ${i} ${key}`);
@@ -208,12 +209,12 @@ export function setAmount(i, key, v) {
 export const amountDefault = key => Math.max(...amountsOf(pipesOf(), key).map(k => pipesOf()[k]));
 export const setEffect = (name, value) => store.setEffects({ [name]: value });
 /* Hold an effect on the whole mix. An amount of null lets go. */
-export const perform = (name, amount) => send({ t: 'perform', name, amount });
+export const perform = (name, amount, mode = 0) => send({ t: 'perform', name, amount, mode });
 /* Turns one effect far up on everything for as long as it is held, so that it can be told apart. Nothing is changed in the jam. */
 export function audition(name, on) {
   if (!on) { store.project.tracks.forEach((_, i) => sendMix(i)); return sendEffects(); }
   if (name === 'glue' || name === 'tape') send({ t: 'effects', values: { [name]: 1 } });
-  else store.project.tracks.forEach((_, i) => send({ t: 'mix', track: i, [name]: name === 'duck' ? 1 : .85 }));
+  else store.project.tracks.forEach((_, i) => send({ t: 'mix', track: i, [name]: name === 'duck' || name === 'glitch' ? 1 : .85 })); if (name === 'glitch') send({ t: 'effects', values: { 'glitch.often': 1 } });
 }
 /* Plays the jam without any effects, at the same loudness, until switched back */
 export function setPlain(on) { live.plain = on; send({ t: 'plain', on }); tell('effects'); }

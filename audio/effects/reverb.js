@@ -1,4 +1,8 @@
 /* One shared reverb with two characters, plate and spring, until one of them wins by ear. */
+import { MakeWay } from './duck.js';
+
+export const waitTime = v => v * v * .3; // before it starts, in seconds
+export const thinRoom = v => 40 * Math.pow(30, v);
 const TINY = 1e-20;
 
 class Line {
@@ -56,16 +60,30 @@ class Spring {
 export class Reverb {
   constructor(sampleRate) {
     this.sr = sampleRate; this.kinds = [new Plate(sampleRate), new Spring(sampleRate)]; this.out = new Float64Array(2);
-    this.type = 0; this.decay = .45; this.tone = .5; this.mix = 0; this.update();
+    this.type = 0; this.decay = .45; this.tone = .5; this.mix = 0;
+    this.wait = 0; this.thin = 0; this.width = 1; this.duck = new MakeWay(sampleRate); this.wet = 1; this.w = 1;
+    this.size = Math.ceil(sampleRate * .31); this.l = new Float32Array(this.size); this.r = new Float32Array(this.size); this.at = 0; this.back = 0; // sound waiting to go in
+    this.cutL = this.cutR = 0; this.cut = 0; this.update();
   }
-  set(name, value) { this[name] = value; this.update(); }
+  set(name, value) { if (name === 'duck') this.duck.amount = value; else { this[name] = value; if (name === 'decay' || name === 'tone') this.update(); } }
   update() { const seconds = .35 * Math.pow(16, this.decay); this.kinds[0].tune(this.sr, seconds, this.tone); this.kinds[1].tune(this.sr, seconds * 1.5, this.tone); }
-  process(inL, inR, outL, outR, n) {
-    const o = this.out;
+  process(inL, inR, outL, outR, n, pump = 1) {
+    const o = this.out, wet = this.duck.follow(inL, inR, n) * pump, rise = (wet - this.wet) / n, late = waitTime(this.wait) * this.sr, w = this.w = Math.abs(this.width - this.w) < .001 ? this.width : this.w + (this.width - this.w) * .03;
+    this.cut += (Math.min(1, this.thin * 12) - this.cut) * .03; if (this.thin === 0 && this.cut < .001) this.cut = 0;
+    const c = this.cut > 0 ? 1 - Math.exp(-2 * Math.PI * thinRoom(this.thin) / this.sr) : 0;
     for (let i = 0; i < n; i++) {
+      let a = inL[i], b = inR[i]; this.l[this.at] = a; this.r[this.at] = b;
+      this.back += (late - this.back) * .0004; if (late === 0 && this.back < .01) this.back = 0;
+      if (this.back > 0) { let p = this.at - this.back; if (p < 0) p += this.size; const k = Math.floor(p), f = p - k, j = k + 1 >= this.size ? 0 : k + 1; a = this.l[k % this.size]; a += (this.l[j] - a) * f; b = this.r[k % this.size]; b += (this.r[j] - b) * f; }
+      if (++this.at >= this.size) this.at = 0;
+      if (this.cut > 0) { this.cutL += (a - this.cutL) * c; this.cutR += (b - this.cutR) * c; a -= this.cutL * this.cut; b -= this.cutR * this.cut; }
+      let x = 0, y = 0;
       this.mix += (this.type - this.mix) * .0006; // changing character fades instead of jumping
-      if (this.mix < .999) { this.kinds[0].run(inL[i] * (1 - this.mix), inR[i] * (1 - this.mix), o); outL[i] += o[0]; outR[i] += o[1]; }
-      if (this.mix > .001) { this.kinds[1].run(inL[i] * this.mix, inR[i] * this.mix, o); outL[i] += o[0]; outR[i] += o[1]; }
+      if (this.mix < .999) { this.kinds[0].run(a * (1 - this.mix), b * (1 - this.mix), o); x += o[0]; y += o[1]; }
+      if (this.mix > .001) { this.kinds[1].run(a * this.mix, b * this.mix, o); x += o[0]; y += o[1]; }
+      if (w !== 1) { const m = (x + y) * .5; x = m + (x - m) * w; y = m + (y - m) * w; }
+      this.wet += rise; outL[i] += x * this.wet; outR[i] += y * this.wet;
     }
+    this.wet = wet;
   }
 }

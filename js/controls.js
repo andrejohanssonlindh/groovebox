@@ -3,7 +3,12 @@
 import { attackTime, decayTime, lfoHz, tuneSemis } from '../audio/instruments/glod.js';
 import { filterHz, holdTime, OWN, slideSemis, softTime, SOUNDS } from '../audio/instruments/drums.js';
 import * as fold from '../audio/instruments/fold.js';
-import { duckTime } from '../audio/effects/duck.js';
+import { biteTime, restTime } from '../audio/effects/bus.js';
+import { freeTime, thinHertz } from '../audio/effects/delay.js';
+import { DRIVES } from '../audio/effects/drive.js';
+import { DUCK_FROM, duckTime, stayTime } from '../audio/effects/duck.js';
+import { chanceOf, GLITCHES, lastsOf, sizeOf } from '../audio/effects/glitch.js';
+import { thinRoom, waitTime } from '../audio/effects/reverb.js';
 import * as poly from '../audio/instruments/poly.js';
 import * as sampler from '../audio/instruments/sampler.js';
 import { KEYS } from './harmony.js';
@@ -45,12 +50,21 @@ for (const s of SOUNDS) for (const [f, c] of Object.entries({
   filter: knob('Filter', v => Math.abs(v) < .01 ? 'Off' : `${v < 0 ? 'Below' : 'Above'} ${filterHz(v) < 1000 ? `${Math.round(filterHz(v))} Hz` : `${(filterHz(v) / 1000).toFixed(1)} kHz`}`, -1, 1), crush: knob('Crush', v => v < .01 ? 'Off' : percent(v))
 })) DRUMS[`${s}.${f}`] = { ...c, sound: SOUND_NAMES[s] };
 
+const around = h => h < 1000 ? `Below ${Math.round(h)} Hz` : `Below ${(h / 1000).toFixed(1)} kHz`, sizeText = n => n === 1 ? '1 step' : n === 2 ? '2 steps' : `${{ 125: '⅛', 167: '⅙', 250: '¼', 333: '⅓', 500: '½', 667: '⅔' }[Math.round(n * 1000)]} step`;
 const of = (unit, control) => ({ ...control, unit });
 export const EFFECTS = {
-  'delay.time': pick('Time', ['1 step', '2 steps', '3 steps', '1 beat', '6 steps', '2 beats']), 'delay.repeats': of('Delay', knob('Repeats')), 'delay.tone': of('Delay', knob('Tone')), 'delay.wobble': of('Delay', knob('Wobble')),
+  // The order of delay.time is that of DELAY_STEPS; `order` is how the choices are shown
+  'delay.way': pick('Time goes', ['With the beat', 'Free']), 'delay.time': { ...pick('Time', ['1 step', '2 steps', '3 steps', '1 beat', '6 steps', '2 beats', '½ step', '⅓ beat', '⅔ beat', '5 steps', '7 steps', '1 bar']), order: [6, 0, 7, 1, 8, 2, 3, 9, 4, 10, 5, 11] },
+  'delay.free': of('Delay', knob('Time', v => seconds(freeTime(v)))), 'delay.repeats': of('Delay', knob('Repeats')), 'delay.tone': of('Delay', knob('Tone')), 'delay.wobble': of('Delay', knob('Wobble')),
+  'delay.thin': of('Delay', knob('Thin out', v => around(thinHertz(v)))), 'delay.width': of('Delay', knob('Width')), 'delay.dirt': of('Delay', knob('Dirt')), 'delay.room': of('Delay', knob('Into reverb')), 'delay.duck': of('Delay', knob('Make way')),
   'reverb.type': pick('Kind', ['Plate', 'Spring']), 'reverb.decay': of('Reverb', knob('Length')), 'reverb.tone': of('Reverb', knob('Tone')),
-  'duck.length': of('Duck', knob('Comes back in', v => seconds(duckTime(v) * 1.5))),
-  glue: knob('Glue'), tape: knob('Tape')
+  'reverb.wait': of('Reverb', knob('Starts after', v => v < .02 ? 'At once' : seconds(waitTime(v)))), 'reverb.thin': of('Reverb', knob('Thin out', v => v < .01 ? 'Off' : around(thinRoom(v)))), 'reverb.width': of('Reverb', knob('Width')), 'reverb.duck': of('Reverb', knob('Make way')),
+  'glitch.mode': pick('Kind', GLITCHES), 'glitch.often': of('Glitch', knob('How often', v => v < .02 ? 'Never' : v > .99 ? 'All the time' : `${Math.max(1, Math.round(chanceOf(v) * 100))}% of steps`)), 'glitch.lasts': of('Glitch', knob('Lasts', v => { const n = lastsOf(v); return n === 16 ? '1 bar' : n === 4 ? '1 beat' : n === 8 ? '2 beats' : n === 1 ? '1 step' : `${n} steps`; })),
+  'glitch.piece': of('Glitch', knob('Size', v => sizeText(sizeOf(v)))), 'glitch.pitch': of('Glitch', knob('Pitch', v => Math.abs(v) < .03 ? 'As it is' : `${v < 0 ? 'Down' : 'Up'} ${Math.abs(v * 12).toFixed(0)} st`, -1, 1)), 'glitch.echo': of('Glitch', knob('Into echo')),
+  'drive.kind': pick('Kind', DRIVES), 'drive.tone': of('Drive', knob('Tone', v => Math.abs(v) < .02 ? 'As it is' : `${percent(Math.abs(v))} ${v < 0 ? 'darker' : 'brighter'}`, -1, 1)),
+  'duck.from': pick('Follows', DUCK_FROM), 'duck.length': of('Duck', knob('Comes back in', v => seconds(duckTime(v) * 1.5))), 'duck.stay': of('Duck', knob('Stays down', v => v < .02 ? 'Not at all' : seconds(stayTime(v)))), 'duck.wet': of('Duck', knob('Echo, reverb')),
+  glue: knob('Glue'), 'glue.bite': of('Glue', knob('Takes hold in', v => seconds(biteTime(v)))), 'glue.rest': of('Glue', knob('Lets go in', v => seconds(restTime(v)))), 'glue.bass': of('Glue', knob('Heed bass')),
+  tape: knob('Tape'), 'tape.soft': of('Tape', knob('Softness')), 'tape.body': of('Tape', knob('Body')), 'tape.wow': of('Tape', knob('Wow'))
 };
 
 const PAD = {
@@ -84,7 +98,7 @@ const FOLD = {
 };
 
 /* A track's own way through the mix. In LFOs and in steps these go by the names here; on the track itself without the "mix." */
-export const MIX_CONTROLS = { 'mix.level': knob('Level'), 'mix.pan': knob('Pan', centre), 'mix.drive': knob('Drive'), 'mix.delay': knob('Echo'), 'mix.reverb': knob('Reverb'), 'mix.duck': knob('Duck', v => v < .02 ? 'Off' : `${percent(v)} down at each kick`) };
+export const MIX_CONTROLS = { 'mix.level': knob('Level'), 'mix.pan': knob('Pan', centre), 'mix.drive': knob('Drive'), 'mix.delay': knob('Echo'), 'mix.reverb': knob('Reverb'), 'mix.duck': knob('Duck', v => v < .02 ? 'Off' : `${percent(v)} down at each kick`), 'mix.glitch': knob('Glitch', v => v < .005 ? 'Off' : percent(v)) };
 for (const k in MIX_CONTROLS) MIX_CONTROLS[k].sound = 'Track';
 
 export const CONTROLS = { fold: FOLD, poly: POLY, glod: GLOD, drums: DRUMS, sampler: SAMPLER };
@@ -93,7 +107,7 @@ export const TRACKS = { drums: { name: 'Drums', rows: SOUNDS.length, most: 8 }, 
 export const SOUND_KEYS = SOUNDS;
 /* What the readout calls a control, with its sound where the label alone is not enough */
 export const fullName = c => c.sound ? `${c.sound} ${c.label.toLowerCase()}` : c.label;
-export const controlOf = (type, name) => Object.hasOwn(CONTROLS[type], name) ? CONTROLS[type][name] : Object.hasOwn(MIX_CONTROLS, name) && (type !== 'drums' || name === 'mix.level' || name === 'mix.pan') ? MIX_CONTROLS[name] : null;
+export const controlOf = (type, name) => Object.hasOwn(CONTROLS[type], name) ? CONTROLS[type][name] : Object.hasOwn(MIX_CONTROLS, name) && (type !== 'drums' || ['mix.level', 'mix.pan', 'mix.glitch'].includes(name)) ? MIX_CONTROLS[name] : null;
 /* The beginning of the names of all knobs that belong to one drum or pad; empty on a synth */
 export const groupOf = (type, sound) => type === 'drums' ? `${SOUND_KEYS[sound]}.` : type === 'sampler' ? `pad${sound + 1}.` : '';
 /* What can be set for one step: everything about its sound and, unless it is a drum, the track's way through the mix */

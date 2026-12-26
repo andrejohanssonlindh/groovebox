@@ -120,19 +120,22 @@ function starterPoly() {
 
 /* Where every mix and effect knob starts. Measured so that the mix is as loud with effects as without. */
 export const MIX_DEFAULTS = {
-  drums: { level: .8, pan: .5, drive: 0, duck: 0, delay: 0, reverb: 0 }, // set for each drum on its own
-  glod: { level: .8, pan: .5, drive: .25, duck: .35, delay: .4, reverb: .32 },
-  fold: { level: .62, pan: .5, drive: .1, duck: .25, delay: .45, reverb: .35 },
-  poly: { level: .8, pan: .5, drive: .1, duck: .45, delay: .2, reverb: .42 },
-  sampler: { level: .8, pan: .5, drive: .15, duck: .2, delay: .15, reverb: .22 }
+  drums: { level: .8, pan: .5, drive: 0, duck: 0, delay: 0, reverb: 0, glitch: 0 }, // set for each drum on its own
+  glod: { level: .8, pan: .5, drive: .25, duck: .35, delay: .4, reverb: .32, glitch: 0 },
+  fold: { level: .62, pan: .5, drive: .1, duck: .25, delay: .45, reverb: .35, glitch: 0 },
+  poly: { level: .8, pan: .5, drive: .1, duck: .45, delay: .2, reverb: .42, glitch: 0 },
+  sampler: { level: .8, pan: .5, drive: .15, duck: .2, delay: .15, reverb: .22, glitch: 0 }
 };
 /* Each drum's own way through the mix. It stays when another kit is chosen, unless the kit was saved with its own. */
 export const PIPES = ['pan', 'drive', 'delay', 'reverb', 'duck'];
 export const pipesOf = (one = {}) => Object.fromEntries(SOUNDS.flatMap(s => PIPES.filter(f => s !== 'kick' || f !== 'duck').map(f => [`${s}.${f}`, one[f] ?? (f === 'pan' ? .5 : f === 'drive' ? .25 : f === 'reverb' ? s === 'kick' ? .08 : .24 : 0)])));
 export const defaultsFor = type => ({ ...FACTORY[type][0].values, ...(type === 'drums' && pipesOf()) });
 export const EFFECT_DEFAULTS = {
-  'delay.time': 2, 'delay.repeats': .45, 'delay.tone': .5, 'delay.wobble': .3,
-  'reverb.type': 0, 'reverb.decay': .45, 'reverb.tone': .5, 'duck.length': .4, glue: .45, tape: .35
+  'delay.way': 0, 'delay.time': 2, 'delay.free': .5, 'delay.repeats': .45, 'delay.tone': .5, 'delay.wobble': .3, 'delay.thin': 1 / 3, 'delay.width': 1, 'delay.dirt': 0, 'delay.room': 0, 'delay.duck': 0,
+  'reverb.type': 0, 'reverb.decay': .45, 'reverb.tone': .5, 'reverb.wait': 0, 'reverb.thin': 0, 'reverb.width': 1, 'reverb.duck': 0,
+  'glitch.mode': 0, 'glitch.often': .5, 'glitch.lasts': 1 / 6, 'glitch.piece': .4, 'glitch.pitch': 0, 'glitch.echo': 0,
+  'drive.kind': 0, 'drive.tone': 0, 'duck.from': 0, 'duck.length': .4, 'duck.stay': 0, 'duck.wet': 0,
+  glue: .45, 'glue.bite': .5, 'glue.rest': .5, 'glue.bass': .25, tape: .35, 'tape.soft': .5, 'tape.body': 0, 'tape.wow': 0
 };
 
 /* A sampler track also says which sound is on each pad: { id, name } or null */

@@ -2,7 +2,7 @@
    always belong to the same version. A new version is fetched beside it and waits until the app
    has been closed, unless the person asks for it before switching the sound on.
    Run `node tests/stamp.js` after changing any file: it updates VERSION. */
-const VERSION = '0.9-6be114';
+const VERSION = '0.9-af5256';
 const FILES = [
   './', 'manifest.webmanifest', 'css/app.css',
   'fonts/familjen-grotesk.woff2',
@@ -10,7 +10,7 @@ const FILES = [
   'js/samples.js', 'js/sampling.js', 'js/saving.js', 'js/scope.js', 'js/store.js', 'js/stress.js', 'js/stress-run.js', 'js/upgrade.js',
   'js/ui/add.js', 'js/ui/dom.js', 'js/ui/jam.js', 'js/ui/key.js', 'js/ui/keyboard.js', 'js/ui/knob.js', 'js/ui/lane.js', 'js/ui/lfo-sheet.js', 'js/ui/mini.js', 'js/ui/mix.js', 'js/ui/pad-editor.js', 'js/ui/panel.js', 'js/ui/sampling-sheet.js', 'js/ui/slider.js', 'js/ui/step-sheet.js', 'js/ui/strip.js', 'js/ui/surface.js', 'js/ui/track.js', 'js/ui/variations.js', 'js/ui/wave.js',
   'audio/worklet.js', 'audio/engine.js', 'audio/lfo.js', 'audio/limiter.js', 'audio/recorder.js', 'audio/sequencer.js', 'audio/stress-rig.js',
-  'audio/effects/bus.js', 'audio/effects/delay.js', 'audio/effects/duck.js', 'audio/effects/performance.js', 'audio/effects/reverb.js',
+  'audio/effects/bus.js', 'audio/effects/delay.js', 'audio/effects/drive.js', 'audio/effects/duck.js', 'audio/effects/glitch.js', 'audio/effects/performance.js', 'audio/effects/reverb.js',
   'audio/instruments/drums.js', 'audio/instruments/drum-characters.js', 'audio/instruments/fold.js', 'audio/instruments/glod.js', 'audio/instruments/poly.js', 'audio/instruments/sampler.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'
 ];

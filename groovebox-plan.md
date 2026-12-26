@@ -375,6 +375,10 @@ Song timeline, cloud sync, sharing between users, plugin formats, more than five
 | 2026-12-26 | Ghost sits beside Accent: one tap halves the level knob for that step |
 | 2026-12-26 | Any knob on a track's page can have one LFO, its way through the mix and note length included: hold the knob. It moves around where the knob stands, on top of everything else. A red dot shows where it is. Glöd, Plåt and Kör keep their own built-in one |
 | 2026-12-26 | LFOs stay when another sound is chosen, unless that sound was saved with its own. At most 16 on a track |
+| 2026-12-26 | On Mix each part folds open on its name and stays as it was left. Folded, it shows its name, how it stands, and the button to hear it. Choices are laid out side by side instead of being stepped through. Age is one knob and does not fold |
+| 2026-12-26 | More settings per effect. Echo: 12 times on the beat or a free time from 1 ms to 1.5 s, thin out, dirt, width, into reverb, make way. Reverb: starts after, thin out, width, make way. Drive: four kinds and tone. Duck: follows the kick or the beat, stays down, takes echo and reverb along. Glue: how fast, how much bass counts. Tape: softness, body, wow. At rest they change nothing: the example jam was compared sample by sample |
+| 2026-12-26 | Glitch has nine kinds: Stutter, Cut up, Backwards, Brake, Skip, Crumbs, Chop, Broken, Surprise. On Jam it is held and takes the whole mix; up is finer, sideways changes the kind. On Mix it goes off by chance on the beat, for the tracks sent there. A track's Glitch amount is one of its mix knobs, so a single synth or pad step can have it |
+| 2026-12-26 | A setting that is added later without changing the format starts where it does nothing, and older jams get it on opening |
 
 ---
 
