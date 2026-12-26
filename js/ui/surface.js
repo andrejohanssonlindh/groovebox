@@ -4,7 +4,7 @@ import { noteName, rowName, TRACKS } from '../controls.js';
 import { chordName } from '../harmony.js';
 import * as P from '../patterns.js';
 import { buzz, h, icon, pressed } from './dom.js';
-import { noteFor, padOf, pitchOf } from '../../audio/instruments/sampler.js';
+import { noteFor, padOf, pitchOf, REACH } from '../../audio/instruments/sampler.js';
 import { allowed, keyName, keySheet, keySignature, keyRows, notesFor } from './key.js';
 import { makeKeyboard } from './keyboard.js';
 import { makeSampling } from './sampling-sheet.js';
@@ -62,7 +62,7 @@ export function makeSurface(i, chosen, openSheet, edit, choose, setKnobs) {
     cells.forEach((cell, c) => {
       const step = page * 16 + c, notes = notesAt(step), x = notes[0], tied = !grid && !!x && !!pattern().steps[step].tie;
       for (const [k, on] of [['full', x], ['tied', tied], ['accent', x?.a], ['maybe', x && x.c < 1], ['own', x && box.locksOf(i, { slot: box.slotOf(i), step, sound: grid ? chosen.sound : null }).length], ['chosen', chosen.at?.step === step], ['now', box.live.playing && now === step]]) cell.classList.toggle(k, !!on);
-      const tuned = sampler && notes.some(y => pitchOf(y.n)), root = tuned ? box.rootOf(i, chosen.sound) : 0, name = sampler ? tuned ? noteName(root + Math.min(...notes.map(y => pitchOf(y.n)))) + (notes.length > 1 ? '+' : '') : '' : !x || grid || tied ? '' : (notes.length > 1 && chordName(notes.map(y => y.n))) || noteName(Math.min(...notes.map(y => y.n)));
+      const tuned = sampler && notes.some(y => pitchOf(y.n)), root = tuned ? box.rootOf(i, chosen.sound) : 0, name = sampler ? tuned ? chordName(notes.map(y => root + pitchOf(y.n))) || noteName(root + Math.min(...notes.map(y => pitchOf(y.n)))) + (notes.length > 1 ? '+' : '') : '' : !x || grid || tied ? '' : (notes.length > 1 && chordName(notes.map(y => y.n))) || noteName(Math.min(...notes.map(y => y.n)));
       const extra = !x ? '' : [x.c < 1 ? `${Math.round(x.c * 100)}%` : '', x.r > 1 ? `×${x.r}` : '', x.l ? `${x.l} long` : ''].filter(Boolean)[0] || '';
       if (cell.children[0].textContent !== name) cell.children[0].textContent = name; if (cell.children[1].textContent !== extra) cell.children[1].textContent = extra;
       cell.setAttribute('aria-label', `Step ${step + 1}${x ? grid ? ', on' : `, ${notes.map(y => noteName(y.n)).join(' ')}` : ', empty'}`);
@@ -76,7 +76,7 @@ export function makeSurface(i, chosen, openSheet, edit, choose, setKnobs) {
     update(what) {
       if (what === 'step') { variations.places(); showSteps(); hands.light(); }
       else if (['slot', 'variation', 'jump', 'pads', 'patch'].includes(what)) show();
-      else if (what === 'clock') hands.changed?.();
+      else if (what === 'clock' || what === 'mix') hands.changed?.();
     }
   };
 }
@@ -110,12 +110,14 @@ function makeBoth(i, tools) {
   return { el, build(r) { roomy = r; pads.el.hidden = shown.keys; keys.el.hidden = !shown.keys; (shown.keys ? pads : keys).quiet(); if (shown.keys) keys.build(r); }, show() { if (shown.keys) keys.build(roomy); now().show(); }, light: () => now().light(), quiet() { pads.quiet(); keys.quiet(); }, changed: () => { if (shown.keys) keys.changed(); } };
 }
 
-/* Piano keys for the synths, and for one pad of a sampler. One finger plays a note, or a whole chord on the synth with chords. */
+/* Piano keys for the synths, and for one pad of a sampler. One finger plays a note or, where several can sound at once, a whole chord. */
 function makeKeys(i, { openSheet, played, chosen }) {
-  const { type } = box.track(i), poly = type === 'poly', sampler = type === 'sampler', root = () => box.rootOf(i, chosen.sound), playing = new Map(), chords = new Map(); // how many fingers are on each note, and what each key started
+  const { type } = box.track(i), sampler = type === 'sampler', root = () => box.rootOf(i, chosen.sound), playing = new Map(), chords = new Map(); // how many fingers are on each note, and what each key started
   // On a sampler a key is so many semitones from the note the pad has. What was sent is kept, since the pad may be tuned while the key is down.
-  const sent = new Map(), numberOf = n => sampler ? noteFor(chosen.sound, n - root()) : n, sound = n => { sent.set(n, numberOf(n)); box.noteOn(i, sent.get(n)); };
-  const start = n => { if (chords.has(n)) return; const notes = notesFor(i, n); chords.set(n, notes); for (const x of notes) { const c = playing.get(x) || 0; playing.set(x, c + 1); if (!c) sound(x); } if (notes.length > 1) box.say(chordName(notes) || 'Chord', notes.map(noteName).join(' ')); };
+  const sent = new Map(), numberOf = n => sampler ? noteFor(chosen.sound, n - root()) : n, sound = (n, chord) => { sent.set(n, numberOf(n)); box.noteOn(i, sent.get(n), 0, chord); };
+  // What a key plays. A pad reaches so far up and no further, so the notes of a chord above that come down an octave.
+  const notesOf = n => { const all = notesFor(i, n); if (!sampler || all.length < 2) return all; const top = root() + REACH; return [...new Set(all.map(x => x > top ? x - 12 * Math.ceil((x - top) / 12) : x))].sort((a, b) => a - b); };
+  const start = n => { if (chords.has(n)) return; const notes = notesOf(n); chords.set(n, notes); for (const x of notes) { const c = playing.get(x) || 0; playing.set(x, c + 1); if (!c) sound(x, notes.length > 1); } if (notes.length > 1) box.say(chordName(notes) || 'Chord', notes.map(noteName).join(' ')); };
   const stop = n => { for (const x of chords.get(n) || []) { const c = playing.get(x) - 1; if (c) playing.set(x, c); else { playing.delete(x); box.noteOff(i, sent.get(x) ?? x); sent.delete(x); } } chords.delete(n); };
   let octave = type === 'fold' ? 4 : type === 'poly' || type === 'veck' ? 3 : 2, signature = '', latch = false, board = null, room = false, flat = false, pad = null; const latched = new Set(), down = new Set();
   const light = () => { const s = box.live.playing && box.saved().audible(i) ? box.patternOf(i)?.steps[box.live.steps[i]] : null; board.light(new Set([...playing.keys(), ...(!s ? [] : sampler ? s.notes.filter(x => padOf(x.n) === chosen.sound).map(x => root() + pitchOf(x.n)) : s.notes.map(x => x.n))])); };
@@ -125,19 +127,20 @@ function makeKeys(i, { openSheet, played, chosen }) {
   };
   const lift = n => { if (!down.delete(n)) return; if (latch) latched.add(n); else stop(n); light(); };
   const quiet = () => { for (const n of [...down, ...latched]) stop(n); down.clear(); latched.clear(); };
-  const hold = h('button', { type: 'button', onclick: () => { latch = !latch; if (!latch) { for (const n of latched) stop(n); latched.clear(); } pressed(hold, latch); box.say('Hold', latch ? 'Keys keep sounding' : 'Off'); light(); } }, 'Hold'), key = h('button', { type: 'button', class: 'keyname', onclick: () => openSheet(keySheet(poly)) });
+  const hold = h('button', { type: 'button', onclick: () => { latch = !latch; if (!latch) { for (const n of latched) stop(n); latched.clear(); } pressed(hold, latch); box.say('Hold', latch ? 'Keys keep sounding' : 'Off'); light(); } }, 'Hold'), key = h('button', { type: 'button', class: 'keyname', onclick: () => openSheet(keySheet(i)) });
   const knob = h('i'), strip = h('div', { class: 'bend', 'aria-hidden': 'true' }, h('span', {}, 'Bend'), knob); let finger = null;
   const bendTo = x => { knob.style.transform = `translateX(${x * 50}cqw)`; box.bend(i, x); }, bendAt = e => { const r = strip.getBoundingClientRect(); bendTo(Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width * 2 - 1) * 1.1))); };
   strip.onpointerdown = e => { if (finger !== null) return; finger = e.pointerId; strip.setPointerCapture(finger); bendAt(e); }; strip.onpointermove = e => { if (e.pointerId === finger) bendAt(e); }; strip.onpointerup = strip.onpointercancel = e => { if (e.pointerId === finger) { finger = null; bendTo(0); } };
   const place = () => `${chosen.sound} ${box.track(i).samples[chosen.sound]?.id}`, toRoot = () => { pad = place(); octave = Math.max(0, Math.min(6, Math.floor(root() / 12) - 1)); };
   const shiftBy = d => { octave = Math.max(sampler ? Math.max(0, Math.ceil(root() / 12) - 4) : 1, Math.min(sampler ? Math.min(7, Math.floor(root() / 12) + 1) : 6, octave + d)); build(room); box.say('Octave', String(octave)); }, holder = h('div', { class: 'holder' });
-  const label = n => { const { chord, lock } = box.project(), whole = poly && chord !== 'single'; return !lock ? (n % 12 ? '' : noteName(n)) : whole ? chordName(notesFor(i, n)) || noteName(n) : noteName(n); };
+  const label = n => { const { lock } = box.project(); return !lock ? (n % 12 ? '' : noteName(n)) : chordName(notesOf(n)) || noteName(n); };
+  const names = () => { key.textContent = keyName(i); board.name(label); };
   function build(roomy) {
-    room = roomy; flat = wide.matches; quiet(); const rows = keyRows(), two = rows === 'two' ? !flat || room || box.project().lock : rows === 'auto' && room && !flat; /* sideways, two rows of piano keys need the place of the steps */ el.classList.toggle('two', two); const { lock, key: tonic } = box.project(), c = (octave + 1) * 12 + (lock ? tonic > 6 ? tonic - 12 : tonic : 0); signature = keySignature(); key.textContent = keyName(poly);
+    room = roomy; flat = wide.matches; quiet(); const rows = keyRows(), two = rows === 'two' ? !flat || room || box.project().lock : rows === 'auto' && room && !flat; /* sideways, two rows of piano keys need the place of the steps */ el.classList.toggle('two', two); const { lock, key: tonic } = box.project(), c = (octave + 1) * 12 + (lock ? tonic > 6 ? tonic - 12 : tonic : 0); signature = keySignature(); key.textContent = keyName(i);
     board = makeKeyboard(two ? [[c + 12, c + 24], [c, c + 12]] : [[c, c + 12]], { press, lift, only: lock ? allowed : null, label }); holder.replaceChildren(board); pressed(hold, latch); light();
   }
   const el = h('div', { class: 'keys' }, h('div', { class: 'row' }, h('button', { type: 'button', 'aria-label': 'Octave down', onclick: () => shiftBy(-1) }, '−'), h('button', { type: 'button', 'aria-label': 'Octave up', onclick: () => shiftBy(1) }, '+'), hold, key, strip), holder);
   if (sampler) toRoot(); build(false);
   return { el,
-    build(roomy) { if (sampler && pad !== place()) { toRoot(); build(roomy); } else if (roomy !== room || flat !== wide.matches || signature !== keySignature()) build(roomy); }, show: light, light, quiet, changed() { if (signature !== keySignature()) build(room); } };
+    build(roomy) { if (sampler && pad !== place()) { toRoot(); build(roomy); } else if (roomy !== room || flat !== wide.matches || signature !== keySignature()) build(roomy); }, show() { names(); light(); }, light, quiet, changed() { if (signature !== keySignature()) build(room); else names(); } };
 }

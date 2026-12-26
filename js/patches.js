@@ -167,12 +167,16 @@ export const hasGroove = type => type in GROOVES;
    Its id follows it through every change of order; its colour is a number from 0 to 7. */
 export function makeTrack(type, colour = 0, written = 0, first = 0) {
   const all = hasGroove(type) ? GROOVES[type]().filter(Boolean) : [], from = all.length ? first % all.length : 0;
-  return { id: makeId(), type, colour, patch: defaultsFor(type), patchName: FACTORY[type][0].name, lfos: [], ...MIX_DEFAULTS[type], muted: false, solo: false, slot: 0, variations: fill(all.slice(from, from + written)), ...(type === 'sampler' && { samples: noSamples() }) };
+  return { id: makeId(), type, colour, patch: defaultsFor(type), patchName: FACTORY[type][0].name, lfos: [], ...MIX_DEFAULTS[type], muted: false, solo: false, slot: 0, variations: fill(all.slice(from, from + written)), ...(chordAtFirst(type) && { chord: chordAtFirst(type) }), ...(type === 'sampler' && { samples: noSamples() }) };
 }
+
+/* What one finger plays on a new track, on the instruments that can play chords. Kör is made for them; the others start with notes. */
+const FIRST_CHORD = { poly: 'triad', veck: 'single', glod: 'single', sampler: 'single' };
+export const chordAtFirst = type => FIRST_CHORD[type];
 
 /* An empty jam, or the example with one of each instrument */
 export function newProject(starter = false) {
-  return { version: 10, bpm: 104, swing: .12, age: .4, when: 'bar', click: false, key: 9, scale: 'minor', lock: false, chord: 'triad', effects: { ...EFFECT_DEFAULTS },
+  return { version: 10, bpm: 104, swing: .12, age: .4, when: 'bar', click: false, key: 9, scale: 'minor', lock: false, effects: { ...EFFECT_DEFAULTS },
     scenes: fill(starter ? [0, 1, 2].map(s => ({ pick: [s, s, s, s, 0], mutes: Array(5).fill(false) })) : []),
     tracks: starter ? ['drums', 'glod', 'fold', 'poly', 'sampler'].map((type, i) => makeTrack(type, i, SLOTS)) : [] };
 }

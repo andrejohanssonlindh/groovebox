@@ -76,12 +76,13 @@ export function readBackup(buffer) {
   const places = g.tracks.map((t, k) => Object.hasOwn(FACTORY, String(t?.type)) ? k : -1).filter(k => k >= 0).slice(0, MOST_TRACKS), given = places.map(k => g.tracks[k]);
   const project = {
     ...base, bpm: whole(g.bpm, 40, 220, base.bpm), swing: number(g.swing, 0, 1, 0), age: number(g.age, 0, 1, .4), when: ['now', 'beat', 'bar', 'end'].includes(g.when) ? g.when : 'bar', click: !!g.click,
-    key: whole(g.key, 0, 11, 9), scale: Object.hasOwn(SCALES, String(g.scale)) ? g.scale : 'minor', lock: !!g.lock, chord: Object.hasOwn(CHORDS, String(g.chord)) ? g.chord : 'triad',
+    key: whole(g.key, 0, 11, 9), scale: Object.hasOwn(SCALES, String(g.scale)) ? g.scale : 'minor', lock: !!g.lock,
     effects: fields(g.effects, base.effects, k => EFFECTS[k]), ...(Array.isArray(g.lfos) && g.lfos.length && { lfos: lfosOf(g.lfos, 'box', ids) }),
     tracks: given.map((s, n) => {
       const t = makeTrack(s.type, n), { level, pan, drive, duck, delay, reverb, glitch } = t;
       return { ...t, ...fields(s, { level, pan, drive, duck, delay, reverb, glitch }, () => null), colour: whole(s.colour, 0, MOST_TRACKS - 1, n), id: /^[a-z0-9]{8,40}$/.test(s.id) && given.findIndex(x => x.id === s.id) === n ? s.id : t.id,
         patch: patchOf(s.patch, t.type, ids), patchName: name(s.patchName), lfos: lfosOf(s.lfos, t.type, ids), muted: !!s.muted, solo: !!s.solo, slot: whole(s.slot, 0, SLOTS - 1, 0), variations: t.variations.map((_, i) => pattern(s.variations?.[i], t.type, ids)),
+        ...(t.chord && { chord: Object.hasOwn(CHORDS, String(s.chord)) ? s.chord : t.chord }),
         ...(t.samples && { samples: t.samples.map((_, i) => { const x = s.samples?.[i]; return x && sounds.has(x.id) ? { id: x.id, name: name(x.name) } : null; }) }) };
     }),
     scenes: base.scenes.map((_, i) => { const s = g.scenes?.[i]; return s && Array.isArray(s.pick) ? { pick: places.map(k => whole(s.pick[k], 0, SLOTS - 1, 0)), mutes: places.map(k => !!s.mutes?.[k]) } : null; })

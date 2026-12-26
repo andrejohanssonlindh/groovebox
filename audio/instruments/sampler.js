@@ -69,7 +69,7 @@ export class Sampler {
     const pad = padOf(note), s = this.sounds[pad], p = this.pads[pad]; if (!s || !p) return;
     let v = null;
     for (let i = 0; i < VOICES; i++) {
-      const x = this.voices[i]; if (x.pad < 0 || x.note === note) continue;
+      const x = this.voices[i]; if (x.pad < 0 || x.note === note || (x.pad === pad && x.t < this.sr * .012)) continue; // notes this close together are one chord, which does not cut itself off
       if ((p.cut === 1 && x.pad === pad) || (p.cut === 2 && this.pads[x.pad].cut === 2)) x.releasing = x.choked = true;
     }
     for (let i = 0; i < VOICES; i++) { const x = this.voices[i]; if (x.note === note) { v = x; break; } if (!v || (v.pad >= 0 && (x.pad < 0 || x.age < v.age))) v = x; }

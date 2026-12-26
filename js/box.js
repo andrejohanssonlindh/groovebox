@@ -2,12 +2,12 @@
    the engine's own account of where it is. The screens call these functions and read `live`. */
 import { audio } from './audio.js';
 import { MOST_LFOS, parentOf, RATE } from '../audio/lfo.js';
-import { canMove, controlOf, CONTROLS, fullName, groupOf, isWave, TRACKS, targetOf } from './controls.js';
+import { canMove, controlOf, CONTROLS, fullName, groupOf, hasChords, isWave, TRACKS, targetOf } from './controls.js';
 import * as P from './patterns.js';
 import { tablesOf } from '../audio/waves.js';
 import { eachInPatch, eachWave, MOST_WAVES, newId, sameSound, setKnown, waveOf } from './waves.js';
 import { FACTORY, hasGroove, makeTrack, MOST_TRACKS, newProject, pipesOf, unshaped } from './patches.js';
-import { PAD_FIELDS } from '../audio/instruments/sampler.js';
+import { PAD_FIELDS, padOf } from '../audio/instruments/sampler.js';
 import { addSample, sampleOf } from './samples.js';
 import { findNote, makeId, marksOf } from './sampling.js';
 
@@ -174,7 +174,7 @@ export function swapInstrument(i, type) {
   const was = track(i); if (was.type === type) return;
   const fits = !TRACKS[was.type].rows && !TRACKS[type].rows, { most } = TRACKS[type], { level, pan, muted, solo } = was;
   const variations = was.variations.map(p => p && fits ? { bars: p.bars, steps: p.steps.map(s => ({ tie: s.tie, notes: s.notes.slice(-most) })), motion: {} } : null);
-  setTracks(`Swap to ${TRACKS[type].name}`, store.project.tracks.map((t, k) => k === i ? { ...makeTrack(type, was.colour), level, pan, muted, solo, slot: live.slots[i], variations } : t), s => s);
+  setTracks(`Swap to ${TRACKS[type].name}`, store.project.tracks.map((t, k) => k === i ? { ...makeTrack(type, was.colour), level, pan, muted, solo, slot: live.slots[i], variations, ...(fits && was.chord && hasChords(type) && { chord: was.chord }) } : t), s => s);
   say(TRACKS[type].name, fits ? 'Plays the same notes' : 'Undo brings the old one back');
 }
 
@@ -230,18 +230,23 @@ export function audition(name, on) {
 export function setPlain(on) { live.plain = on; send({ t: 'plain', on }); tell('effects'); }
 
 // Playing by hand
-export const noteOn = (i, note, accent = 0) => { send({ t: 'on', track: i, note, accent }); };
+const inChord = new Set(); // the notes that were last started by a one-finger chord, by track
+export const noteOn = (i, note, accent = 0, chord = false) => { inChord[chord ? 'add' : 'delete'](`${track(i).id} ${note}`); send({ t: 'on', track: i, note, accent }); };
+/* What one finger plays on this track */
+export const setChord = (i, chord) => store.setMix(i, { chord });
 export const noteOff = (i, note) => send({ t: 'off', track: i, note });
 export const bend = (i, value) => send({ t: 'bend', track: i, value });
 
 let lastChord = {};
+/* A note instead of the others of its pad. It comes first and they go after, so that the step keeps its knobs. */
+function inPlace(p, step, note, limit) { const others = (p?.steps[step].notes || []).map(x => x.n).filter(n => n !== note && padOf(n) === padOf(note)), q = P.addNote(p, step, note, limit + others.length); return others.length ? P.removeNote(q, step, others) : q; }
 function recorded(m) {
   const lap = Math.floor(live.step / ((track(m.track).variations[m.slot]?.bars || 1) * 16)), merge = `record ${m.track} ${m.slot} ${lap}`;
   const { type } = track(m.track), limit = TRACKS[type].most; if (m.kind === 'length' && type === 'drums') return;
-  // A one-finger chord replaces what is in the step. Its notes arrive together, so only the first one clears it.
-  const now = performance.now(), chord = type === 'poly' && store.project.chord !== 'single' && m.kind === 'note', at = `${m.slot} ${m.step}`, first = chord && !(lastChord.at === at && now - lastChord.time < 60);
+  // A one-finger chord replaces what is in the step, or on a sampler what its pad has there. Its notes arrive together, so only the first one clears it.
+  const now = performance.now(), chord = m.kind === 'note' && inChord.has(`${track(m.track).id} ${m.note}`), at = `${m.track} ${m.slot} ${m.step} ${type === 'sampler' ? padOf(m.note) : ''}`, first = chord && !(lastChord.at === at && now - lastChord.time < 60);
   if (chord) lastChord = { at, time: now };
-  editPattern(m.track, 'Recording', p => m.kind === 'note' ? first ? P.setChord(p, m.step, [m.note], false) : P.addNote(p, m.step, m.note, limit) : type === 'sampler' ? P.setLength(p, m.step, m.note, m.length) : P.holdNote(p, m.step, m.note, m.length), merge, m.slot);
+  editPattern(m.track, 'Recording', p => m.kind === 'note' ? first ? type === 'sampler' ? inPlace(p, m.step, m.note, limit) : P.setChord(p, m.step, [m.note], false) : P.addNote(p, m.step, m.note, limit) : type === 'sampler' ? P.setLength(p, m.step, m.note, m.length) : P.holdNote(p, m.step, m.note, m.length), merge, m.slot);
 }
 
 // Sound. While recording, moving a knob writes into the variation and leaves the patch alone.
@@ -390,5 +395,5 @@ export function redo() { const label = store.redo(); say(label ? 'Did again' : '
 export function newJam(example = false) {
   const fresh = newProject(example), old = store.project;
   if (example) { fresh.tracks.pop(); for (const s of fresh.scenes) if (s) { s.pick.pop(); s.mutes.pop(); } } // the example has no sounds for the sampler
-  store.change(example ? 'Example jam' : 'New jam', [{ kind: 'project', value: { ...fresh, bpm: old.bpm, swing: old.swing, age: old.age, when: old.when, key: old.key, scale: old.scale, lock: old.lock, chord: old.chord, effects: old.effects, lfos: old.lfos || [] } }]);
+  store.change(example ? 'Example jam' : 'New jam', [{ kind: 'project', value: { ...fresh, bpm: old.bpm, swing: old.swing, age: old.age, when: old.when, key: old.key, scale: old.scale, lock: old.lock, effects: old.effects, lfos: old.lfos || [] } }]);
 }

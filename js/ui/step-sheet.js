@@ -23,19 +23,20 @@ export function stepSheet(i, step, sound, setKnobs) {
   const ghost = h('button', { type: 'button', class: 'flip', onclick: () => { const on = !ghostly(); edit('Ghost', p => on ? P.setHit(P.setLock(p, step, level, box.track(i).patch[level] * GHOST), step, synth ? null : these(), { a: 0 }) : P.clearLocks(p, step, k => k === level)); box.tryStep(i, at); } }, 'Ghost');
   const knobs = h('button', { type: 'button', class: 'strong', onclick: () => { document.dispatchEvent(new Event('close-sheet')); setKnobs(); } }), reset = h('button', { type: 'button', onclick: () => { box.clearLocks(i, at); show(); box.say(`Step ${step + 1}`, 'Knobs reset'); } }, 'Reset its knobs');
   const remove = h('button', { type: 'button', onclick: () => { edit('Remove', p => synth ? P.setChord(p, step, []) : box.withoutHit(i, p, step, sound, these())); document.dispatchEvent(new Event('close-sheet')); } }, 'Remove');
-  const title = h('h2'); let board = null;
-  const two = type === 'poly'; // chords reach over two octaves
+  const title = h('h2'); let board = null, two = false;
+  // One octave, or two rows for a chord that reaches further. An open one can end above the second, which is then a little longer.
+  const rowsFor = all => { const low = Math.floor(Math.min(...all) / 12) * 12, top = Math.max(...all); two = type === 'poly' || top > low + 12; return two ? [[low + 12, Math.max(low + 23, top)], [low, low + 11]] : [[low, low + 12]]; };
   if (synth) {
-    const low = Math.floor(Math.min(...notes().map(x => x.n)) / 12) * 12, only = box.project().lock ? n => allowed(n) || notes().some(x => x.n === n) : null;
-    board = makeKeyboard(two ? [[low + 12, low + 23], [low, low + 11]] : [[low, low + 12]], { slide: false, only, press(n) {
+    const only = box.project().lock ? n => allowed(n) || notes().some(x => x.n === n) : null;
+    board = makeKeyboard(rowsFor(these()), { slide: false, only, press(n) {
       const has = notes().some(x => x.n === n), span = P.spanAt(pattern(), step); if (has && notes().length === 1) return box.say('The last note', 'Remove takes it away');
       edit(has ? 'Remove note' : 'Note', p => P.setSpan(has ? P.removeNote(p, step, n) : P.addNote(p, step, n, TRACKS[type].most), step, span)); if (!has && !box.live.playing) { box.noteOn(i, n); setTimeout(() => box.noteOff(i, n), 200); }
     } });
   }
   const sampler = type === 'sampler', root = sampler ? box.rootOf(i, sound) : 0, keyOf = x => root + pitchOf(x.n);
   if (sampler) { // which notes of the pad play here
-    const low = Math.floor(Math.min(...notes().map(keyOf)) / 12) * 12, only = box.project().lock ? n => allowed(n) || n === root || notes().some(x => keyOf(x) === n) : null;
-    board = makeKeyboard([[low, low + 12]], { slide: false, only, press(k) {
+    const only = box.project().lock ? n => allowed(n) || n === root || notes().some(x => keyOf(x) === n) : null;
+    board = makeKeyboard(rowsFor(notes().map(keyOf)), { slide: false, only, press(k) {
       const n = noteFor(sound, k - root), has = these().includes(n), like = notes()[0]; if (has && notes().length === 1) return box.say('The last note', 'Remove takes it away');
       edit(has ? 'Remove note' : 'Note', p => has ? P.removeNote(p, step, n) : P.setHit(P.addNote(p, step, n, TRACKS[type].most), step, n, { a: like.a, c: like.c, r: like.r, ...(like.l && { l: like.l }) })); if (!has && !box.live.playing) { box.noteOn(i, n); setTimeout(() => box.noteOff(i, n), 300); }
     } });

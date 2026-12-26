@@ -11,8 +11,7 @@ export function makeKeyboard(rows, { press, lift = () => {}, slide = true, only 
     const row = h('div', { class: 'manual' }); let w = 0;
     for (let n = low; n <= high; n++) {
       if (!shown(n)) continue;
-      const black = isBlack(n), key = h('button', { class: black ? 'black' : sharp(n) ? 'white sharp' : 'white', type: 'button', data: { note: n }, 'aria-label': noteName(n) }, black ? '' : label(n));
-      if (key.textContent.length > 5) key.classList.add('tight');
+      const black = isBlack(n), key = h('button', { class: black ? 'black' : sharp(n) ? 'white sharp' : 'white', type: 'button', data: { note: n }, 'aria-label': noteName(n) });
       key.style.left = `${(black ? w - .32 : w) / whites.length * 100}%`; key.style.width = `${(black ? .64 : 1) / whites.length * 100}%`;
       if (!black) w++;
       keys.push([n, key]); row.append(key);
@@ -27,6 +26,9 @@ export function makeKeyboard(rows, { press, lift = () => {}, slide = true, only 
   el.onpointerup = el.onpointercancel = e => { if (fingers.has(e.pointerId)) { move(e.pointerId, null); fingers.delete(e.pointerId); } };
   el.onkeydown = e => { const k = e.target.closest('[data-note]'); if (k && (e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); press(+k.dataset.note); } };
   el.onkeyup = e => { const k = e.target.closest('[data-note]'); if (k && (e.key === 'Enter' || e.key === ' ')) lift(+k.dataset.note); };
+  /* Names the keys, again when what they play has changed. Nothing that sounds is touched. */
+  el.name = by => { for (const [n, k] of keys) { const text = isBlack(n) ? '' : by(n); if (k.textContent !== text) k.textContent = text; k.classList.toggle('tight', text.length > 5); } };
+  el.name(label);
   el.light = notes => { for (const [n, k] of keys) k.classList.toggle('down', notes.has(n)); };
   el.fingersDown = () => [...fingers.values()].filter(n => n !== null).length;
   return el;

@@ -78,7 +78,8 @@ test('grains: sound for as long as they are held, in tune, evenly loud, and can 
 });
 test('pads can cut themselves or each other off', () => {
   const long = mono(sine(200, 2)), sounding = s => s.voices.filter(v => v.pad >= 0).length; let s = setup(long); s.noteOn(0); s.noteOn(noteFor(0, 7)); run(s, .1); assert.equal(sounding(s), 2);
-  s = setup(long, { cut: 1 }); s.noteOn(0); s.noteOn(noteFor(0, 7)); run(s, .1); assert.equal(sounding(s), 1);
+  s = setup(long, { cut: 1 }); s.noteOn(0); run(s, .05); s.noteOn(noteFor(0, 7)); run(s, .1); assert.equal(sounding(s), 1);
+  run(s, .1); for (const k of [0, 3, 7]) s.noteOn(noteFor(0, k)); run(s, .1); assert.equal(sounding(s), 3, 'the notes of one chord stay together'); s.noteOn(noteFor(0, 5)); run(s, .1); assert.equal(sounding(s), 1, 'and make way for what comes next');
   s = new Sampler(SR); s.assign([long, long, long]); s.set('pad1.cut', 2); s.set('pad2.cut', 2); for (const n of [0, 2, 1]) s.noteOn(n); run(s, .1); assert.deepEqual(s.voices.filter(v => v.pad >= 0).map(v => v.pad).sort(), [1, 2]);
 });
 test('every way of playing survives its extremes', () => { for (const way of [STRETCH, GRAINS]) for (const v of [0, 1]) for (const tune of [-1, 1]) for (const back of [0, 1]) for (const mode of [0, 2]) { const s = setup(mono(sine(400, .2)), { way, start: v / 2, end: .5 + v / 2000, pace: tune, fit: v * 5, mode, back, tune, place: v, travel: v, size: v, dense: v, scatter: v, width: v, sparkle: v, atk: v * .3, rel: v * .3 }); s.set('bend', tune); for (const n of [0, 36, -36]) s.noteOn(noteFor(0, n), 1); assert.ok(run(s, .3)[0].every(Number.isFinite)); s.allNotesOff(); run(s, 1.5); assert.ok(loudest(run(s, .1)[0]) < 1e-3, `${way} ${v} ${tune} ${back} ${mode}`); } });

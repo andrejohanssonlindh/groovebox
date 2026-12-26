@@ -12,13 +12,14 @@ export const SCALES = {
 export const CHORDS = { single: { name: 'Notes', steps: [0] }, triad: { name: 'Triad', steps: [0, 2, 4] }, seventh: { name: '7th', steps: [0, 2, 4, 6] }, ninth: { name: '9th', steps: [0, 2, 6, 8] }, sus: { name: 'Sus', steps: [0, 3, 4] }, open: { name: 'Open', steps: [0, 4, 9] } };
 
 export const inScale = (n, key, scale) => SCALES[scale].notes.includes(((n - key) % 12 + 12) % 12);
-/* The chord on a note, built from the notes of the key. On a note outside the key it is built upwards from there. */
-export function chordOn(n, kind, key, scale) {
+/* The chord on a note, built from the notes of the key. On a note outside the key it is built upwards from there.
+   With fewer voices than notes, the third note goes first: the root, the note above it and the top one say the most. */
+export function chordOn(n, kind, key, scale, voices = 4) {
   const S = SCALES[scale], full = S.chords || S.notes, ladder = [n]; for (let x = n + 1; ladder.length < 11; x++) if (full.includes(((x - key) % 12 + 12) % 12)) ladder.push(x);
-  let notes = CHORDS[kind].steps.map(s => ladder[s]); while (notes.at(-1) > 120) notes = notes.map(x => x - 12); return notes;
+  let notes = CHORDS[kind].steps.map(s => ladder[s]); while (notes.length > voices) notes.splice(Math.min(2, notes.length - 1), 1); while (notes.at(-1) > 120) notes = notes.map(x => x - 12); return notes;
 }
 
-const SHAPES = { '0 4 7': '', '0 3 7': 'm', '0 3 6': '°', '0 4 8': '+', '0 5 7': 'sus4', '0 2 7': 'sus2', '0 4 7 11': 'maj7', '0 4 7 10': '7', '0 3 7 10': 'm7', '0 3 6 10': 'm7♭5', '0 3 7 11': 'mM7', '0 3 6 9': '°7', '0 2 3 10': 'm9', '0 2 4 11': 'maj9', '0 2 4 10': '9', '0 1 3 10': 'm7♭9', '0 1 4 10': '7♭9', '0 2 3 11': 'mM9', '0 7': '5' };
+const SHAPES = { '0 4 7': '', '0 3 7': 'm', '0 3 6': '°', '0 4 8': '+', '0 5 7': 'sus4', '0 2 7': 'sus2', '0 4 7 11': 'maj7', '0 4 7 10': '7', '0 3 7 10': 'm7', '0 3 6 10': 'm7♭5', '0 3 7 11': 'mM7', '0 3 6 9': '°7', '0 2 3 10': 'm9', '0 2 4 11': 'maj9', '0 2 4 10': '9', '0 1 3 10': 'm7♭9', '0 1 4 10': '7♭9', '0 2 3 11': 'mM9', '0 7': '5', '0 3 10': 'm7', '0 4 10': '7', '0 4 11': 'maj7', '0 3 11': 'mM7', '0 2 3': 'madd9', '0 2 4': 'add9' };
 /* The name of a chord, or null when it has no common one. The lowest note is tried as the root first. */
 export function chordName(notes) {
   if (notes.length < 2) return null;

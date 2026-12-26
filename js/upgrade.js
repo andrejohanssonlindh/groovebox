@@ -1,7 +1,7 @@
 /* Brings a saved jam up to date, one version at a time, as the format changes.
    Returns null for anything this version cannot read. */
 import { PADS, TAPE } from '../audio/instruments/sampler.js';
-import { defaultsFor, EFFECT_DEFAULTS, makeTrack, MIX_DEFAULTS, pipesOf, unshaped } from './patches.js';
+import { chordAtFirst, defaultsFor, EFFECT_DEFAULTS, makeTrack, MIX_DEFAULTS, pipesOf, unshaped } from './patches.js';
 import { isEmpty, SLOTS } from './patterns.js';
 import { makeId } from './sampling.js';
 
@@ -37,5 +37,8 @@ export function upgrade(saved) {
   if (project?.effects) project = { ...project, effects: { ...EFFECT_DEFAULTS, ...project.effects } };
   if (project?.tracks?.some(t => t && t.glitch === undefined)) project = { ...project, tracks: project.tracks.map(t => t && { glitch: 0, ...t }) };
   if (project?.tracks?.some(t => t?.type === 'fold' && t.patch && t.patch.wav === undefined)) project = { ...project, tracks: project.tracks.map(t => t?.type === 'fold' ? { ...t, patch: { wav: 0, ...t.patch } } : t) };
+  // What one finger plays was one setting for the whole jam, and only Kör heeded it. Now each track has its own.
+  if (project?.tracks?.some(t => t && !t.chord && chordAtFirst(t.type))) project = { ...project, tracks: project.tracks.map(t => t && !t.chord && chordAtFirst(t.type) ? { ...t, chord: t.type === 'poly' && project.chord || chordAtFirst(t.type) } : t) };
+  if (project && 'chord' in project) { const { chord, ...rest } = project; project = rest; }
   return project ? { ...saved, project } : null;
 }

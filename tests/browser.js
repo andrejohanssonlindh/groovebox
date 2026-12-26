@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { extname } from 'node:path';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const only = process.argv[2]; // a size such as 412x760, or "app"; everything when left out. After a size: "dark"
+const only = process.argv[2]; // a size such as 412x760, or "waves", "chords" or "app"; everything when left out. After a size: "dark"
 const root = new URL('../', import.meta.url).pathname, shots = process.env.SHOTS;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 let swSuffix = '';
@@ -291,10 +291,48 @@ async function theApp() {
   await page.waitForFunction(() => /-next/.test(document.getElementById('version').textContent)); assert.deepEqual(errors, []); console.log('ok update');
 }
 
+// One finger plays chords, on every instrument with several voices, each track in its own way
+async function theChords(width, height, colorScheme = 'light') {
+  const size = `${width}x${height}${colorScheme === 'dark' ? '-dark' : ''}`, context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, colorScheme }), page = await context.newPage(), errors = [];
+  page.on('pageerror', e => { errors.push(e.message); console.log('page error:', e.stack); }); await page.goto(url); await page.click('#power'); await page.waitForSelector('#start', { state: 'hidden' });
+  const add = async (name, how) => { if (await page.locator('.chips .more').isVisible()) await page.locator('.chips .more').click(); await page.locator('.picker section', { hasText: name }).getByText(how, { exact: true }).click(); };
+  const steps = page.locator('.step'), of = async i => (await live(page)).project.tracks[i], written = async (i, k) => (await of(i)).variations[0]?.steps[k].notes.map(n => n.n) || [], key = n => page.locator(`.surface [data-note="${n}"]`);
+  const pick = async name => { await page.locator('.keyname').click(); await page.getByRole('radio', { name, exact: true }).click(); await page.click('#sheet-close'); }, set = (i, name, v) => page.evaluate(async ([i, name, v]) => (await import('./js/box.js')).setControl(i, name, v), [i, name, v]);
+  await page.locator('.picker section', { hasText: 'Veck' }).getByText('Empty', { exact: true }).click(); await waitLive(page, s => s.project.tracks.length === 1, 'Veck'); await add('Kör', 'Empty'); await add('Glöd', 'Empty'); await add('Sampler', 'Add'); await add('Plåt', 'Empty');
+  await page.locator('.keyname').click(); assert.equal(await page.getByText('One finger plays').count(), 0, 'Plåt has one voice'); await page.click('#sheet-close');
+
+  // Veck starts with notes and changes on its own
+  await track(page, 0).click(); await key(57).click(); await steps.nth(0).click(); assert.deepEqual(await written(0, 0), [57]);
+  await pick('7th'); await page.locator('.keyname').click(); await fits(page, `${size}-chords-sheet`); await page.click('#sheet-close'); await key(57).click(); await steps.nth(2).click(); assert.deepEqual(await written(0, 2), [57, 60, 64, 67]); assert.equal(await steps.nth(2).locator('b').textContent(), 'Am7'); await fits(page, `${size}-chords-veck`);
+  assert.equal((await of(1)).chord, 'triad', 'Kör keeps its own'); await press(page, steps.nth(2), 600); await page.mouse.up(); await fits(page, `${size}-chords-step`); await page.click('#sheet-close');
+  // With one voice it plays notes, and a held chord goes on while the page changes
+  await page.getByRole('button', { name: 'Hold', exact: true }).click(); await key(57).click(); for (const n of [57, 60, 64, 67]) if (await key(n).count()) assert.ok(await key(n).evaluate(e => e.classList.contains('down')), `${n} is lit`);
+  await set(0, 'one', 1); assert.ok(await key(57).evaluate(e => e.classList.contains('down')), 'still held'); assert.match(await page.locator('.keyname').textContent(), /^A minor$/); await page.locator('.keyname').click(); await fits(page, `${size}-chords-one`); await page.click('#sheet-close');
+  await key(57).click(); await key(59).click(); await steps.nth(4).click(); assert.deepEqual(await written(0, 4), [59]); await key(59).click(); await set(0, 'one', 0); assert.match(await page.locator('.keyname').textContent(), /7th$/);
+  await page.getByRole('button', { name: 'Hold', exact: true }).click();
+
+  // Glöd has three voices, when they are apart
+  await track(page, 2).click(); assert.match(await page.locator('.keyname').textContent(), /^A minor$/); await pick('7th'); await key(45).click(); await steps.nth(0).click(); assert.deepEqual(await written(2, 0), [45]);
+  await set(2, 'mode', 0); await key(45).click(); await steps.nth(1).click(); assert.deepEqual(await written(2, 1), [45, 48, 55]); assert.equal(await steps.nth(1).locator('b').textContent(), 'Am7');
+
+  // A pad on keys, by hand and recorded. A chord takes the place of what its pad has in the step, and leaves the other pads alone
+  await track(page, 3).click(); await page.locator('.pad').nth(0).click(); await page.locator('#sheet input[type=file]').setInputFiles({ name: 'Teaspoon.wav', mimeType: 'audio/wav', buffer: tapping() }); await waitLive(page, s => s.project.tracks[3].samples[0], 'file on a pad');
+  await page.locator('.show', { hasText: 'Keys' }).click(); await pick('Triad'); await page.locator('.keyname').click(); await page.getByText('Show only the notes in the key').click(); await page.click('#sheet-close'); await fits(page, `${size}-chords-sampler`);
+  const keys = page.locator('.surface .keyboard .white'); await keys.nth(2).click(); await steps.nth(0).click(); let notes = await written(3, 0); assert.equal(notes.length, 3); assert.ok(notes.every(n => n % 12 === 0)); assert.equal(await steps.nth(0).locator('b').textContent(), await keys.nth(2).textContent());
+  await page.evaluate(async () => { const box = await import('./js/box.js'), P = await import('./js/patterns.js'); box.editPattern(3, 'Fill', p => { for (let k = 0; k < 16; k++) for (const n of [0, 1]) p = P.addNote(p, k, n); return p; }); });
+  await page.click('#record'); await waitLive(page, s => s.playing && s.step >= 3 && s.step < 12, 'records'); await keys.nth(3).click(); await page.waitForTimeout(300); const { project } = await live(page), took = project.tracks[3].variations[0].steps.slice(1).filter(s => s.notes.filter(n => n.n % 12 === 0).length === 3);
+  assert.equal(took.length, 1, `one step has the chord: ${JSON.stringify(project.tracks[3].variations[0].steps.map(s => s.notes.map(n => n.n)))}`); assert.ok(!took[0].notes.some(n => n.n === 0) || project.tracks[3].variations[0].steps[0].notes.length, 'in place of the note'); assert.ok(took[0].notes.some(n => n.n === 1), 'the other pad stays');
+  await press(page, keys.nth(2), 150); assert.ok(await peak(page) > .02, 'and it sounds'); await page.mouse.up(); assert.ok((await live(page)).playing);
+  // Highest up, where a pad can go no higher, a chord still has all its notes
+  for (let k = 0; k < 8; k++) await page.getByRole('button', { name: 'Octave up' }).click(); await page.click('#playing'); await keys.nth(0).click();
+  assert.deepEqual(errors, []); await context.close(); console.log(`ok chords ${size}`);
+}
+
 try {
   // Each part has its own page and storage, so they can run side by side; the last one changes what the server sends
   await Promise.all([[412, 760], [412, 891], [891, 350]].filter(([w, height]) => !only || only === `${w}x${height}`).map(([w, height]) => atSize(w, height, process.argv[3])));
   if (!only || only === 'waves') await Promise.all([[412, 760], [412, 891], [891, 350]].map(([w, h]) => theWaves(w, h, process.argv[3])));
+  if (!only || only === 'chords') await Promise.all([[412, 760], [412, 891], [891, 350]].map(([w, h]) => theChords(w, h, process.argv[3])));
   if (!only || only === 'app') await theApp();
   assert.deepEqual(problems, [], 'everything fits');
 } finally { await browser.close(); server.close(); }

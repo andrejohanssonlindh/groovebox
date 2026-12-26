@@ -391,6 +391,9 @@ Song timeline, cloud sync, sharing between users, plugin formats, more than five
 | 2026-12-26 | Every wave selector has one more step, for designed waves. Letting go there opens a small overlay with names and pictures; holding a selector goes there at once. That covers the oscillators and wobble of Glöd, both waves of Kör, a new Wave on Plåt, and every LFO |
 | 2026-12-26 | Designed waves belong to the phone, not to one jam, at most 60. A backup brings them along, and one that differs from the phone's own comes in beside it. Changing a saved wave changes it wherever it is used. Where a wave was removed, the instrument's first wave plays until undo or another choice |
 | 2026-12-26 | In a sound a wave knob is a number: below 1000 a built-in wave, from 1000 the id of a designed one. The page works out 18 versions with fewer and fewer harmonics, so that high notes stay clean, and the engine only reads them |
+| 2026-12-26 | One finger can play chords on every instrument that sounds several notes at once: Kör, Veck, Glöd with Voices on Poly or Poly ring, and the sampler on Keys. Plåt has one voice and drums have no notes, so they do without |
+| 2026-12-26 | What one finger plays belongs to each track, so a pad can play chords beside a bass that plays notes. The key stays shared. New tracks start with notes, except Kör, and older jams keep what they had |
+| 2026-12-26 | A sound with one voice plays single notes, and has its chords back when the voices are. With three voices a 7th or 9th leaves out the fifth or seventh. On a sampler a recorded chord replaces only the notes of its own pad, and the notes of one chord do not cut each other off |
 
 ---
 
