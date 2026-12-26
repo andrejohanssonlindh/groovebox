@@ -1,6 +1,7 @@
 /* Turning a capture or a jam into a file, and reading a jam back. */
 import { MOST_LFOS, parentOf, SHAPES, TIMES } from '../audio/lfo.js';
-import { canFollow, canLock, canWave, controlOf, CONTROLS, EFFECTS, TRACKS } from './controls.js';
+import { canFollow, canLock, canWave, controlOf, CONTROLS, EFFECTS, settingsOf, TRACKS } from './controls.js';
+import { OWN } from '../audio/own.js';
 import { defaultsFor, FACTORY, makeTrack, MOST_TRACKS, newProject } from './patches.js';
 import { CHORDS, SCALES } from './harmony.js';
 import { SLOTS } from './patterns.js';
@@ -62,6 +63,11 @@ const patchOf = (given, type, waves) => fields(given, defaultsFor(type), k => CO
 const lfosOf = (given, type, waves) => (Array.isArray(given) ? given : []).filter((l, i, all) => typeof l?.to === 'string' && canWave(type, l.to) && all.findIndex(x => x?.to === l.to) === i).slice(0, MOST_LFOS)
   .filter((l, i, all) => { for (let up = parentOf(l.to); up; up = parentOf(up)) if (!all.some(x => x.to === up)) return false; return true; }) // one that moves an LFO goes with it
   .map(l => ({ to: l.to, shape: l.shape >= FIRST ? waves.has(l.shape) ? l.shape : 0 : whole(l.shape, 0, SHAPES.length - 1, 0), rate: number(l.rate, 0, 1, .5), ...(TIMES.includes(l.times) && { times: l.times }), depth: number(l.depth, 0, 1, 0), sync: !!l.sync, again: !!l.again, ...(l.key && canFollow(type) && { key: true }) }));
+/* The effects a track has to itself, and their settings, as far as it ever had them */
+function ownOf(s, shared, base) {
+  const own = OWN.filter(u => Array.isArray(s.own) && s.own.includes(u)), fx = {}; for (const u of OWN) if (own.includes(u) || settingsOf(u).some(k => Number.isFinite(s.fx?.[k]))) for (const k of settingsOf(u)) { const { low, high, kind } = EFFECTS[k], v = number(s.fx?.[k], low, high, number(shared?.[k], low, high, base[k])); fx[k] = kind === 'knob' ? v : Math.round(v); }
+  return Object.keys(fx).length ? { own, fx } : {};
+}
 const name = v => String(v ?? 'Sound').slice(0, 24);
 
 /* Reads a backup and rebuilds it from known parts only, so a damaged or strange file can never upset the box.
@@ -82,6 +88,7 @@ export function readBackup(buffer) {
       const t = makeTrack(s.type, n), { level, pan, drive, duck, delay, reverb, glitch } = t;
       return { ...t, ...fields(s, { level, pan, drive, duck, delay, reverb, glitch }, () => null), colour: whole(s.colour, 0, MOST_TRACKS - 1, n), id: /^[a-z0-9]{8,40}$/.test(s.id) && given.findIndex(x => x.id === s.id) === n ? s.id : t.id,
         patch: patchOf(s.patch, t.type, ids), patchName: name(s.patchName), lfos: lfosOf(s.lfos, t.type, ids), muted: !!s.muted, solo: !!s.solo, slot: whole(s.slot, 0, SLOTS - 1, 0), variations: t.variations.map((_, i) => pattern(s.variations?.[i], t.type, ids)),
+        ...ownOf(s, g.effects, base.effects),
         ...(t.chord && { chord: Object.hasOwn(CHORDS, String(s.chord)) ? s.chord : t.chord }),
         ...(t.samples && { samples: t.samples.map((_, i) => { const x = s.samples?.[i]; return x && sounds.has(x.id) ? { id: x.id, name: name(x.name) } : null; }) }) };
     }),

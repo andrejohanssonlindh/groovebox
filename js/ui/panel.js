@@ -6,6 +6,8 @@ import { choices, h, pressed, tapOrHold } from './dom.js';
 import { makeKnob } from './knob.js';
 import { laneSheet } from './lane.js';
 import { lfoPicker, lfoSheet } from './lfo-sheet.js';
+import { onlyWhen } from './effect-parts.js';
+import { makeOwnEffects, OWN_UNITS } from './own-effects.js';
 import { makePadEditor, WAYS } from './pad-editor.js';
 import { FIRST } from '../../audio/waves.js';
 import { openPicker } from './wave-picker.js';
@@ -48,13 +50,16 @@ export function makePanel(i, chosen, openSheet) {
     if (c.kind === 'knob') el = makeKnob({ ...c, get: value, set, reset: () => { back(); return null; }, end: heard, hold: back, say: box.say });
     else if (c.own) el = waveControl(k, c, () => Math.round(value()), v => { set(v); heard(); }, back);
     else {
-      const flips = c.kind === 'switch', text = h('b'), next = () => { const v = (Math.round(value()) + 1) % (flips ? 2 : c.options.length); set(v); box.say(c.label, c.read(v)); heard(); };
+      const flips = c.kind === 'switch', text = h('b'), next = () => { const v = c.order ? c.order[(c.order.indexOf(Math.round(value())) + 1) % c.order.length] : (Math.round(value()) + 1) % (flips ? 2 : c.options.length); set(v); box.say(c.label, c.read(v)); heard(); };
       el = h('button', { type: 'button', class: flips ? 'flip' : 'pick' }, flips ? short(c.label) : [h('span', {}, short(c.label)), text]); tapOrHold(el, { tap: next, hold: back, ms: 480 }); el.show = () => { if (flips) pressed(el, value()); else text.textContent = c.read(Math.round(value())); };
     }
     el.control = k; parts.push(el); return el;
   }
   const section = (title, items, most = 6) => { const g = h('div', { class: 'panel' }, items); g.style.setProperty('--cols', Math.min(most, Math.max(5, items.length))); return h('section', {}, h('h3', {}, title), g); };
   const mix = () => section(type === 'drums' ? 'All drums' : 'In the mix', Object.keys(MIX_CONTROLS).filter(name => controlOf(type, name)).map(name => { if (chosen.at) return stepControl(name); const k = name.slice(4), el = makeKnob({ ...MIX_CONTROLS[name], get: () => box.track(i)[k], set: v => box.setMix(i, { [k]: v }), reset: () => MIX_DEFAULTS[type][k], hold: holdFor(name), say: box.say }); el.control = name; parts.push(el); return el; }));
+  const effects = makeOwnEffects(i, openSheet);
+  /* For one step, the settings of the effects that are the track's own */
+  const stepEffects = () => { const at = () => Object.fromEntries(['delay.way'].map(k => [k, Math.round(box.stepValue(i, chosen.at, `fx.${k}`))])); return OWN_UNITS.filter(([key]) => box.hasOwn(i, key)).map(([key, title, , names]) => section(`Its own ${title.toLowerCase()}`, names.map(k => onlyWhen(k, stepControl(`fx.${k}`), at, () => box.track(i).own)))); };
   const editor = type === 'sampler' ? makePadEditor(i, openSheet, control, () => chosen.sound) : null;
   /* For one step, picking the character that the drum has anyway gives it back to the track */
   const character = (k, sound) => {
@@ -80,12 +85,12 @@ export function makePanel(i, chosen, openSheet) {
   // The LFOs on this track, in the same manner as recorded movement below
   const lfoList = h('div', { class: 'chips' }), waved = h('section', { class: 'moved' }, h('h3', {}, 'LFOs'), lfoList), nameOf = k => box.lfoTarget(i, k);
   const showLfos = () => {
-    const names = box.track(i).lfos.map(l => l.to), key = names.join(); if (key === waves) return; waves = key; waved.hidden = !names.length || !!chosen.at;
-    lfoList.replaceChildren(...names.map((k, n) => h('div', {}, h('button', { type: 'button', 'aria-label': `Change LFO on ${nameOf(k)}`, onclick: () => openSheet(lfoSheet(i, k, openSheet)) }, `${n + 1} ${nameOf(k)}`), h('button', { type: 'button', class: 'drop', 'aria-label': `Remove LFO on ${nameOf(k)}`, onclick: () => { const was = nameOf(k); box.setLfo(i, k, null); box.say('LFO removed', was); } }, '×'))));
+    const names = box.track(i).lfos.map(l => l.to).filter(k => !box.isIdle(i, k)), key = names.join(); if (key === waves) return; waves = key; waved.hidden = !names.length || !!chosen.at;
+    lfoList.replaceChildren(...names.map(k => h('div', {}, h('button', { type: 'button', 'aria-label': `Change LFO on ${nameOf(k)}`, onclick: () => openSheet(lfoSheet(i, k, openSheet)) }, `${box.lfoNumber(i, k)} ${nameOf(k)}`), h('button', { type: 'button', class: 'drop', 'aria-label': `Remove LFO on ${nameOf(k)}`, onclick: () => { const was = nameOf(k); box.setLfo(i, k, null); box.say('LFO removed', was); } }, '×'))));
   };
   const addLfo = h('section', {}, h('h3', {}, 'Hold any knob to give it an LFO, or'), h('button', { type: 'button', onclick: () => openSheet(lfoPicker(i, chosen.sound, openSheet)) }, 'Choose a knob for an LFO'));
   /* A dot beside a knob shows where its LFO has it */
-  const wave = () => { const now = box.live.waves?.[i]; parts.forEach(p => p.wave?.(now && box.lfoOf(i, p.control) ? now[p.control] ?? null : null)); };
+  const wave = () => { const now = box.live.waves?.[i]; parts.forEach(p => p.wave?.(now && box.lfoOf(i, p.control) ? now[p.control] ?? null : null)); if (!chosen.at) effects.wave(now); };
 
   // Recorded movement: what there is, and a way to take it off
   const list = h('div', { class: 'chips' }), moved = h('section', { class: 'moved' }, h('h3', {}, 'Recorded movement'), list);
@@ -95,10 +100,10 @@ export function makePanel(i, chosen, openSheet) {
     parts.forEach(p => p.classList.toggle('moves', names.includes(p.control)));
   };
   const el = h('div', { class: 'knoblist' });
-  const show = () => { parts.forEach(p => p.show()); if (!chosen.at) editor?.show(); showMoves(); showLfos(); wave(); const own = chosen.at && box.stepAt(i, chosen.at)?.k || {}; parts.forEach(p => p.classList.toggle('own', p.control in own)); };
+  const show = () => { parts.forEach(p => p.show()); if (!chosen.at) { editor?.show(); effects.show(); } showMoves(); showLfos(); wave(); const own = chosen.at && box.stepAt(i, chosen.at)?.k || {}; parts.forEach(p => p.classList.toggle('own', p.control in own)); };
   function build() {
     parts = []; moves = waves = null; if (!chosen.at) editor?.build();
-    el.replaceChildren(waved, moved, ...(type === 'drums' ? drum() : editor ? chosen.at ? padStep() : [editor.el] : SECTIONS[type].map(([title, ...names]) => section(title, names.map(control)))), ...(chosen.at && type === 'drums' ? [] : [mix()]), ...(chosen.at ? [] : [addLfo])); show();
+    el.replaceChildren(waved, moved, ...(type === 'drums' ? drum() : editor ? chosen.at ? padStep() : [editor.el] : SECTIONS[type].map(([title, ...names]) => section(title, names.map(control)))), ...(chosen.at && type === 'drums' ? [] : [mix()]), ...(chosen.at ? type === 'drums' ? [] : stepEffects() : [effects.el, addLfo])); show();
   }
   build();
   return { el, build, show, wave, busy: () => !!el.querySelector('.held'), update(what) { if (what === 'pads' || (what === 'patch' && !chosen.at && editor?.stale()) || (what === 'variation' && stale())) build(); else if (['step', 'patch', 'lfos', 'mix', 'slot', 'variation', 'clock', 'waves'].includes(what)) show(); } };

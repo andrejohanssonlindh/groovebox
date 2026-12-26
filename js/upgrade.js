@@ -34,6 +34,7 @@ export function upgrade(saved) {
   while (project && project.version !== LATEST) project = STEPS[project.version]?.(project);
   if (project?.tracks?.some(t => t && !t.lfos)) project = { ...project, tracks: project.tracks.map(t => t && { lfos: [], ...t }) }; // jams from before LFOs simply have none
   // Settings that came later without changing the format start where they do nothing
+  if (project?.tracks?.some(t => t?.own?.length)) project = { ...project, tracks: project.tracks.map(t => t?.own?.length ? { ...t, fx: { ...Object.fromEntries(Object.entries(EFFECT_DEFAULTS).filter(([k]) => t.own.includes(k.split('.')[0]))), ...t.fx } } : t) };
   if (project?.effects) project = { ...project, effects: { ...EFFECT_DEFAULTS, ...project.effects } };
   if (project?.tracks?.some(t => t && t.glitch === undefined)) project = { ...project, tracks: project.tracks.map(t => t && { glitch: 0, ...t }) };
   if (project?.tracks?.some(t => t?.type === 'fold' && t.patch && t.patch.wav === undefined)) project = { ...project, tracks: project.tracks.map(t => t?.type === 'fold' ? { ...t, patch: { wav: 0, ...t.patch } } : t) };

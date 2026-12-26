@@ -394,6 +394,9 @@ Song timeline, cloud sync, sharing between users, plugin formats, more than five
 | 2026-12-26 | One finger can play chords on every instrument that sounds several notes at once: Kör, Veck, Glöd with Voices on Poly or Poly ring, and the sampler on Keys. Plåt has one voice and drums have no notes, so they do without |
 | 2026-12-26 | What one finger plays belongs to each track, so a pad can play chords beside a bass that plays notes. The key stays shared. New tracks start with notes, except Kör, and older jams keep what they had |
 | 2026-12-26 | A sound with one voice plays single notes, and has its chords back when the voices are. With three voices a 7th or 9th leaves out the fifth or seventh. On a sampler a recorded chord replaces only the notes of its own pad, and the notes of one chord do not cut each other off |
+| 2026-12-26 | A track can have its own Echo, Reverb, Glitch, Drive and Duck, chosen on its page: "As on Mix" or "Its own". Its own starts as the one on Mix is at that moment, and keeps its settings while it is not used. Glue, Tape and Age stay shared, as they work on the whole mix at once |
+| 2026-12-26 | LFOs and single steps reach a track's own effect settings, but steps on a drum track do not. On Mix the amount of such a track says "its own" |
+| 2026-12-26 | An effect that has gone quiet is not worked out. Measured in Node, 8 tracks with all five effects of their own and spring reverbs cost about twice as much as 8 tracks sharing them, roughly 9 more Glöds. A removed track's echoes ring out |
 
 ---
 

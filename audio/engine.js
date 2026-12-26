@@ -12,12 +12,13 @@ import { CHUNK, Sequencer } from './sequencer.js';
 import { Recorder } from './recorder.js';
 import { StressRig } from './stress-rig.js';
 import { Bus } from './effects/bus.js';
-import { duckTime, stayTime } from './effects/duck.js';
+import { Ducker } from './effects/duck.js';
 import { Shaper } from './effects/drive.js';
 import { Glitch } from './effects/glitch.js';
 import { TapeDelay } from './effects/delay.js';
 import { Performance } from './effects/performance.js';
 import { Reverb } from './effects/reverb.js';
+import { OwnEffects } from './own.js';
 import { FIRST, Tryout, Waves } from './waves.js';
 
 const INSTRUMENTS = { drums: Drums, glod: Glod, fold: Fold, poly: Poly, sampler: Sampler, veck: Veck };
@@ -25,10 +26,11 @@ const KICK = 0;
 const sat = x => x > 3 ? 1 : x < -3 ? -1 : x * (27 + x * x) / (27 + 9 * x * x);
 const MIX = ['level', 'pan', 'drive', 'duck', 'delay', 'reverb', 'glitch'];
 
+const IN_OWN = 'fx.'; // and those of effects that are the track's own by these
 const IN_MIX = 'mix.', MIX_NAMES = Object.fromEntries(MIX.map(k => [k, IN_MIX + k])); // the mix knobs go by these names beside the instrument's own
 // Which knobs belong to a note: those of its drum or pad. On a synth all of them do.
 const GROUPS = { drums: SOUNDS.map(s => `${s}.`), sampler: Array.from({ length: PADS }, (_, i) => `pad${i + 1}.`) };
-const belongs = (name, group) => group === null || name.startsWith(group) || name.startsWith(IN_MIX);
+const belongs = (name, group) => group === null || name.startsWith(group) || name.startsWith(IN_MIX) || name.startsWith(IN_OWN);
 
 const FADE = 300; // chunks a removed track gets to fade out, about a tenth of a second
 
@@ -48,7 +50,7 @@ class Track extends Knobs {
     super(); this.type = type; this.id = id; this.left = FADE; this.samples = [];
     this.instrument = new INSTRUMENTS[type](sampleRate); this.instrument.waves = waves;
     // What the mix is told, and the same values gliding after it, once for the track or once for each of its sounds
-    this.mix = { level: .8, pan: .5, drive: 0, duck: 0, delay: 0, reverb: 0, glitch: 0 }; this.peak = 0;
+    this.mix = { level: .8, pan: .5, drive: 0, duck: 0, delay: 0, reverb: 0, glitch: 0 }; this.peak = 0; this.own = new OwnEffects(sampleRate);
     this.strips = Array.from({ length: this.instrument.pipes?.length || 1 }, () => ({ now: { ...this.mix }, warm: 0, warmR: 0, left: new Shaper(), right: new Shaper() }));
     this.groups = GROUPS[type] || null; this.quick = { level: null, pan: null };
   }
@@ -65,7 +67,7 @@ export class Engine {
     this.parts = Array.from({ length: blockSize / CHUNK }, (_, i) => this.buf.subarray(i * CHUNK, (i + 1) * CHUNK));
     this.right = new Float32Array(CHUNK); // second channel of a stereo instrument
     this.designed = new Waves(); this.tryout = new Tryout(sampleRate); // designed waves, and the one in the designer
-    this.tracks = types.map((t, i) => new Track(t, sampleRate, `${i}`, this.designed)); this.leaving = []; this.rev = 0;
+    this.tracks = types.map((t, i) => new Track(t, sampleRate, `${i}`, this.designed)); this.leaving = []; this.tails = []; this.rev = 0;
     this.box = new Knobs(); this.samples = new Map(); this.hush = 0; this.hushS = 0;
     this.limiter = new Limiter(sampleRate);
     this.rig = null;
@@ -74,9 +76,9 @@ export class Engine {
     this.echoL = chunk(); this.echoR = chunk(); this.roomL = chunk(); this.roomR = chunk(); this.cutL = chunk(); this.cutR = chunk();
     this.delay = new TapeDelay(sampleRate); this.reverb = new Reverb(sampleRate); this.bus = new Bus(sampleRate); this.performance = new Performance(sampleRate);
     this.glitch = new Glitch(sampleRate); this.glitch.often = 0; this.grab = new Glitch(sampleRate); this.grab.often = 0; // one for the tracks that are sent there, one for the whole mix under a finger
-    this.glitchEcho = 0; this.glitchEchoS = 0; this.driveKind = 0; this.driveNext = 0; this.driveOn = 1; this.driveTone = 0; this.driveToneS = 0; this.shade = 1 - Math.exp(-2 * Math.PI * 1300 / sampleRate);
+    this.glitchEcho = 0; this.glitchEchoS = 0; this.drive = { kind: 0, tone: 0 }; this.shade = 1 - Math.exp(-2 * Math.PI * 1300 / sampleRate);
     this.age = .4; this.position = 0; // in steps, for the LFOs; it runs on when the music stands still
-    this.kick = 0; this.dip = 0; this.kickFall = .9982; this.duckFrom = 0; this.duckStay = 0; this.stay = 0; this.duckWet = 0; this.beat = -1; // set by each kick, followed by ducking
+    this.ducker = new Ducker(sampleRate); this.beat = -1;
     this.goal = { level: 0, pan: 0, drive: 0, duck: 0, delay: 0, reverb: 0, glitch: 0 };
     this.throwing = 0; this.throwS = 0; this.dropping = 0; this.dropS = 0;
     this.plain = 0; this.plainS = 0;           // 1 plays the mix without any effects, for comparing
@@ -99,6 +101,8 @@ export class Engine {
     this.seq.tracks.forEach((t, k) => { t.overlap = types[k] === 'sampler'; });
   }
 
+  get dip() { return this.ducker.dip; }
+
   reportStep() {
     const p = this.place, q = this.seq; p.rev = this.event.rev = this.rev; p.playing = q.playing; p.step = q.step; p.scene = q.scene;
     q.tracks.forEach((t, i) => { p.slots[i] = t.slot; p.queued[i] = t.queued; p.steps[i] = q.step < 0 ? -1 : q.place(t); p.borrowed[i] = t.borrowing; });
@@ -115,7 +119,7 @@ export class Engine {
     const p = this.place; this.rev = rev; p.slots = list.map(() => 0); p.queued = list.map(() => -1); p.steps = list.map(() => 0); p.borrowed = list.map(() => false);
     this.setTempo(); this.forgetSamples(); this.reportStep();
   }
-  setTempo() { this.delay.setTempo(this.seq.bpm); for (const t of this.tracks) t.instrument.setTempo?.(this.seq.bpm); }
+  setTempo() { this.delay.setTempo(this.seq.bpm); for (const t of this.tracks) { t.instrument.setTempo?.(this.seq.bpm); t.own.setTempo(this.seq.bpm); } }
   forgetSamples() { for (const id of this.samples.keys()) if (!this.tracks.some(t => t.samples.includes(id))) this.samples.delete(id); }
 
   message(m) {
@@ -133,6 +137,7 @@ export class Engine {
       case 'bend': track.instrument.set('bend', m.value); break;
       case 'grab': if (m.on) track.grabbed.add(m.name); else track.grabbed.delete(m.name); track.touched.delete(m.name); this.refresh(track, m.name); break;
       case 'mix': for (const k of MIX) this.setPatch(track, MIX_NAMES[k], m[k]); break;
+      case 'own': for (const u of track.own.take(m.list, m.memory)) { for (const k in track.patch) if (k.startsWith(`${IN_OWN}${u}.`)) this.refresh(track, k); track.own.settle(u); } break; // which effects the track has to itself
       case 'effects': for (const k in m.values) this.setPatch(this.box, k, m.values[k]); break;
       case 'perform': this.perform(m.name, m.amount, m.mode); break;
       case 'plain': this.plain = m.on ? 1 : 0; break;
@@ -160,7 +165,7 @@ export class Engine {
   }
 
   strike(i, note, accent) {
-    if (this.tracks[i].type === 'drums' && note === KICK && !this.duckFrom) this.dive();
+    if (this.tracks[i].type === 'drums' && note === KICK) { this.ducker.drum(); for (const t of this.tracks) t.own.duck?.drum(); }
     const t = this.tracks[i];
     for (let k = 0; k < t.waves.length; k++) { const l = t.waves[k]; if (l.again && belongs(l.to, t.groupOf(note))) { l.restart(this.now()); this.wave(t, l, true); } }
     t.instrument.noteOn(note, accent);
@@ -202,8 +207,6 @@ export class Engine {
   }
   waves(t) { for (let k = 0; k < t.waves.length; k++) this.wave(t, t.waves[k]); }
 
-  dive() { this.kick = 1; this.stay = this.duckStay; }
-
   setEffect(name, value) {
     if (!Number.isFinite(value)) return;
     const at = name.indexOf('.'), unit = at < 0 ? name : name.slice(0, at), what = at < 0 ? name : name.slice(at + 1);
@@ -211,10 +214,8 @@ export class Engine {
       case 'glue': case 'tape': this.bus[what] = value; break;
       case 'delay': case 'reverb': this[unit].set(what, value); break;
       case 'glitch': if (what === 'echo') this.glitchEcho = value; else this.glitch[what] = value; break;
-      case 'drive': if (what === 'kind') this.driveNext = value; else this.driveTone = value; break;
-      case 'duck':
-        if (what === 'length') this.kickFall = Math.exp(-CHUNK / this.sr / duckTime(value));
-        else if (what === 'from') this.duckFrom = value; else if (what === 'stay') this.duckStay = Math.round(stayTime(value) * this.sr / CHUNK); else if (what === 'wet') this.duckWet = value;
+      case 'drive': this.drive[what] = value; break;
+      case 'duck': this.ducker.set(what, value); break;
     }
   }
 
@@ -244,6 +245,7 @@ export class Engine {
     if (t === this.box) this.setEffect(name, v);
     else if (name === 'gate') { const at = this.tracks.indexOf(t); if (at >= 0) this.seq.tracks[at].gate = v; }
     else if (name.startsWith(IN_MIX)) t.mix[name.slice(IN_MIX.length)] = v;
+    else if (name.startsWith(IN_OWN)) t.own.set(name.slice(IN_OWN.length), v);
     else t.instrument.set(name, v);
   }
 
@@ -278,16 +280,18 @@ export class Engine {
     for (let from = 0, c = 0; from < n; from += CHUNK, c++) {
       this.offset = from; this.seq.advance(CHUNK); this.position = this.seq.playing ? this.now() : this.position + CHUNK * this.seq.bpm / (15 * this.sr);
       mixL.fill(0); mixR.fill(0); plainL.fill(0); plainR.fill(0); echoL.fill(0); echoR.fill(0); roomL.fill(0); roomR.fill(0); cutL.fill(0); cutR.fill(0);
-      if (this.seq.step !== this.beat) { this.beat = this.seq.step; if (this.duckFrom && this.seq.playing && this.beat % (this.duckFrom === 1 ? 4 : 2) === 0) this.dive(); }
-      if (this.driveNext !== this.driveKind) { this.driveOn -= .05; if (this.driveOn <= 0) { this.driveOn = 0; this.driveKind = this.driveNext; } } else if (this.driveOn < 1) this.driveOn = Math.min(1, this.driveOn + .05); // another kind of drive comes in from the clean sound
-      this.driveToneS += (this.driveTone - this.driveToneS) * .03; if (this.driveTone === 0 && Math.abs(this.driveToneS) < .001) this.driveToneS = 0;
-      if (this.stay > 0) this.stay--; else this.kick *= this.kickFall; this.dip += (this.kick * this.kick - this.dip) * (this.kick * this.kick > this.dip ? .12 : .06); // about 3 ms down, a fifth of a second back
+      if (this.seq.step !== this.beat) { this.beat = this.seq.step; if (this.seq.playing) { this.ducker.beat(this.beat); for (const t of this.tracks) t.own.duck?.beat(this.beat); } }
+      this.ducker.run();
       this.throwS += (this.throwing - this.throwS) * .06; this.dropS += (this.dropping - this.dropS) * .08;
       const open = 1 - this.dropS, sag = 1 - this.dip * this.age * .05; // the supply sags a little under each kick
       for (let i = 0; i < this.tracks.length; i++) { this.move(i); this.waves(this.tracks[i]); this.renderTrack(this.tracks[i], this.parts[c], sag * open); }
-      for (let i = this.leaving.length - 1; i >= 0; i--) { const t = this.leaving[i]; t.left--; this.renderTrack(t, this.parts[c], sag * open); if (!t.left) this.leaving.splice(i, 1); }
+      for (let i = this.leaving.length - 1; i >= 0; i--) { const t = this.leaving[i]; t.left--; this.renderTrack(t, this.parts[c], sag * open); if (!t.left) { this.leaving.splice(i, 1); if (t.own.ringing) this.tails.push(t.own); } } // its own echoes ring on
       this.waves(this.box);
-      const stepLength = 15 * this.sr / this.seq.bpm, pump = 1 - this.duckWet * this.dip; this.glitch.process(cutL, cutR, CHUNK, this.position, stepLength);
+      const stepLength = 15 * this.sr / this.seq.bpm, pump = 1 - this.ducker.wet * this.dip;
+      for (let i = 0; i < this.tracks.length; i++) this.tracks[i].own.process(this, pump, this.position, stepLength);
+      for (let i = 0; i < this.leaving.length; i++) this.leaving[i].own.process(this, pump, this.position, stepLength);
+      for (let i = this.tails.length - 1; i >= 0; i--) { const x = this.tails[i]; x.begin(this.drive); x.process(this, pump, this.position, stepLength); if (!x.ringing) this.tails.splice(i, 1); }
+      this.glitch.process(cutL, cutR, CHUNK, this.position, stepLength);
       this.glitchEchoS += ((this.glitch.on ? this.glitchEcho : 0) - this.glitchEchoS) * .06; const thrown = this.glitchEchoS * this.glitchEchoS * 1.5;
       for (let j = 0; j < CHUNK; j++) { mixL[j] += cutL[j]; mixR[j] += cutR[j]; echoL[j] += cutL[j] * thrown; echoR[j] += cutR[j] * thrown; }
       this.delay.process(echoL, echoR, mixL, mixR, CHUNK, roomL, roomR, pump);
@@ -306,7 +310,7 @@ export class Engine {
 
   /* One track into the mix. `open` is how much the whole box lets through. */
   renderTrack(t, part, open) {
-    const { instrument: x, strips, mix } = t, { pipes } = x;
+    const { instrument: x, strips, mix } = t, { pipes } = x; t.own.begin(this.drive);
     if (!pipes) { const other = x.stereo ? this.right : part; x.render(part, CHUNK, other); this.strip(t, strips[0], part, other, open, mix); return; }
     for (let k = 0; k < pipes.length; k++) { // each sound goes its own way; what is set for the track as a whole is the least it gets
       const s = strips[k], goal = this.aim(t, k); part.fill(0);
@@ -323,12 +327,14 @@ export class Engine {
 
   /* Drive, ducking, level and pan, and the way to the delay and reverb */
   strip(t, s, part, other, open, goal) {
-    const { mixL, mixR, plainL, plainR, echoL, echoR, roomL, roomR, cutL, cutR, driveKind: kind } = this, v = s.now;
+    const { mixL, mixR, plainL, plainR, echoL, echoR, roomL, roomR, cutL, cutR } = this, { own } = t, { kind, on, tone } = own.driver, { delay, reverb, glitch } = own, v = s.now, dip = own.dip(this.dip);
     if (t.left < FADE) for (let j = 0; j < CHUNK; j++) { const g = (t.left + 1 - j / CHUNK) / FADE; part[j] *= g; if (other !== part) other[j] *= g; }
     for (let k = 0; k < MIX.length; k++) v[MIX[k]] += (goal[MIX[k]] - v[MIX[k]]) * .03;
     const byLevel = t.quick.level, byPan = t.quick.pan, moved = byLevel || byPan; let g = v.level * v.level * 1.5, pl = Math.cos(v.pan * Math.PI / 2) * g, pr = Math.sin(v.pan * Math.PI / 2) * g;
-    const pre = 1 + v.drive * v.drive * 11, post = Math.pow(pre, .27 * v.drive - .8), soft = 1 - .45 * v.drive, wet = Math.min(1, v.drive * 6) * this.driveOn, tone = this.driveToneS, cut = v.glitch < .0005 ? 0 : v.glitch;
-    const duck = (1 - v.duck * this.dip) * open, echo = v.delay * v.delay * 1.8 + this.throwS * .8, room = v.reverb * v.reverb * 1.3 + this.age * .012; // tracks leak into the room
+    const pre = 1 + v.drive * v.drive * 11, post = Math.pow(pre, .27 * v.drive - .8), soft = 1 - .45 * v.drive, wet = Math.min(1, v.drive * 6) * on, cut = v.glitch < .0005 ? 0 : v.glitch;
+    const duck = (1 - v.duck * dip) * open, echo = v.delay * v.delay * 1.8 + this.throwS * .8, room = v.reverb * v.reverb * 1.3 + this.age * .012; // tracks leak into the room
+    const sd = own.share.delay, sr = own.share.reverb, sg = own.share.glitch, mine = sd > 0 || sr > 0 || (cut > 0 && sg > 0); // how much goes to the track's own effects
+    if (sd > 0) delay.used = true; if (sr > 0) reverb.used = true; if (cut > 0 && sg > 0) glitch.used = true;
     let peak = 0;
     for (let j = 0; j < CHUNK; j++) {
       if (moved) { const at = Math.max(0, Math.min(1, v.pan + (byPan ? byPan[j] : 0))) * Math.PI / 2; g = Math.max(0, v.level + (byLevel ? byLevel[j] : 0)); g *= g * 1.5; pl = Math.cos(at) * g; pr = Math.sin(at) * g; }
@@ -338,8 +344,12 @@ export class Engine {
       let w = s.warm; if (other !== part) { s.warmR += ((kind ? s.right.run(kind, z * pre) : sat(z * pre + .08 * v.drive)) * post - s.warmR) * soft; w = s.warmR; }
       let u = s.warm; if (tone !== 0) { u = s.left.tone(u, tone, this.shade); w = other === part ? u : s.right.tone(w, tone, this.shade); }
       const l = (x + (u - x) * wet) * duck * pl, r = (z + (w - z) * wet) * duck * pr;
-      if (cut > 0) { mixL[j] += l * (1 - cut); mixR[j] += r * (1 - cut); cutL[j] += l * cut; cutR[j] += r * cut; } else { mixL[j] += l; mixR[j] += r; }
-      echoL[j] += l * echo; echoR[j] += r * echo; roomL[j] += l * room; roomR[j] += r * room;
+      if (cut > 0) { mixL[j] += l * (1 - cut); mixR[j] += r * (1 - cut); if (sg < 1) { cutL[j] += l * cut * (1 - sg); cutR[j] += r * cut * (1 - sg); } } else { mixL[j] += l; mixR[j] += r; }
+      if (mine) {
+        if (sg > 0 && cut > 0) { glitch.l[j] += l * cut * sg; glitch.r[j] += r * cut * sg; }
+        if (sd > 0) { delay.l[j] += l * echo * sd; delay.r[j] += r * echo * sd; } if (sd < 1) { echoL[j] += l * echo * (1 - sd); echoR[j] += r * echo * (1 - sd); }
+        if (sr > 0) { reverb.l[j] += l * room * sr; reverb.r[j] += r * room * sr; } if (sr < 1) { roomL[j] += l * room * (1 - sr); roomR[j] += r * room * (1 - sr); }
+      } else { echoL[j] += l * echo; echoR[j] += r * echo; roomL[j] += l * room; roomR[j] += r * room; }
     }
     if (peak > t.peak) t.peak = peak;
   }

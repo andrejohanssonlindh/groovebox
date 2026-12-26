@@ -10,8 +10,9 @@ export const sizeOf = v => from(SIZES, v), lastsOf = v => from(LASTS, v), chance
 const FADE = 128, TINY = 1e-20;
 
 export class Glitch {
-  constructor(sampleRate) {
-    this.sr = sampleRate; this.size = Math.ceil(sampleRate * 8); this.l = new Float32Array(this.size); this.r = new Float32Array(this.size);
+  static memory(sampleRate) { return Math.ceil(sampleRate * 8); }
+  constructor(sampleRate, memory = null) {
+    this.sr = sampleRate; this.size = Glitch.memory(sampleRate); [this.l, this.r] = memory || [new Float32Array(this.size), new Float32Array(this.size)];
     this.mode = STUTTER; this.often = .5; this.lasts = 1 / 6; this.piece = .4; this.pitch = 0;
     this.held = false; this.heldMode = STUTTER; this.amount = .5; this.wasHeld = false; this.asked = STUTTER;
     this.on = false; this.kind = STUTTER; this.left = 0; this.last = -1; this.step = sampleRate * .144; this.seed = 7321;

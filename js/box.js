@@ -2,7 +2,8 @@
    the engine's own account of where it is. The screens call these functions and read `live`. */
 import { audio } from './audio.js';
 import { MOST_LFOS, parentOf, RATE } from '../audio/lfo.js';
-import { canMove, controlOf, CONTROLS, fullName, groupOf, hasChords, isWave, TRACKS, targetOf } from './controls.js';
+import { canMove, controlOf, CONTROLS, fullName, groupOf, hasChords, isWave, settingsOf, TRACKS, targetOf } from './controls.js';
+import { memoryOf } from '../audio/own.js';
 import * as P from './patterns.js';
 import { tablesOf } from '../audio/waves.js';
 import { eachInPatch, eachWave, MOST_WAVES, newId, sameSound, setKnown, waveOf } from './waves.js';
@@ -29,7 +30,14 @@ export const patternOf = i => track(i).variations[live.slots[i]];
 
 const send = (m, transfer) => audio.send(m, transfer);
 const sendMutes = () => store.project.tracks.forEach((_, i) => send({ t: 'mute', track: i, on: !store.audible(i) }));
-const sendMix = i => { const { level, pan, drive, duck, delay, reverb, glitch } = track(i); send({ t: 'mix', track: i, level, pan, drive, duck, delay, reverb, glitch }); };
+const sendMix = i => { const { level, pan, drive, duck, delay, reverb, glitch } = track(i); send({ t: 'mix', track: i, level, pan, drive, duck, delay, reverb, glitch }); sendOwn(i); };
+/* The effects a track has to itself. The memory they need is made here and handed over, as making it would hold up the audio thread. */
+const sentOwn = new Set();
+function sendOwn(i) {
+  const { id, own = [], fx = {} } = track(i), memory = {}, hand = []; if (!audio.sampleRate) return;
+  for (const u of own) { const key = `${id} ${u}`, size = memoryOf(u, audio.sampleRate); if (!size || sentOwn.has(key)) continue; sentOwn.add(key); memory[u] = [new Float32Array(size), new Float32Array(size)]; hand.push(memory[u][0].buffer, memory[u][1].buffer); }
+  send({ t: 'patch', track: i, values: Object.fromEntries(Object.entries(fx).map(([k, v]) => [`fx.${k}`, v])) }); send({ t: 'own', track: i, list: own, memory }, hand);
+}
 const sendEffects = () => send({ t: 'effects', values: store.project.effects });
 const sendClock = () => {
   const { bpm, swing, when, click, age } = store.project;
@@ -59,7 +67,7 @@ function sendTrack(t, i) { sendPatch(i); sendMix(i); sendLfos(i); if (t.samples)
 let known = [], rev = 0;
 function sendTracks() {
   const { tracks } = store.project, was = tracks.map(t => known.indexOf(t.id)), of = (list, none) => was.map((k, i) => k < 0 ? none(tracks[i]) : list[k]);
-  known = tracks.map(t => t.id); grabs.clear(); keepSamples();
+  known = tracks.map(t => t.id); grabs.clear(); keepSamples(); for (const key of sentOwn) if (!known.includes(key.split(' ')[0])) sentOwn.delete(key);
   Object.assign(live, { slots: of(live.slots, t => t.slot), queued: of(live.queued, () => -1), steps: of(live.steps, () => -1), borrowed: of(live.borrowed, () => false), peaks: of(live.peaks, () => 0) });
   send({ t: 'tracks', rev: ++rev, list: tracks.map(({ id, type }) => ({ id, type })) });
   tracks.forEach((t, i) => { if (was[i] < 0) sendTrack(t, i); });
@@ -87,7 +95,7 @@ export function initBox(theStore) {
     else if (kind === 'tracks') sendTracks();
     tell(kind);
   });
-  audio.onstart(() => { if (capture) { capture.done(null); capture = null; } known = []; padIds.clear(); sentSamples.clear(); sentWaves.clear(); sendWaves(); sendProject(); }); // a fresh engine knows nothing yet
+  audio.onstart(() => { if (capture) { capture.done(null); capture = null; } known = []; padIds.clear(); sentSamples.clear(); sentOwn.clear(); sentWaves.clear(); sendWaves(); sendProject(); }); // a fresh engine knows nothing yet
   audio.onevent(m => {
     if (m.rev !== undefined && m.rev !== rev) return; // from before a track was added or removed
     if (m.t === 'levels') { live.peaks = m.peaks; live.waves = m.waves; live.mixWaves = m.mixWaves; tell('levels'); }
@@ -172,9 +180,9 @@ export function removeTrack(i) {
 /* Another instrument plays the same track. Notes move over between the synths; drum hits and pads mean something else, so they do not. */
 export function swapInstrument(i, type) {
   const was = track(i); if (was.type === type) return;
-  const fits = !TRACKS[was.type].rows && !TRACKS[type].rows, { most } = TRACKS[type], { level, pan, muted, solo } = was;
+  const fits = !TRACKS[was.type].rows && !TRACKS[type].rows, { most } = TRACKS[type], { level, pan, muted, solo, own = [], fx = {} } = was;
   const variations = was.variations.map(p => p && fits ? { bars: p.bars, steps: p.steps.map(s => ({ tie: s.tie, notes: s.notes.slice(-most) })), motion: {} } : null);
-  setTracks(`Swap to ${TRACKS[type].name}`, store.project.tracks.map((t, k) => k === i ? { ...makeTrack(type, was.colour), level, pan, muted, solo, slot: live.slots[i], variations, ...(fits && was.chord && hasChords(type) && { chord: was.chord }) } : t), s => s);
+  setTracks(`Swap to ${TRACKS[type].name}`, store.project.tracks.map((t, k) => k === i ? { ...makeTrack(type, was.colour), level, pan, muted, solo, own, fx, slot: live.slots[i], variations, ...(fits && was.chord && hasChords(type) && { chord: was.chord }) } : t), s => s);
   say(TRACKS[type].name, fits ? 'Plays the same notes' : 'Undo brings the old one back');
 }
 
@@ -217,6 +225,16 @@ export function setAmount(i, key, v) {
   store.change(`Drums ${key}`, [{ kind: 'patch', track: i, value: { values, name: t.patchName } }], `amount ${i} ${key}`);
 }
 export const amountDefault = key => Math.max(...amountsOf(pipesOf(), key).map(k => pipesOf()[k]));
+/* An effect that a track has to itself starts as the one on Mix is, and keeps its settings while it is not used */
+export const hasOwn = (i, unit) => !!track(i).own?.includes(unit);
+export const fxOf = i => ({ ...store.project.effects, ...track(i).fx });
+export function setOwn(i, unit, on) {
+  const { own = [], fx = {} } = track(i), known = settingsOf(unit), { effects } = store.project; if (own.includes(unit) === on) return;
+  store.setMix(i, { own: on ? [...own, unit] : own.filter(u => u !== unit), fx: { ...Object.fromEntries(known.map(k => [k, effects[k]])), ...fx } });
+}
+export const setFx = (i, name, value) => store.setMix(i, { fx: { ...track(i).fx, [name]: value } });
+/* Is this the setting of an effect that the track shares with the others at the moment? */
+export const isIdle = (i, name) => name.startsWith('fx.') && !hasOwn(i, name.split('.')[1]);
 export const setEffect = (name, value) => store.setEffects({ [name]: value });
 /* Hold an effect on the whole mix. An amount of null lets go. */
 export const perform = (name, amount, mode = 0) => send({ t: 'perform', name, amount, mode });
@@ -224,7 +242,7 @@ export const perform = (name, amount, mode = 0) => send({ t: 'perform', name, am
 export function audition(name, on) {
   if (!on) { store.project.tracks.forEach((_, i) => sendMix(i)); return sendEffects(); }
   if (name === 'glue' || name === 'tape') send({ t: 'effects', values: { [name]: 1 } });
-  else store.project.tracks.forEach((_, i) => send({ t: 'mix', track: i, [name]: name === 'duck' || name === 'glitch' ? 1 : .85 })); if (name === 'glitch') send({ t: 'effects', values: { 'glitch.often': 1 } });
+  else store.project.tracks.forEach((_, i) => send({ t: 'mix', track: i, [name]: name === 'duck' || name === 'glitch' ? 1 : .85 })); if (name === 'glitch') { send({ t: 'effects', values: { 'glitch.often': 1 } }); store.project.tracks.forEach((_, i) => { if (hasOwn(i, 'glitch')) send({ t: 'patch', track: i, values: { 'fx.glitch.often': 1 } }); }); }
 }
 /* Plays the jam without any effects, at the same loudness, until switched back */
 export function setPlain(on) { live.plain = on; send({ t: 'plain', on }); tell('effects'); }
@@ -279,8 +297,8 @@ export function loadPatch(i, patch) {
 }
 
 // Knobs for one step alone. A place is { slot, step, sound }, with sound null on a synth.
-const mine = (i, at) => name => name.startsWith(groupOf(track(i).type, at.sound)) || name.startsWith('mix.');
-const base = (i, name) => name.startsWith('mix.') ? track(i)[name.slice(4)] : track(i).patch[name];
+const mine = (i, at) => name => name.startsWith(groupOf(track(i).type, at.sound)) || /^(mix|fx)\./.test(name);
+const base = (i, name) => name.startsWith('fx.') ? fxOf(i)[name.slice(3)] : name.startsWith('mix.') ? track(i)[name.slice(4)] : track(i).patch[name];
 export const stepAt = (i, at) => track(i)?.variations[at.slot]?.steps[at.step];
 export const hitsAt = (i, at) => (stepAt(i, at)?.notes || []).filter(x => at.sound === null || x.n % TRACKS[track(i).type].rows === at.sound);
 export const locksOf = (i, at) => Object.keys(stepAt(i, at)?.k || {}).filter(mine(i, at));

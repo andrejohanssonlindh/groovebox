@@ -13,6 +13,7 @@ import * as poly from '../audio/instruments/poly.js';
 import * as veck from '../audio/instruments/veck.js';
 import * as sampler from '../audio/instruments/sampler.js';
 import { DEEPEST, nesting, RATE, rootOf } from '../audio/lfo.js';
+import { OWN as OWN_EFFECTS } from '../audio/own.js';
 import { KEYS } from './harmony.js';
 import { FIRST } from '../audio/waves.js';
 import { waveName } from './waves.js';
@@ -116,6 +117,9 @@ const VECK = {
 export const MIX_CONTROLS = { 'mix.level': knob('Level'), 'mix.pan': knob('Pan', centre), 'mix.drive': knob('Drive'), 'mix.delay': knob('Echo'), 'mix.reverb': knob('Reverb'), 'mix.duck': knob('Duck', v => v < .02 ? 'Off' : `${percent(v)} down at each kick`), 'mix.glitch': knob('Glitch', v => v < .005 ? 'Off' : percent(v)) };
 for (const k in MIX_CONTROLS) MIX_CONTROLS[k].sound = 'Track';
 
+/* Effects a track has to itself have the same settings as the ones on Mix. In LFOs and in steps these go by "fx." and the name there. */
+export const FX_CONTROLS = Object.fromEntries(Object.entries(EFFECTS).filter(([k]) => OWN_EFFECTS.includes(k.split('.')[0])).map(([k, c]) => [`fx.${k}`, c]));
+export const settingsOf = unit => Object.keys(EFFECTS).filter(k => k.startsWith(`${unit}.`));
 export const CONTROLS = { fold: FOLD, poly: POLY, glod: GLOD, drums: DRUMS, sampler: SAMPLER, veck: VECK };
 /* What each kind of track is called, how many rows its steps have (none means notes on a keyboard), how many notes there are when each row has several, and how many notes fit in a step */
 export const TRACKS = { drums: { name: 'Drums', rows: SOUNDS.length, most: 8 }, glod: { name: 'Glöd', rows: 0, most: 3 }, fold: { name: 'Plåt', rows: 0, most: 1 }, poly: { name: 'Kör', rows: 0, most: 4 }, sampler: { name: 'Sampler', rows: sampler.PADS, notes: sampler.NOTES, most: 8 }, veck: { name: 'Veck', rows: 0, most: 4 } };
@@ -126,11 +130,11 @@ export const voicesOf = ({ type, patch }) => hasChords(type) ? VOICES[type](patc
 export const SOUND_KEYS = SOUNDS;
 /* What the readout calls a control, with its sound where the label alone is not enough */
 export const fullName = c => c.unit ? `${c.unit} ${c.label.toLowerCase()}` : c.sound ? `${c.sound} ${c.label.toLowerCase()}` : c.label;
-export const controlOf = (type, name) => Object.hasOwn(CONTROLS[type], name) ? CONTROLS[type][name] : Object.hasOwn(MIX_CONTROLS, name) && (type !== 'drums' || ['mix.level', 'mix.pan', 'mix.glitch'].includes(name)) ? MIX_CONTROLS[name] : null;
+export const controlOf = (type, name) => Object.hasOwn(CONTROLS[type], name) ? CONTROLS[type][name] : Object.hasOwn(MIX_CONTROLS, name) && (type !== 'drums' || ['mix.level', 'mix.pan', 'mix.glitch'].includes(name)) ? MIX_CONTROLS[name] : Object.hasOwn(FX_CONTROLS, name) ? FX_CONTROLS[name] : null;
 /* The beginning of the names of all knobs that belong to one drum or pad; empty on a synth */
 export const groupOf = (type, sound) => type === 'drums' ? `${SOUND_KEYS[sound]}.` : type === 'sampler' ? `pad${sound + 1}.` : '';
 /* What can be set for one step: everything about its sound and, unless it is a drum, the track's way through the mix */
-export const canLock = (type, name) => { const c = controlOf(type, name); return !!c && c.kind !== 'note' && !(type === 'drums' && name.startsWith('mix.')); };
+export const canLock = (type, name) => { const c = controlOf(type, name); return !!c && c.kind !== 'note' && !(type === 'drums' && /^(mix|fx)\./.test(name)); };
 /* What an LFO can move: every knob, the pitch, which has no knob of its own, and the speed and reach of another LFO. The effects of the whole box go by the type 'box'. */
 const bend = sound => ({ ...knob('Pitch', v => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(Math.abs(v) < 9.95 ? 1 : 0)} st`, -24, 24), sound });
 const PITCH = { glod: { pitch: bend() }, fold: { pitch: bend() }, poly: { pitch: bend() }, veck: { pitch: bend() }, drums: {}, sampler: {}, box: {} };

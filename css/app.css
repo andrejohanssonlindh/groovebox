@@ -261,6 +261,9 @@ background:radial-gradient(circle,var(--tile) 0 55%,transparent 56%),conic-gradi
 /* Mix */
 .mixer{overflow-y:auto;gap:8px;scrollbar-width:thin}
 .unit{flex:none;display:grid;gap:10px;padding:12px;border-radius:9px;background:color-mix(in srgb,var(--glaze) 60%,transparent)}
+.knoblist .unit h3{font-size:17px;color:var(--iron)}
+.ownfx{display:grid;gap:6px}
+.knoblist .unit{gap:0;background:color-mix(in srgb,var(--glaze) 70%,transparent)}
 .unit header{display:flex;gap:12px;align-items:center;justify-content:space-between}
 .unit:has(.fold){gap:0;padding:6px 10px 6px 0}
 .unit .body{display:grid;gap:12px;padding:6px 0 6px 12px}

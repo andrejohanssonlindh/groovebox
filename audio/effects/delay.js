@@ -9,9 +9,10 @@ const TINY = 1e-20; // keeps silent buffers away from very small numbers, which 
 const sat = x => x > 3 ? 1 : x < -3 ? -1 : x * (27 + x * x) / (27 + 9 * x * x);
 
 export class TapeDelay {
-  constructor(sampleRate) {
-    this.sr = sampleRate; this.size = Math.ceil(sampleRate * 6.2);
-    this.l = new Float32Array(this.size); this.r = new Float32Array(this.size); this.at = 0;
+  static memory(sampleRate) { return Math.ceil(sampleRate * 6.2); }
+  /* memory: [left, right], or none to make it here */
+  constructor(sampleRate, memory = null) {
+    this.sr = sampleRate; this.size = TapeDelay.memory(sampleRate); [this.l, this.r] = memory || [new Float32Array(this.size), new Float32Array(this.size)]; this.at = 0;
     this.time = sampleRate * .4; this.target = this.time; this.bpm = 104;
     this.steps = 3; this.repeats = .45; this.tone = .5; this.wobble = .3; this.boost = 0; // boost: extra repeats during a throw
     this.way = 0; this.free = .5; this.thin = 1 / 3; this.width = 1; this.dirt = 0; this.room = 0; this.w = 1; this.d = 0; this.wet = 1; this.space = 0;

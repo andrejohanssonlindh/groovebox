@@ -2,7 +2,7 @@
    Where i is null, the knob belongs to an effect of the whole box. */
 import * as box from '../box.js';
 import { DEEPEST, DEPTH, lfoHertz, nesting, parentOf, RATE, ratioOf, RATIOS, reachOf, SHAPES, spanOf, SPANS, TIMES } from '../../audio/lfo.js';
-import { canFollow, groupOf, isQuick, MIX_CONTROLS, percent, targetOf, canWave, waveNames } from '../controls.js';
+import { canFollow, FX_CONTROLS, groupOf, isQuick, MIX_CONTROLS, percent, targetOf, canWave, waveNames } from '../controls.js';
 import { choices, h, pressed } from './dom.js';
 import { makeSlider } from './slider.js';
 import { FIRST } from '../../audio/waves.js';
@@ -43,7 +43,7 @@ export function lfoSheet(i, name, openSheet) {
   function moves() {
     const by = reachOf(l.depth) * (c.high - c.low), parent = up && box.lfoOf(i, up);
     if (up) { if (!parent) return ''; const n = box.lfoNumber(i, up); return name.endsWith(RATE) ? `LFO ${n} runs between ${times(2 ** (-10 * by))} and ${times(2 ** (10 * by))} its speed.` : `LFO ${n} reaches between ${percent(reachOf(Math.max(0, parent.depth - by)))} and ${percent(reachOf(Math.min(1, parent.depth + by)))}.`; }
-    const t = i !== null && box.track(i), at = (!t ? box.project().effects[name] : name.startsWith('mix.') ? t[name.slice(4)] : t.patch[name]) ?? 0, end = d => c.read(Math.max(c.low, Math.min(c.high, at + d)));
+    const t = i !== null && box.track(i), at = (!t ? box.project().effects[name] : name.startsWith('fx.') ? box.fxOf(i)[name.slice(3)] : name.startsWith('mix.') ? t[name.slice(4)] : t.patch[name]) ?? 0, end = d => c.read(Math.max(c.low, Math.min(c.high, at + d)));
     return `Moves between ${end(-by)} and ${end(by)}.`;
   }
   function show() {
@@ -60,8 +60,8 @@ export function lfoSheet(i, name, openSheet) {
 /* Every knob that can have one, the pitch, and the LFOs that are there already */
 export function lfoPicker(i, sound, openSheet) {
   const type = box.kindAt(i), group = groupOf(type, sound), button = (k, label) => { const b = h('button', { type: 'button', onclick: () => openSheet(lfoSheet(i, k, openSheet)) }, label); pressed(b, box.lfoOf(i, k)); return b; };
-  const knobs = waveNames(type).filter(k => k.startsWith(group)), whole = i === null ? [] : Object.keys(MIX_CONTROLS).filter(k => canWave(type, k)), others = box.lfosAt(i).filter(l => nesting(l.to) < DEEPEST);
+  const knobs = waveNames(type).filter(k => k.startsWith(group)), whole = i === null ? [] : Object.keys(MIX_CONTROLS).filter(k => canWave(type, k)), mine = i === null ? [] : Object.keys(FX_CONTROLS).filter(k => !box.isIdle(i, k) && canWave(type, k)), others = box.lfosAt(i).filter(l => !box.isIdle(i, l.to) && nesting(l.to) < DEEPEST);
   const part = (title, buttons, more = '') => buttons.length ? [title && h('h3', {}, title), h('div', { class: `toolgrid ${more}` }, buttons)] : [];
   return { el: h('div', { class: `tools ${hue(i)}` }, h('h2', {}, 'LFO on what?'), ...part('Another LFO', others.flatMap(l => { const n = box.lfoNumber(i, l.to), on = box.lfoTarget(i, l.to); return [button(l.to + RATE, `Speed of LFO ${n}, ${on}`), button(l.to + DEPTH, `Reach of LFO ${n}, ${on}`)]; }), 'two'),
-    ...(others.length ? [h('h3', {}, 'A knob')] : []), ...part('', knobs.map(k => button(k, i === null ? box.lfoTarget(i, k) : targetOf(type, k).label))), ...part('The whole track', whole.map(k => button(k, MIX_CONTROLS[k].label)))) };
+    ...(others.length ? [h('h3', {}, 'A knob')] : []), ...part('', knobs.map(k => button(k, i === null ? box.lfoTarget(i, k) : targetOf(type, k).label))), ...part('The whole track', whole.map(k => button(k, MIX_CONTROLS[k].label))), ...part('Its own effects', mine.map(k => button(k, box.lfoTarget(i, k))))) };
 }

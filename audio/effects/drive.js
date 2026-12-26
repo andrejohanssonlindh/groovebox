@@ -19,3 +19,13 @@ export class Shaper {
   /* Darker below zero, brighter above */
   tone(x, amount, c) { this.low += (x - this.low) * c; return amount < 0 ? x + (this.low - x) * -amount : x + (x - this.low) * amount * 1.5; }
 }
+
+/* Which kind of drive a track has now. Another kind comes in from the clean sound. */
+export class Driver {
+  constructor() { this.kind = -1; this.on = 1; this.tone = 0; }
+  run({ kind, tone }) {
+    if (this.kind < 0) { this.kind = kind; this.tone = tone; }
+    if (kind !== this.kind) { this.on -= .05; if (this.on <= 0) { this.on = 0; this.kind = kind; } } else if (this.on < 1) this.on = Math.min(1, this.on + .05);
+    this.tone += (tone - this.tone) * .03; if (tone === 0 && Math.abs(this.tone) < .001) this.tone = 0;
+  }
+}
