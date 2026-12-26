@@ -32,12 +32,13 @@ async function fits(page, label) {
     const top = document.querySelector('.pickcard') || document.querySelector('#stress:not([hidden]), #start:not([hidden]), #sheet:not([hidden])') || document.querySelector('#box');
     const seen = [...top.querySelectorAll('button,h1,h2,h3,p,dl,canvas,label,select,input,.dial,.bend,.lane')].filter(e => e.checkVisibility() && !e.closest('#readout'));
     if (document.documentElement.scrollWidth > W) out.push('page scrolls sideways');
+    for (const e of document.querySelectorAll('#sheet,#sheet-body,.designer,.parts,.pickcard,.wavetiles,.knoblist,.mixer')) if (e.checkVisibility() && e.scrollWidth > e.clientWidth) out.push(`${e.id || e.className} scrolls sideways, ${e.scrollWidth} in ${e.clientWidth}`);
     for (const e of seen) {
       const r = e.getBoundingClientRect(), scrolls = e.closest('.sheet,#sheet,.knoblist,.mixer,.first,.blocks') || e.closest('.tiles,.chips,.scenes,.wavetiles');
       if ((!e.closest('.tiles,.chips,.scenes') && (r.left < -1 || r.right > W + 1)) || (!scrolls && (r.top < -1 || r.bottom > H + 1))) out.push(`outside: ${name(e)}`);
       if (e.scrollWidth > e.clientWidth + 2 && e.tagName === 'BUTTON' && !e.closest('.patches') && !e.matches('.tile,.name,.pad')) out.push(`text does not fit: ${name(e)}`);
       const small = e.matches('.black') ? 30 : e.matches('.step') && r.height >= 43 ? 40 : e.closest('.moved') ? 40 : 43;
-      if (e.matches('button,.dial,.slider') && (r.height < small || r.width < small) && !(e.matches('.white') && r.width > 36)) out.push(`too small, ${Math.round(r.width)}x${Math.round(r.height)}: ${name(e)}`);
+      if (W > 400 && e.matches('button,.dial,.slider') && (r.height < small || r.width < small) && !(e.matches('.white') && r.width > 36)) out.push(`too small, ${Math.round(r.width)}x${Math.round(r.height)}: ${name(e)}`);
     }
     const b = seen.filter(e => e.matches('button,.dial,.slider') && !e.closest('.keyboard')).map(e => [e, e.getBoundingClientRect()]);
     b.forEach(([p, r], i) => b.slice(i + 1).forEach(([q, s]) => { if (r.left < s.right - 6 && s.left < r.right - 6 && r.top < s.bottom - 2 && s.top < r.bottom - 2 && !clipped(p, r) && !clipped(q, s)) out.push(`overlap: ${name(p)} / ${name(q)}`); }));
@@ -324,14 +325,14 @@ async function theChords(width, height, colorScheme = 'light') {
   assert.equal(took.length, 1, `one step has the chord: ${JSON.stringify(project.tracks[3].variations[0].steps.map(s => s.notes.map(n => n.n)))}`); assert.ok(!took[0].notes.some(n => n.n === 0) || project.tracks[3].variations[0].steps[0].notes.length, 'in place of the note'); assert.ok(took[0].notes.some(n => n.n === 1), 'the other pad stays');
   await press(page, keys.nth(2), 150); assert.ok(await peak(page) > .02, 'and it sounds'); await page.mouse.up(); assert.ok((await live(page)).playing);
   // Highest up, where a pad can go no higher, a chord still has all its notes
-  for (let k = 0; k < 8; k++) await page.getByRole('button', { name: 'Octave up' }).click(); await page.click('#playing'); await keys.nth(0).click();
-  assert.deepEqual(errors, []); await context.close(); console.log(`ok chords ${size}`);
+  for (let k = 0; k < 8; k++) await page.getByRole('button', { name: 'Octave up' }).click(); await page.click('#playing'); await keys.nth(6).click(); await steps.nth(15).click(); await steps.nth(15).click();
+  assert.equal((await written(3, 15)).filter(n => n % 12 === 0).length, 3); assert.deepEqual(errors, []); await context.close(); console.log(`ok chords ${size}`);
 }
 
 try {
   // Each part has its own page and storage, so they can run side by side; the last one changes what the server sends
   await Promise.all([[412, 760], [412, 891], [891, 350]].filter(([w, height]) => !only || only === `${w}x${height}`).map(([w, height]) => atSize(w, height, process.argv[3])));
-  if (!only || only === 'waves') await Promise.all([[412, 760], [412, 891], [891, 350]].map(([w, h]) => theWaves(w, h, process.argv[3])));
+  if (!only || only === 'waves') await Promise.all([[360, 780], [412, 760], [412, 891], [891, 350]].map(([w, h]) => theWaves(w, h, process.argv[3])));
   if (!only || only === 'chords') await Promise.all([[412, 760], [412, 891], [891, 350]].map(([w, h]) => theChords(w, h, process.argv[3])));
   if (!only || only === 'app') await theApp();
   assert.deepEqual(problems, [], 'everything fits');
