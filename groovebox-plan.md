@@ -418,6 +418,7 @@ Song timeline, cloud sync, sharing between users, plugin formats, more than five
 | 2026-12-26 | Choosing a note length that is longer than the variation makes the variation longer. What was there repeats, except the note itself |
 | 2026-12-26 | Beyond the first bar a step is called by its bar, as in "Bar 3, step 5" |
 | 2026-12-26 | The arp no longer begins afresh with each bar. A note every three steps counts from where the chord began and runs on over the bar line, so every note gets its full time. Another chord still comes in on its own step. The first step of a variation is always heard |
+| 2026-12-26 | On a track's page, how much goes to an effect is a knob in the top right corner of that effect's own section, there whether it is folded open or closed. It is no longer among the knobs in the mix, which keeps Level and Pan. For a single step the amounts stay together in one list |
 | 2026-12-26 | Several jams on the phone, under Jams in the menu. All of them are saved by themselves, so there is no save button to forget: opening another jam or starting a new one keeps the one that was open. The music plays on, and undo leads back |
 | 2026-12-26 | A new jam gets a made-up name, such as "Copper kettle", which can be changed. Copy keeps a jam as it is now under the next number. A removed jam can be put back for a month |
 | 2026-12-26 | A jam keeps the recorded sounds and the designed waves it uses, so it sounds the same when it is opened again. Saved sounds and the wave list still belong to the phone and are shared by all jams |

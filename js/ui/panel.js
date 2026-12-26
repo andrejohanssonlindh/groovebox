@@ -56,7 +56,8 @@ export function makePanel(i, chosen, openSheet) {
     el.control = k; parts.push(el); return el;
   }
   const section = (title, items, most = 6) => { const g = h('div', { class: 'panel' }, items); g.style.setProperty('--cols', Math.min(most, Math.max(5, items.length))); return h('section', {}, h('h3', {}, title), g); };
-  const mix = () => section(type === 'drums' ? 'All drums' : 'In the mix', Object.keys(MIX_CONTROLS).filter(name => controlOf(type, name)).map(name => { if (chosen.at) return stepControl(name); const k = name.slice(4), el = makeKnob({ ...MIX_CONTROLS[name], get: () => box.track(i)[k], set: v => box.setMix(i, { [k]: v }), reset: () => MIX_DEFAULTS[type][k], hold: holdFor(name), say: box.say }); el.control = name; parts.push(el); return el; }));
+  // Outside a step, how much goes to an effect is on the effect itself
+  const mix = () => section(type === 'drums' ? 'All drums' : 'In the mix', Object.keys(MIX_CONTROLS).filter(name => controlOf(type, name) && (chosen.at || !OWN_UNITS.some(([key]) => name === `mix.${key}`))).map(name => { if (chosen.at) return stepControl(name); const k = name.slice(4), el = makeKnob({ ...MIX_CONTROLS[name], get: () => box.track(i)[k], set: v => box.setMix(i, { [k]: v }), reset: () => MIX_DEFAULTS[type][k], hold: holdFor(name), say: box.say }); el.control = name; parts.push(el); return el; }));
   const effects = makeOwnEffects(i, openSheet);
   /* For one step, the settings of the effects that are the track's own */
   const stepEffects = () => { const at = () => Object.fromEntries(['delay.way'].map(k => [k, Math.round(box.stepValue(i, chosen.at, `fx.${k}`))])); return OWN_UNITS.filter(([key]) => box.hasOwn(i, key)).map(([key, title, , names]) => section(`Its own ${title.toLowerCase()}`, names.map(k => onlyWhen(k, stepControl(`fx.${k}`), at, () => box.track(i).own)))); };
