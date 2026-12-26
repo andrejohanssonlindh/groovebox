@@ -36,5 +36,6 @@ export function upgrade(saved) {
   // Settings that came later without changing the format start where they do nothing
   if (project?.effects) project = { ...project, effects: { ...EFFECT_DEFAULTS, ...project.effects } };
   if (project?.tracks?.some(t => t && t.glitch === undefined)) project = { ...project, tracks: project.tracks.map(t => t && { glitch: 0, ...t }) };
+  if (project?.tracks?.some(t => t?.type === 'fold' && t.patch && t.patch.wav === undefined)) project = { ...project, tracks: project.tracks.map(t => t?.type === 'fold' ? { ...t, patch: { wav: 0, ...t.patch } } : t) };
   return project ? { ...saved, project } : null;
 }

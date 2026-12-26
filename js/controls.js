@@ -14,6 +14,8 @@ import * as veck from '../audio/instruments/veck.js';
 import * as sampler from '../audio/instruments/sampler.js';
 import { DEEPEST, nesting, RATE, rootOf } from '../audio/lfo.js';
 import { KEYS } from './harmony.js';
+import { FIRST } from '../audio/waves.js';
+import { waveName } from './waves.js';
 
 export const percent = v => `${Math.round(v * 100)}%`;
 const hertz = v => { const h = 16 * 2 ** (10 * v); return h < 1000 ? `${Math.round(h)} Hz` : `${(h / 1000).toFixed(1)} kHz`; };
@@ -22,17 +24,20 @@ const tuning = v => { const s = tuneSemis(v), t = Math.abs(s) < .95 ? `${Math.ro
 export const centre = v => Math.abs(v - .5) < .02 ? 'Centre' : `${Math.round(Math.abs(v - .5) * 200)}% ${v < .5 ? 'left' : 'right'}`;
 const knob = (label, read = percent, low = 0, high = 1) => ({ kind: 'knob', label, read, low, high });
 const pick = (label, options) => ({ kind: 'pick', label, options, read: v => options[v], low: 0, high: options.length - 1 });
+/* A choice of waves, with one step more for those from the wave designer, whose ids are values too */
+export const wavePick = (label, options) => ({ ...pick(label, options), own: true, read: v => v >= FIRST ? waveName(v) : options[v] });
+export const isWave = (type, name) => !!CONTROLS[type]?.[name]?.own;
 const flip = label => ({ kind: 'switch', label, read: v => v ? 'On' : 'Off', low: 0, high: 1 });
 
 const WAVES = ['Triangle', 'Shark fin', 'Saw', 'Square', 'Wide pulse', 'Slim pulse'];
 const GLOD = {
   cut: knob('Cutoff', hertz), emp: knob('Emphasis'), cont: knob('Contour'), trk: knob('Key track'), drv: knob('Drive'),
   atk: knob('Attack', v => seconds(attackTime(v))), dec: knob('Decay', v => seconds(decayTime(v))), sus: knob('Sustain'), rel: flip('Release'), glide: knob('Glide'),
-  rate: knob('Rate', v => `${lfoHz(v).toFixed(1)} Hz`), depth: knob('Depth'), lwav: pick('Wave', ['Triangle', 'Saw', 'Square', 'Random']), lpit: flip('To pitch'), lflt: flip('To filter'),
+  rate: knob('Rate', v => `${lfoHz(v).toFixed(1)} Hz`), depth: knob('Depth'), lwav: wavePick('Wave', ['Triangle', 'Saw', 'Square', 'Random']), lpit: flip('To pitch'), lflt: flip('To filter'),
   noise: knob('Noise'), pink: flip('Pink noise'), mode: pick('Voices', ['Poly', 'Unison', 'Octave', 'Fifth', 'Ring', 'Poly ring']), gate: knob('Note length'), vol: knob('Volume')
 };
 for (const i of [1, 2, 3]) Object.assign(GLOD, {
-  [`o${i}on`]: flip(`Oscillator ${i}`), [`o${i}oct`]: pick(`Osc ${i} octave`, ['32′', '16′', '8′', '4′', '2′', '1′']), [`o${i}wav`]: pick(`Osc ${i} wave`, WAVES),
+  [`o${i}on`]: flip(`Oscillator ${i}`), [`o${i}oct`]: pick(`Osc ${i} octave`, ['32′', '16′', '8′', '4′', '2′', '1′']), [`o${i}wav`]: wavePick(`Osc ${i} wave`, WAVES),
   [`o${i}tun`]: knob(`Osc ${i} tune`, tuning, -1, 1), [`o${i}lvl`]: knob(`Osc ${i} level`)
 });
 
@@ -86,7 +91,7 @@ const VOICE_WAVES = ['Saw', 'Pulse', 'Triangle'];
 const POLY = {
   cut: knob('Cutoff', hertz), res: knob('Resonance'), cont: knob('Contour'), fdec: knob('Contour time', v => seconds(poly.decayTime(v))), trk: knob('Key track'),
   atk: knob('Attack', v => seconds(poly.attackTime(v))), dec: knob('Decay', v => seconds(poly.decayTime(v))), sus: knob('Sustain'), rel: knob('Release', v => seconds(poly.decayTime(v) * .8)), vol: knob('Volume'),
-  w1: pick('Wave 1', VOICE_WAVES), w2: pick('Wave 2', VOICE_WAVES), oct2: pick('Octave 2', ['Down', 'Same', 'Up']), tune2: knob('Tune 2', v => { const s = poly.detune(v); return `${s > 0 ? '+' : ''}${Math.abs(s) < .95 ? `${Math.round(s * 100)} ct` : `${s.toFixed(1)} st`}`.replace('-', '−'); }, -1, 1), mix: knob('Balance', v => v < .03 ? 'Only 1' : v > .97 ? 'Only 2' : percent(v)),
+  w1: wavePick('Wave 1', VOICE_WAVES), w2: wavePick('Wave 2', VOICE_WAVES), oct2: pick('Octave 2', ['Down', 'Same', 'Up']), tune2: knob('Tune 2', v => { const s = poly.detune(v); return `${s > 0 ? '+' : ''}${Math.abs(s) < .95 ? `${Math.round(s * 100)} ct` : `${s.toFixed(1)} st`}`.replace('-', '−'); }, -1, 1), mix: knob('Balance', v => v < .03 ? 'Only 1' : v > .97 ? 'Only 2' : percent(v)),
   width: knob('Pulse width'), sub: knob('Low square'), noise: knob('Noise'), thin: knob('Thin out'),
   rate: knob('Rate', v => `${poly.lfoHz(v).toFixed(1)} Hz`), pwm: knob('To width'), lflt: knob('To filter'), lpit: knob('To pitch'),
   chorus: pick('Chorus', ['Off', 'Slow', 'Fast', 'Both']), spread: knob('Spread'), strum: knob('Strum', v => v < .02 ? 'Together' : `${Math.round(v * v * 120)} ms apart`), gate: knob('Note length')
@@ -95,14 +100,14 @@ const POLY = {
 const FOLD = {
   fold: knob('Fold'), lean: knob('Lean'), cont: knob('Contour'), fdec: knob('Contour time', v => seconds(fold.decayTime(v))), tone: knob('Tone', hertz), body: knob('Body'),
   atk: knob('Attack', v => seconds(fold.attackTime(v))), dec: knob('Decay', v => seconds(fold.decayTime(v))), sus: knob('Sustain'), rel: knob('Release', v => seconds(fold.decayTime(v) * .8)), glide: knob('Glide'), vol: knob('Volume'),
-  shape: knob('Shape', v => v < .02 ? 'Sine' : v > .98 ? 'Triangle' : percent(v)), ratio: pick('Interval', ['Half', 'Same', '1½ times', 'Twice', '3 times', 'Bell', 'Gong', 'Glass']), tune2: knob('Tune 2', v => { const s = fold.detune(v); return `${s > 0 ? '+' : ''}${Math.round(s * 100)} ct`.replace('-', '−'); }, -1, 1), bend2: knob('Bend'), mix: knob('Mix in 2'), ring: knob('Ring'), noise: knob('Noise'),
+  wav: wavePick('Wave', ['Plain']), shape: knob('Shape', v => v < .02 ? 'As it is' : percent(v)), ratio: pick('Interval', ['Half', 'Same', '1½ times', 'Twice', '3 times', 'Bell', 'Gong', 'Glass']), tune2: knob('Tune 2', v => { const s = fold.detune(v); return `${s > 0 ? '+' : ''}${Math.round(s * 100)} ct`.replace('-', '−'); }, -1, 1), bend2: knob('Bend'), mix: knob('Mix in 2'), ring: knob('Ring'), noise: knob('Noise'),
   rate: knob('Rate', v => `${fold.lfoHz(v).toFixed(1)} Hz`), lfold: knob('To fold'), lbend: knob('To bend'), lpit: knob('To pitch'), gate: knob('Note length')
 };
 
 const VECK = {
   fold: knob('Fold'), crease: knob('Crease', v => v < .02 ? 'Soft' : v > .98 ? 'Sharp' : percent(v)), lean: knob('Lean'), again: knob('Fold again', v => v < .01 ? 'Off' : percent(v)), tone: knob('Tone', hertz),
   cont: knob('Contour', v => Math.abs(v) < .01 ? 'Off' : `${v < 0 ? 'Folds out' : 'Folds in'} ${percent(Math.abs(v))}`, -1, 1), fdec: knob('Contour time', v => seconds(veck.decayTime(v))),
-  wav: pick('Wave', ['Sine', 'Triangle', 'Slope', 'Hump']), pair: knob('Second wave', v => v < .01 ? 'Off' : percent(v)), beat: knob('Beating', v => { const f = veck.beatHz(v); return f === 0 ? 'None' : f < 1 ? `Every ${(1 / f).toFixed(1)} s` : `${f.toFixed(1)} Hz`; }), core: knob('Unfolded'), low: knob('Low sine'), air: knob('Air'),
+  wav: wavePick('Wave', ['Sine', 'Triangle', 'Slope', 'Hump']), pair: knob('Second wave', v => v < .01 ? 'Off' : percent(v)), beat: knob('Beating', v => { const f = veck.beatHz(v); return f === 0 ? 'None' : f < 1 ? `Every ${(1 / f).toFixed(1)} s` : `${f.toFixed(1)} Hz`; }), core: knob('Unfolded'), low: knob('Low sine'), air: knob('Air'),
   atk: knob('Attack', v => seconds(veck.attackTime(v))), dec: knob('Decay', v => seconds(veck.decayTime(v))), sus: knob('Sustain'), rel: knob('Release', v => seconds(veck.decayTime(v) * .8)), glide: knob('Glide'),
   rate: knob('Rate', v => `${veck.lfoHz(v).toFixed(veck.lfoHz(v) < 1 ? 2 : 1)} Hz`), lfold: knob('To fold'), llean: knob('To lean'), lpit: knob('To pitch'), apart: knob('Apart'), one: pick('Voices', ['Four', 'One']), gate: knob('Note length'), vol: knob('Volume')
 };

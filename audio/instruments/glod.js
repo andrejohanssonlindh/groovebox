@@ -6,6 +6,8 @@
    Nothing here allocates memory after the constructor, and nothing here knows about Web Audio,
    so the same file runs in the AudioWorklet and in Node. */
 
+import { FIRST, read } from '../waves.js';
+
 const CR = 16;          // samples between control updates
 const TAPS = 47;        // length of the half-band filter for the 2x to 1x step
 const MAX_HELD = 32;
@@ -51,7 +53,7 @@ export class Glod {
     this.p = { ...DEFAULTS };
     this.sm = { ...DEFAULTS };
     this.osc = PARTS.map((part, i) => ({
-      ...part, ph: i * .31, inc: 0, jit: 1, slow: 0, mid: 0, pit: 48, note: 48, held: 0, kill: 1, gain: 0, amp: 0, stamp: 0,
+      ...part, ph: i * .31, inc: 0, jit: 1, slow: 0, mid: 0, pit: 48, note: 48, held: 0, kill: 1, gain: 0, amp: 0, stamp: 0, table: null,
       on: `o${i + 1}on`, oct: `o${i + 1}oct`, wav: `o${i + 1}wav`, tun: `o${i + 1}tun`, lvl: `o${i + 1}lvl`
     }));
     this.held = new Int16Array(MAX_HELD); this.heldCount = 0; this.last = 0; this.clock = 0;
@@ -63,6 +65,7 @@ export class Glod {
     this.res = 0; this.pre = 0; this.post = 0; this.vol = 0;
     this.hpx = this.hpy = 0; this.dcx = this.dcy = 0; this.tone = 0;
     this.pk0 = this.pk1 = this.pk2 = 0; this.hum = 0;
+    this.waves = null; // designed waves, set by the engine
     this.tick = 0; this.t = 0; this.quick = { pitch: null, cut: null }; this.bent = 1;
 
     const c = (TAPS - 1) / 2; let sum = 0;
@@ -156,7 +159,7 @@ export class Glod {
     this.lph += lfoHz(p.rate) * dt;
     if (this.lph >= 1) { this.lph -= 1; this.lrnd = this.rnd(); }
     const x = this.lph;
-    const w = p.lwav === 0 ? 1 - 4 * Math.abs(x - .5) : p.lwav === 1 ? 1 - 2 * x : p.lwav === 2 ? (x < .5 ? 1 : -1) : this.lrnd;
+    const own = p.lwav >= FIRST ? this.waves?.slow(p.lwav) : null, w = own ? read(own, x) : p.lwav === 0 || p.lwav >= FIRST ? 1 - 4 * Math.abs(x - .5) : p.lwav === 1 ? 1 - 2 * x : p.lwav === 2 ? (x < .5 ? 1 : -1) : this.lrnd;
     this.lfo += (w - this.lfo) * .35; // the edges are never vertical
     const mod = this.lfo * m.depth;
 
@@ -185,7 +188,7 @@ export class Glod {
       let hz = 440 * Math.pow(2, (semi - 69) / 12);
       // Neighbours tug at each other through the supply and nearly lock when close in pitch
       const nb = O[(i + 1) % 3]; hz += .16 * age * Math.sin(6.2832 * (nb.ph - o.ph));
-      o.inc = Math.min(.45, hz / this.fs);
+      o.inc = Math.min(.45, hz / this.fs); o.table = p[o.wav] >= FIRST ? this.waves?.pick(p[o.wav], o.inc) || null : null;
       // Per-oscillator gate, only heard in the polyphonic modes
       let tg = 1, c = .15;
       if (mode === POLY || mode === POLY_RING) {
@@ -209,7 +212,7 @@ export class Glod {
   }
 
   wave(o, w, bend, d) {
-    const t = o.ph;
+    const t = o.ph; if (w >= FIRST) { if (o.table) return read(o.table, t); w = 0; }
     if (w < 3) {
       const u = 2 * t - 1, tri = 1 - 2 * Math.abs(u), saw = u - blep(t, d) + bend * (1 - u * u); // capacitor charge is slightly curved
       return w === 0 ? tri * 1.05 + (t < 2 * d ? .05 * bend * 8 : 0) : w === 1 ? .55 * tri + .5 * saw : saw * .92;

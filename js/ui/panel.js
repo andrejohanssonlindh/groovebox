@@ -7,10 +7,13 @@ import { makeKnob } from './knob.js';
 import { laneSheet } from './lane.js';
 import { lfoPicker, lfoSheet } from './lfo-sheet.js';
 import { makePadEditor, WAYS } from './pad-editor.js';
+import { FIRST } from '../../audio/waves.js';
+import { openPicker } from './wave-picker.js';
+import { drawWave } from './wave-art.js';
 
 const SECTIONS = {
   glod: [['Filter', 'cut', 'emp', 'cont', 'trk', 'drv'], ['Shape', 'atk', 'dec', 'sus', 'glide', 'rel'], ...[1, 2, 3].map(n => [`Oscillator ${n}`, ...['on', 'oct', 'wav', 'tun', 'lvl'].map(f => `o${n}${f}`)]), ['Wobble', 'rate', 'depth', 'lwav', 'lpit', 'lflt'], ['More', 'noise', 'pink', 'mode', 'gate', 'vol']],
-  fold: [['Fold', 'fold', 'lean', 'cont', 'fdec', 'tone'], ['Shape', 'atk', 'dec', 'sus', 'rel', 'glide'], ['Oscillators', 'shape', 'ratio', 'tune2', 'bend2', 'mix'], ['Wobble', 'rate', 'lfold', 'lbend', 'lpit'], ['More', 'ring', 'noise', 'body', 'gate', 'vol']],
+  fold: [['Fold', 'fold', 'lean', 'cont', 'fdec', 'tone'], ['Shape', 'atk', 'dec', 'sus', 'rel', 'glide'], ['Oscillators', 'wav', 'shape', 'ratio', 'tune2', 'bend2', 'mix'], ['Wobble', 'rate', 'lfold', 'lbend', 'lpit'], ['More', 'ring', 'noise', 'body', 'gate', 'vol']],
   veck: [['Fold', 'fold', 'crease', 'lean', 'again', 'tone'], ['Shape', 'atk', 'dec', 'sus', 'rel', 'glide'], ['Wave', 'wav', 'pair', 'beat', 'core', 'low'], ['Wobble', 'rate', 'lfold', 'llean', 'lpit', 'apart'], ['More', 'cont', 'fdec', 'air', 'one', 'gate', 'vol']],
   poly: [['Filter', 'cut', 'res', 'cont', 'fdec', 'trk'], ['Shape', 'atk', 'dec', 'sus', 'rel', 'strum'], ['Oscillators', 'w1', 'w2', 'oct2', 'tune2', 'mix'], ['Thickness', 'width', 'sub', 'noise', 'thin', 'spread'], ['Wobble', 'rate', 'pwm', 'lflt', 'lpit', 'chorus'], ['More', 'gate', 'vol']]
 };
@@ -21,11 +24,20 @@ export function makePanel(i, chosen, openSheet) {
   const { type } = box.track(i), controls = CONTROLS[type]; let parts = [], moves = '', waves = '', way = 0;
   const plain = k => { const { patchName } = box.track(i); return [...box.saved().userPatches, ...FACTORY[type]].find(p => (p.type || type) === type && p.name === patchName)?.values[k] ?? defaultsFor(type)[k]; };
   const holdFor = k => () => openSheet(lfoSheet(i, k, openSheet)); // holding a knob leads to its LFO
+  /* A choice of waves: the ones the instrument has, one tap after another, and as the last step the designed ones, on a small sheet of their own.
+     Left without choosing, the next tap goes on from the first. Outside a step, holding goes to the designed ones at once. */
+  function waveControl(k, c, value, set, back = null) {
+    const name = h('b'), art = h('canvas', { hidden: true, 'aria-hidden': 'true' }), el = h('button', { type: 'button', class: 'pick' }, h('span', {}, short(c.label)), name, art); let passed = false;
+    const put = v => { passed = false; set(v); box.say(c.label, c.read(v)); el.show(); }, own = () => { passed = true; openPicker({ title: c.label, now: value(), choose: put, openSheet }); };
+    tapOrHold(el, { tap: () => { const v = value(); if (v >= FIRST || passed) put(0); else if (v + 1 < c.options.length) put(v + 1); else own(); }, hold: back || own, ms: 480 });
+    el.show = () => { const v = value(), mine = v >= FIRST; name.textContent = c.read(v); art.hidden = !mine; name.classList.toggle('mine', mine); if (mine) drawWave(art, v); }; return el;
+  }
   function control(k) {
     if (chosen.at) return stepControl(k);
     const c = controls[k], value = () => box.track(i).patch[k]; let el;
     if (c.kind === 'knob') el = makeKnob({ ...c, get: () => box.valueNow(i, k), set: v => box.setControl(i, k, v), reset: () => plain(k), start: () => box.grab(i, k), end: () => box.letGo(i, k), hold: holdFor(k), say: box.say });
     else if (c.kind === 'switch') { el = h('button', { type: 'button', class: 'flip', onclick: () => { box.setControl(i, k, value() ? 0 : 1); box.say(c.label, c.read(value())); } }, short(c.label)); el.show = () => pressed(el, value()); }
+    else if (c.own) el = waveControl(k, c, value, v => box.setControl(i, k, v));
     else { const text = h('b'); el = h('button', { type: 'button', class: 'pick', onclick: () => { const v = (value() + 1) % c.options.length; box.setControl(i, k, v); box.say(c.label, c.read(v)); } }, h('span', {}, short(c.label)), text); el.show = () => { text.textContent = c.read(value()); }; }
     el.control = k; parts.push(el); return el;
   }
@@ -34,6 +46,7 @@ export function makePanel(i, chosen, openSheet) {
     const { at } = chosen, c = controlOf(type, k), value = () => box.stepValue(i, at, k); let el, changed = false;
     const set = v => { changed = true; box.setLock(i, at, k, v); }, back = () => { box.clearLocks(i, at, k); box.say(c.label, `${c.read(value())}, as on the track`); box.tryStep(i, at); }, heard = () => { if (changed) box.tryStep(i, at); changed = false; };
     if (c.kind === 'knob') el = makeKnob({ ...c, get: value, set, reset: () => { back(); return null; }, end: heard, hold: back, say: box.say });
+    else if (c.own) el = waveControl(k, c, () => Math.round(value()), v => { set(v); heard(); }, back);
     else {
       const flips = c.kind === 'switch', text = h('b'), next = () => { const v = (Math.round(value()) + 1) % (flips ? 2 : c.options.length); set(v); box.say(c.label, c.read(v)); heard(); };
       el = h('button', { type: 'button', class: flips ? 'flip' : 'pick' }, flips ? short(c.label) : [h('span', {}, short(c.label)), text]); tapOrHold(el, { tap: next, hold: back, ms: 480 }); el.show = () => { if (flips) pressed(el, value()); else text.textContent = c.read(Math.round(value())); };
@@ -88,5 +101,5 @@ export function makePanel(i, chosen, openSheet) {
     el.replaceChildren(waved, moved, ...(type === 'drums' ? drum() : editor ? chosen.at ? padStep() : [editor.el] : SECTIONS[type].map(([title, ...names]) => section(title, names.map(control)))), ...(chosen.at && type === 'drums' ? [] : [mix()]), ...(chosen.at ? [] : [addLfo])); show();
   }
   build();
-  return { el, build, show, wave, busy: () => !!el.querySelector('.held'), update(what) { if (what === 'pads' || (what === 'patch' && !chosen.at && editor?.stale()) || (what === 'variation' && stale())) build(); else if (['step', 'patch', 'lfos', 'mix', 'slot', 'variation', 'clock'].includes(what)) show(); } };
+  return { el, build, show, wave, busy: () => !!el.querySelector('.held'), update(what) { if (what === 'pads' || (what === 'patch' && !chosen.at && editor?.stale()) || (what === 'variation' && stale())) build(); else if (['step', 'patch', 'lfos', 'mix', 'slot', 'variation', 'clock', 'waves'].includes(what)) show(); } };
 }

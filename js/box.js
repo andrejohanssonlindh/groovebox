@@ -2,8 +2,10 @@
    the engine's own account of where it is. The screens call these functions and read `live`. */
 import { audio } from './audio.js';
 import { MOST_LFOS, parentOf, RATE } from '../audio/lfo.js';
-import { canMove, controlOf, CONTROLS, fullName, groupOf, TRACKS, targetOf } from './controls.js';
+import { canMove, controlOf, CONTROLS, fullName, groupOf, isWave, TRACKS, targetOf } from './controls.js';
 import * as P from './patterns.js';
+import { tablesOf } from '../audio/waves.js';
+import { eachInPatch, eachWave, MOST_WAVES, newId, sameSound, setKnown, waveOf } from './waves.js';
 import { FACTORY, hasGroove, makeTrack, MOST_TRACKS, newProject, pipesOf, unshaped } from './patches.js';
 import { PAD_FIELDS } from '../audio/instruments/sampler.js';
 import { addSample, sampleOf } from './samples.js';
@@ -42,6 +44,12 @@ function sendPads(i) {
   padIds.set(track(i).id, ids); keepSamples(); send({ t: 'pads', track: i, ids });
 }
 const keepSamples = () => { for (const id of padIds.keys()) if (!store.project.tracks.some(t => t.id === id)) padIds.delete(id); sentSamples = new Set([...padIds.values()].flat().filter(Boolean)); }; // as the engine does
+/* The engine only gets the designed waves that the jam uses, ahead of whatever uses them. One that was removed is taken away there too. */
+const sentWaves = new Map();
+function sendWaves() {
+  const used = new Set(); eachWave(store.project, isWave, (at, k) => used.add(at[k]));
+  for (const id of used) { const w = waveOf(id); if (sentWaves.get(id) === w || (!w && !sentWaves.has(id))) continue; if (w) sentWaves.set(id, w); else sentWaves.delete(id); const tables = w && tablesOf(w); send({ t: 'wave', id, tables }, tables ? [tables.buffer] : []); }
+}
 const sendPatch = i => send({ t: 'patch', track: i, values: track(i).patch });
 const sendLfos = i => send({ t: 'lfos', track: i ?? undefined, list: lfosAt(i).map(l => { const { low, high } = targetOf(kindAt(i), l.to); return { ...l, low, high }; }) });
 const sendVariation = (i, slot) => send({ t: 'pattern', track: i, slot, pattern: track(i).variations[slot] });
@@ -63,8 +71,10 @@ function sendProject() {
 }
 
 export function initBox(theStore) {
-  store = theStore; sendTracks(); known = []; // the engine is not there yet: this only sets up `live`
+  store = theStore; setKnown(store.waves); sendTracks(); known = []; // the engine is not there yet: this only sets up `live`
   store.on((kind, i, slot) => {
+    if (kind === 'waves') setKnown(store.waves);
+    if (['waves', 'variation', 'patch', 'lfos', 'project', 'tracks'].includes(kind)) sendWaves();
     if (kind === 'variation') sendVariation(i, slot);
     else if (kind === 'patch') sendPatch(i);
     else if (kind === 'lfos') sendLfos(i);
@@ -77,7 +87,7 @@ export function initBox(theStore) {
     else if (kind === 'tracks') sendTracks();
     tell(kind);
   });
-  audio.onstart(() => { if (capture) { capture.done(null); capture = null; } known = []; padIds.clear(); sentSamples.clear(); sendProject(); }); // a fresh engine knows nothing yet
+  audio.onstart(() => { if (capture) { capture.done(null); capture = null; } known = []; padIds.clear(); sentSamples.clear(); sentWaves.clear(); sendWaves(); sendProject(); }); // a fresh engine knows nothing yet
   audio.onevent(m => {
     if (m.rev !== undefined && m.rev !== rev) return; // from before a track was added or removed
     if (m.t === 'levels') { live.peaks = m.peaks; live.waves = m.waves; live.mixWaves = m.mixWaves; tell('levels'); }
@@ -258,7 +268,7 @@ export function clearMovement(i, name = null) {
   editPattern(i, 'Remove movement', p => P.clearMotion(p, name)); say('Movement removed', what);
 }
 export function loadPatch(i, patch) {
-  const rest = track(i).type === 'drums' ? unshaped() : {}; // a kit saved before drums had characters does not mention them
+  const rest = { drums: unshaped(), fold: { wav: 0 } }[track(i).type]; // a sound saved before these were there does not mention them
   store.change(`Sound ${patch.name}`, [{ kind: 'patch', track: i, value: { values: { ...track(i).patch, ...rest, ...patch.values }, name: patch.name } }, ...(patch.lfos ? [{ kind: 'lfos', track: i, value: patch.lfos }] : [])]);
   say(patch.name);
 }
@@ -297,6 +307,20 @@ export function setLfo(i, name, lfo, merge = null, more = []) {
   store.change(`LFO ${lfoTarget(i, name)}`, [{ kind: 'lfos', track: i, value: !lfo ? lfos.filter(l => l.to !== name && !l.to.startsWith(`${name}@`)) : had ? lfos.map(l => l.to === name ? { ...lfo, to: name } : l) : [...lfos, { ...lfo, to: name }, ...more] }], merge && `lfo ${i} ${name} ${merge}`); return true;
 }
 
+// Designed waves. They belong to the phone, so every jam can use them.
+export const waves = () => store.waves;
+/* Keeps a wave: in place of the one with its id, or as a new one. Returns its id, or null when there is no room. */
+export function keepWave(wave) {
+  const had = waveOf(wave.id); if (!had && store.waves.length >= MOST_WAVES) { say(`${MOST_WAVES} waves are saved`, 'Remove one first'); return null; }
+  const w = { ...structuredClone(wave), id: had ? wave.id : newId() };
+  store.change(`Wave ${w.name}`, [{ kind: 'waves', value: had ? store.waves.map(x => x.id === w.id ? w : x) : [...store.waves, w] }]); return w.id;
+}
+export function removeWave(id) { const { name } = waveOf(id); store.change(`Remove wave ${name}`, [{ kind: 'waves', value: store.waves.filter(w => w.id !== id) }]); say(`${name} removed`, 'Undo brings it back'); }
+/* The names of the tracks that use a wave */
+export function usersOf(id) { return store.project.tracks.flatMap((t, i) => { let yes = false; eachWave({ tracks: [t] }, isWave, (at, k) => { yes ||= at[k] === id; }); return yes ? [titleOf(i)] : []; }).concat((store.project.lfos || []).some(l => l.shape === id) ? ['Mix'] : []); }
+/* The wave in the designer is heard beside the jam: { tables } changes it, { on, note } starts and stops it */
+export const tryWave = m => send({ t: 'tryout', ...m }, m.tables ? [m.tables.buffer] : []);
+
 // Capture: the engine hands over what it has kept, slice by slice
 let capture = null;
 /* bars: how many whole bars to cut, or 0 for everything kept. Resolves to { slices, rate, seconds }, or null when there is nothing. */
@@ -307,8 +331,12 @@ export function captureMix(bars = 0) {
 function captureBegins(m) { if (!capture) return; capture.rate = m.rate; capture.length = m.length; if (m.length < 1) { capture.done(null); capture = null; } }
 function captureSlice(m) { if (!capture) return; capture.slices.push(m.slice); if (m.last) { const { slices, rate, length, done } = capture; capture = null; done({ slices, rate, seconds: length / rate }); } }
 
-/* Puts another jam in place of this one. Undo brings the old one back. */
-export function openProject(project, patches = []) {
+/* Puts another jam in place of this one. Undo brings the old one back. Its waves join the ones here; one that was changed on this phone since then comes in beside it. */
+export function openProject(project, patches = [], waves = []) {
+  const moved = new Map(), fresh = [];
+  for (const w of waves) { const mine = waveOf(w.id); if (mine && sameSound(mine, w)) continue; if (mine) moved.set(w.id, newId()); fresh.push(mine ? { ...w, id: moved.get(w.id) } : w); }
+  const follow = (at, k) => { at[k] = moved.get(at[k]) ?? at[k]; }; if (moved.size) { eachWave(project, isWave, follow); for (const p of patches) eachInPatch(p, isWave, follow); }
+  if (fresh.length) store.addWaves(fresh);
   store.addPatches(patches); store.change('Open backup', [{ kind: 'project', value: project }]);
 }
 

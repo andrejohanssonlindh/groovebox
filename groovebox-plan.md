@@ -387,6 +387,10 @@ Song timeline, cloud sync, sharing between users, plugin formats, more than five
 | 2026-12-26 | A sixth instrument, Veck, Swedish for "fold" as in paper or cloth. Plåt strikes: one voice, two waves that bend each other, bright and metallic. Veck breathes: four voices or one, any wave folded softly or with sharp creases, once or twice |
 | 2026-12-26 | Veck adds two copies of its wave before the fold, so their beating opens and closes the folds. The beating is set in time, not in cents, so it is as fast on every key. The left and right side lean opposite ways, which gives width that folds down to mono cleanly |
 | 2026-12-26 | How an instrument plays a designed wave: its number is 1000 or more in the wave knob, and the instrument asks `this.waves.pick(number, speed)` for one cycle of it. A wave that is gone plays as the first built-in one |
+| 2026-12-26 | Wave designer, opened from the menu or from any wave selector: up to six waves (sine, triangle, saw, square, pulse, hump, stairs, grit), each added, subtracted, multiplied, bent in or taken where it is highest, with how much, how many times and shift. Fold, steps and smooth work on all of it. It is heard on keys of its own beside the jam, which does not change until the wave is saved |
+| 2026-12-26 | Every wave selector has one more step, for designed waves. Letting go there opens a small overlay with names and pictures; holding a selector goes there at once. That covers the oscillators and wobble of Glöd, both waves of Kör, a new Wave on Plåt, and every LFO |
+| 2026-12-26 | Designed waves belong to the phone, not to one jam, at most 60. A backup brings them along, and one that differs from the phone's own comes in beside it. Changing a saved wave changes it wherever it is used. Where a wave was removed, the instrument's first wave plays until undo or another choice |
+| 2026-12-26 | In a sound a wave knob is a number: below 1000 a built-in wave, from 1000 the id of a designed one. The page works out 18 versions with fewer and fewer harmonics, so that high notes stay clean, and the engine only reads them |
 
 ---
 

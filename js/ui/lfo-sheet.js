@@ -5,6 +5,9 @@ import { DEEPEST, DEPTH, lfoHertz, nesting, parentOf, RATE, ratioOf, RATIOS, rea
 import { canFollow, groupOf, isQuick, MIX_CONTROLS, percent, targetOf, canWave, waveNames } from '../controls.js';
 import { choices, h, pressed } from './dom.js';
 import { makeSlider } from './slider.js';
+import { FIRST } from '../../audio/waves.js';
+import { waveName } from '../waves.js';
+import { openPicker } from './wave-picker.js';
 
 const LASTS = { 128: '8 bars', 64: '4 bars', 32: '2 bars', 16: '1 bar', 8: '2 beats', 6: '6 steps', 4: '1 beat', 3: '3 steps', 2: '2 steps', 1: '1 step', .5: 'half a step' };
 const NEW = { shape: 0, rate: SPANS.indexOf(16) / (SPANS.length - 1), depth: 0, sync: true, again: false }; // one bar
@@ -27,7 +30,7 @@ export function lfoSheet(i, name, openSheet) {
   };
   const far = makeSlider({ label: 'How far', read: v => v > .01 ? `±${Math.max(1, Math.round(reachOf(v) * 100))}%` : 'Off', get: () => l.depth, set: v => put({ depth: v }, 'depth'), reset: () => 0, say: box.say });
   const fast = makeSlider({ label: 'How fast', read: v => lasts({ ...l, rate: v }), get: () => l.rate, set: v => put({ rate: v }, 'rate'), reset: () => l.key ? AS_NOTE : NEW.rate, say: box.say });
-  const shape = choices('Shape', SHAPES.map((s, k) => [k, s]), v => put({ shape: +v })), multiple = choices('Times faster', TIMES.map(n => [n, `×${n}`]), v => { put({ times: +v }); box.say('How fast', lasts(l)); }); multiple.classList.add('eight');
+  const shape = choices('Shape', [...SHAPES.map((s, k) => [k, s]), ['own', 'Own']], v => { if (v !== 'own') return put({ shape: +v }); openPicker({ title: 'Shape', now: l.shape, choose: s => put({ shape: s }), openSheet, after: () => openSheet(lfoSheet(i, name, openSheet)) }); }), multiple = choices('Times faster', TIMES.map(n => [n, `×${n}`]), v => { put({ times: +v }); box.say('How fast', lasts(l)); }); multiple.classList.add('eight');
   const flip = (label, key) => { const b = h('button', { type: 'button', class: 'flip', onclick: () => put({ [key]: !l[key] }) }, label); b.show = () => pressed(b, l[key]); return b; };
   // The speed is counted in the beat, in the note that sounds, or freely
   let free = l.key ? NEW.rate : l.rate;
@@ -45,9 +48,9 @@ export function lfoSheet(i, name, openSheet) {
   }
   function show() {
     if (i !== null && box.track(i)?.type !== type) return; const now = box.lfoOf(i, name); if (now) l = { ...NEW, ...now }; else if (l.depth > .01) l = { ...l, depth: 0 }; // undone meanwhile
-    far.show(); fast.show(); shape.show(l.shape); multiple.show(l.times || 1); multiple.hidden = !!l.key; sync.show(); follow?.show(); again?.show(); deeper.forEach(b => b.show()); leads.hidden = !now || !deeper.length;
+    far.show(); fast.show(); shape.show(l.shape >= FIRST ? 'own' : l.shape); multiple.show(l.times || 1); multiple.hidden = !!l.key; sync.show(); follow?.show(); again?.show(); deeper.forEach(b => b.show()); leads.hidden = !now || !deeper.length;
     title.textContent = `LFO ${now ? `${box.lfoNumber(i, name)} ` : ''}on ${box.lfoTarget(i, name)}`; if (back) back.textContent = `Back to LFO ${box.lfoNumber(i, up) || ''}`;
-    about.textContent = now ? `${moves()} ${l.key ? `Speed: ${lasts(l)}` : `One wave: ${lasts(l)}`}.` : 'Drag “How far” to the right to start it.';
+    about.textContent = now ? `${moves()} ${l.key ? `Speed: ${lasts(l)}` : `One wave: ${lasts(l)}`}.${l.shape >= FIRST ? ` Shape: ${waveName(l.shape)}.` : ''}` : 'Drag “How far” to the right to start it.';
     slow.hidden = up || isQuick(type, name) || inSecond(l) <= SMOOTHED; slow.textContent = i === null ? 'Too fast for this knob to follow all the way.' : 'Too fast for this knob to follow all the way. Pitch, filter, level and pan can.';
   }
   show();

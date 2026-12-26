@@ -1,5 +1,7 @@
+import { read } from './waves.js';
+
 /* A slow wave that moves one knob up and down around where it stands. Any knob of a track can have one.
-   An LFO is { to, shape, rate, times, depth, sync, again }: the knob's name, one of SHAPES, how fast from 0 to 1 and that how many times over,
+   An LFO is { to, shape, rate, times, depth, sync, again }: the knob's name, one of SHAPES or the id of a designed wave, how fast from 0 to 1 and that how many times over,
    how far from 0 to 1, whether it keeps time with the beat, and whether it starts over at each note.
    With key it follows the note that sounds instead: rate then picks one of RATIOS, and times and sync count for nothing.
    It can also move another LFO: "cut@rate" is the speed of the LFO on "cut", and "cut@depth" how far that one goes. */
@@ -24,9 +26,9 @@ export const reachOf = depth => depth * depth * .5; // to each side, as a part o
 /* The same number for the same turn, from -1 to 1, without having to remember any */
 function luck(turn, seed) { let x = Math.imul(turn + 1, 374761393) ^ Math.imul(seed + 1, 668265263); x = Math.imul(x ^ x >>> 13, 1274126177); x ^= x >>> 16; return x / 2147483648; }
 
-/* Where the wave is, from -1 to 1. `at` counts whole waves. */
-export function waveAt(shape, at, seed = 0) {
-  const turn = Math.floor(at), x = at - turn;
+/* Where the wave is, from -1 to 1. `at` counts whole waves. table: that of a designed wave; one that is gone is a sine. */
+export function waveAt(shape, at, seed = 0, table = null) {
+  const turn = Math.floor(at), x = at - turn; if (table) return read(table, x);
   switch (shape) {
     case 1: return 2 * x - 1;
     case 2: return 1 - 2 * x;
@@ -46,21 +48,21 @@ export function bendBy(x, semis, hertz) {
 
 /* One LFO at work. out holds what it adds to its knob, one value for each sample of a chunk. */
 export class Wave {
-  constructor(chunk, seed) { this.out = new Float32Array(chunk); this.factor = new Float32Array(chunk); this.seed = seed; this.turns = 0; this.from = 0; this.hits = 0; this.at = 0; this.now = 0; this.value = 0; this.reach = 0; this.hertz = 0; this.byRate = this.byDepth = null; this.quick = null; this.fine = false; }
+  constructor(chunk, seed) { this.out = new Float32Array(chunk); this.factor = new Float32Array(chunk); this.seed = seed; this.turns = 0; this.from = 0; this.hits = 0; this.at = 0; this.now = 0; this.value = 0; this.reach = 0; this.hertz = 0; this.byRate = this.byDepth = null; this.quick = null; this.fine = false; this.table = null; }
   restart(position) { this.turns = 0; this.from = position; this.hits++; this.at = 0; }
   /* position in steps, steps in a second, and the pitch that sounds, as a note number with everything between. atOnce: be there now, without rounding any corner */
   run(position, pace, sampleRate, note, atOnce = false) {
-    const n = this.out.length, sync = this.sync && !this.key, base = this.key ? Math.min(18000, 440 * Math.pow(2, (note - 69) / 12) * ratioOf(this.rate)) : (sync ? pace / spanOf(this.rate) : lfoHertz(this.rate)) * this.times, { byRate, byDepth, out, seed } = this, luckSeed = seed + this.hits * 31;
+    const n = this.out.length, sync = this.sync && !this.key, base = this.key ? Math.min(18000, 440 * Math.pow(2, (note - 69) / 12) * ratioOf(this.rate)) : (sync ? pace / spanOf(this.rate) : lfoHertz(this.rate)) * this.times, { byRate, byDepth, out, seed } = this, luckSeed = seed + this.hits * 31, { table } = this;
     const width = this.high - this.low, reach = reachOf(this.depth) * width, by = base * n / sampleRate; this.hertz = base;
-    if (atOnce) { this.at = this.turns; this.now = waveAt(this.shape, this.at, luckSeed) * reach; this.reach = reach; return; }
+    if (atOnce) { this.at = this.turns; this.now = waveAt(this.shape, this.at, luckSeed, table) * reach; this.reach = reach; return; }
     let to = this.turns + by;
     if (sync && !byRate) { to = (position - this.from) * this.times / spanOf(this.rate); if (Math.abs(to - this.at) > 4 * by + 1e-6) this.at = to - by; } else this.at = this.turns; // the music jumped, or the speed was changed
-    if (!this.fine) { this.at = this.turns = to; this.reach = reach; this.now += (waveAt(this.shape, to, luckSeed) * reach - this.now) * .2; return; } // corners are rounded over 2 ms, so that they do not click
+    if (!this.fine) { this.at = this.turns = to; this.reach = reach; this.now += (waveAt(this.shape, to, luckSeed, table) * reach - this.now) * .2; return; } // corners are rounded over 2 ms, so that they do not click
     const slew = 1 - Math.exp(-1 / (sampleRate * Math.min(.0015, .01 / base))), step = (to - this.at) / n; let { at, now } = this;
     for (let j = 0; j < n; j++) {
       at += byRate ? step * Math.pow(2, 10 * byRate.out[j]) : step;
       this.reach += ((byDepth ? reachOf(Math.max(0, Math.min(1, this.depth + byDepth.out[j]))) * width : reach) - this.reach) * .02;
-      now += (waveAt(this.shape, at, luckSeed) * this.reach - now) * slew; out[j] = now;
+      now += (waveAt(this.shape, at, luckSeed, table) * this.reach - now) * slew; out[j] = now;
     }
     this.at = this.turns = at; this.now = now;
   }

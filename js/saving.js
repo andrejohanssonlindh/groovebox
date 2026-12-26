@@ -22,7 +22,7 @@ export function startSaving(store, problem) {
   const save = async () => {
     if (!store.dirty || busy) return;
     busy = true; store.dirty = false;
-    try { await saved.put('current', { project: store.project, userPatches: store.userPatches }); problem(false); }
+    try { await saved.put('current', { project: store.project, userPatches: store.userPatches, waves: store.waves }); problem(false); }
     catch { store.dirty = true; problem(true); }
     busy = false;
   };

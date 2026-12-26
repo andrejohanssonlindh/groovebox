@@ -1,12 +1,12 @@
 /* The project and its history. Nothing here knows about the screen or the audio.
-   Listeners get (kind, track, slot): 'variation', 'scene', 'patch', 'lfos', 'pads', 'mix', 'effects', 'clock', 'jump', 'patches', 'tracks' (some were added, removed or swapped) or 'project'. */
+   Listeners get (kind, track, slot): 'variation', 'scene', 'patch', 'lfos', 'pads', 'mix', 'effects', 'clock', 'jump', 'patches', 'waves', 'tracks' (some were added, removed or swapped) or 'project'. */
 import { newProject } from './patches.js';
 
 const HISTORY = 200, MERGE_MS = 1500;
 
 export class Store {
-  constructor(project = newProject(true), userPatches = []) {
-    this.project = project; this.userPatches = userPatches;
+  constructor(project = newProject(true), userPatches = [], waves = []) {
+    this.project = project; this.userPatches = userPatches; this.waves = waves; // sounds and designed waves belong to the phone, not to one jam
     this.past = []; this.future = []; this.listeners = []; this.dirty = false;
   }
   on(fn) { this.listeners.push(fn); }
@@ -24,11 +24,12 @@ export class Store {
   }
   read(i) {
     const p = this.project, t = p.tracks[i.track];
-    return i.kind === 'project' ? p : i.kind === 'tracks' ? { tracks: p.tracks, scenes: p.scenes } : i.kind === 'variation' ? t.variations[i.slot] : i.kind === 'patch' ? { values: t.patch, name: t.patchName } : i.kind === 'lfos' ? (t ? t.lfos : p.lfos || []) : i.kind === 'pads' ? { samples: t.samples, patch: t.patch } : i.kind === 'scene' ? p.scenes[i.slot] : t.slot;
+    return i.kind === 'waves' ? this.waves : i.kind === 'project' ? p : i.kind === 'tracks' ? { tracks: p.tracks, scenes: p.scenes } : i.kind === 'variation' ? t.variations[i.slot] : i.kind === 'patch' ? { values: t.patch, name: t.patchName } : i.kind === 'lfos' ? (t ? t.lfos : p.lfos || []) : i.kind === 'pads' ? { samples: t.samples, patch: t.patch } : i.kind === 'scene' ? p.scenes[i.slot] : t.slot;
   }
   write(i) {
     const t = this.project.tracks[i.track];
-    if (i.kind === 'scene') this.project.scenes[i.slot] = i.value;
+    if (i.kind === 'waves') this.waves = i.value;
+    else if (i.kind === 'scene') this.project.scenes[i.slot] = i.value;
     else if (i.kind === 'project') this.project = i.value;
     else if (i.kind === 'tracks') Object.assign(this.project, i.value);
     else if (i.kind === 'variation') t.variations[i.slot] = i.value;
@@ -61,5 +62,6 @@ export class Store {
   }
   /* Sounds from a backup join the ones here; a sound with the same name keeps this phone's version */
   addPatches(list) { this.userPatches = [...this.userPatches, ...list.filter(n => !this.userPatches.some(u => u.type === n.type && u.name === n.name))]; }
+  addWaves(list) { this.waves = [...this.waves, ...list]; this.emit('waves'); }
   deletePatch(patch) { this.userPatches = this.userPatches.filter(u => u !== patch); this.emit('patches', 0); }
 }

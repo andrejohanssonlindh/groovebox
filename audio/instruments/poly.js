@@ -2,6 +2,8 @@
    envelopes in every voice, then a chorus made of two short delay lines.
    No two voices are built quite alike: tuning, filter, envelope times and vibrato all differ a little, more so with age.
    Same contract as every instrument, in stereo: render(left, n, right). Nothing here allocates after the constructor. */
+import { FIRST, read } from '../waves.js';
+
 const CR = 16, VOICES = 4, SILENT = 1e-5, LINE = 1024;
 const IDLE = 0, ATTACK = 1, DECAY = 2, RELEASE = 3;
 
@@ -34,6 +36,7 @@ export class Poly {
       stage: IDLE, env: 0, fenv: 0, ph1: i * .23, ph2: i * .41, phs: i * .1, inc1: .01, inc2: .01, incs: .005, lph: i * .27, lval: 0, drift: 0, fdrift: 0,
       g: .1, dg: 0, pw: .5, s1: 0, s2: 0, s3: 0, s4: 0, hp: 0, a: 0, d: 0, r: 0, f: 0, gl: .5, gr: .5, idle: true
     }));
+    this.waves = null; // designed waves, set by the engine
     this.clock = 0; this.bend = this.bendS = 0; this.tick = 0; this.since = 1e9; this.order = 0;
     this.line = [new Float32Array(LINE), new Float32Array(LINE)]; this.at = 0; this.cph1 = 0; this.cph2 = .3; this.wet = 0; this.deep1 = this.deep2 = 0; this.wl = this.wr = 0; this.lowest = 60; this.quick = { pitch: null, cut: null };
   }
@@ -90,10 +93,10 @@ export class Poly {
     const p = this.p, m = this.sm, { pitch, cut } = this.quick, within = x => Math.max(-.45, Math.min(.45, x));
     for (let from = 0; from < n;) {
       if (this.tick <= 0) { this.tick = CR; this.control(); }
-      const to = Math.min(n, from + this.tick), w1 = p.w1, w2 = p.w2, { k, lift, hpc, o1, o2, level } = this, sub = m.sub * .7, noise = m.noise * m.noise * .8;
+      const to = Math.min(n, from + this.tick), w1 = p.w1 >= FIRST ? 0 : p.w1, w2 = p.w2 >= FIRST ? 0 : p.w2, { k, lift, hpc, o1, o2, level } = this, sub = m.sub * .7, noise = m.noise * m.noise * .8;
       for (let i = 0; i < VOICES; i++) {
         const v = this.voices[i]; if (v.idle) continue;
-        const loud = level * (1 + .3 * v.accent), sus = m.sus; let { ph1, ph2, phs, s1, s2, s3, s4, g, env, fenv, hp } = v;
+        const loud = level * (1 + .3 * v.accent), sus = m.sus, t1 = p.w1 >= FIRST ? this.waves?.pick(p.w1, v.inc1) : null, t2 = p.w2 >= FIRST ? this.waves?.pick(p.w2, v.inc2) : null; let { ph1, ph2, phs, s1, s2, s3, s4, g, env, fenv, hp } = v;
         for (let j = from; j < to; j++) {
           if (v.wait > 0 && --v.wait === 0) { v.stage = ATTACK; v.fenvUp = true; }
           if (v.off > 0 && --v.off === 0) { v.off = -1; v.stage = RELEASE; }
@@ -102,7 +105,7 @@ export class Poly {
           let d1 = v.inc1, d2 = v.inc2, ds = v.incs; if (pitch) { d1 = within(d1 * pitch[j]); d2 = within(d2 * pitch[j]); ds = within(ds * pitch[j]); }
           ph1 += d1; if (ph1 >= 1) ph1 -= 1; ph2 += d2; if (ph2 >= 1) ph2 -= 1; phs += ds; if (phs >= 1) phs -= 1;
           if (pitch) { if (ph1 < 0) ph1 += 1; if (ph2 < 0) ph2 += 1; if (phs < 0) phs += 1; d1 = Math.abs(d1); d2 = Math.abs(d2); ds = Math.abs(ds); }
-          let x = o1 * this.wave(w1, ph1, d1, v.pw) + o2 * this.wave(w2, ph2, d2, v.pw);
+          let x = o1 * (t1 ? read(t1, ph1) : this.wave(w1, ph1, d1, v.pw)) + o2 * (t2 ? read(t2, ph2) : this.wave(w2, ph2, d2, v.pw));
           if (sub > .001) { let q = phs + .5; if (q >= 1) q -= 1; x += sub * ((phs < .5 ? 1 : -1) + blep(phs, ds) - blep(q, ds)) * .6; }
           if (noise > .0005) x += noise * this.rnd();
           hp += (x - hp) * hpc; x = (x - hp) * .55;

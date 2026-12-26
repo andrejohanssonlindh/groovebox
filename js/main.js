@@ -7,6 +7,7 @@ import { addSample, loadSamples, sampleOf } from './samples.js';
 import { loadSaved, startSaving } from './saving.js';
 import { look, setLook, startLook } from './look.js';
 import { newProject } from './patches.js';
+import { cleanWave } from './waves.js';
 import { Store } from './store.js';
 import { initStress, openStress } from './stress.js';
 import { buzz, choices, h, icon, pressed, tapOrHold } from './ui/dom.js';
@@ -15,6 +16,8 @@ import { makeJam } from './ui/jam.js';
 import { keyName, keySheet } from './ui/key.js';
 import { makeSlider } from './ui/slider.js';
 import { makeMix } from './ui/mix.js';
+import { designer } from './ui/designer.js';
+import { closePicker } from './ui/wave-picker.js';
 import { makeTrackPage } from './ui/track.js';
 
 const $ = id => document.getElementById(id);
@@ -23,7 +26,7 @@ const { live } = box;
 // The project. If the saved one cannot be read, the box still starts, and nothing is written over it.
 let saved = null, readable = true;
 try { saved = await loadSaved(); } catch { readable = false; }
-const store = new Store(saved?.project || newProject(), saved?.userPatches);
+const store = new Store(saved?.project || newProject(), saved?.userPatches, (saved?.waves || []).map(cleanWave).filter(w => w?.id));
 try { await loadSamples(store.project.tracks.flatMap(t => (t.samples || []).filter(Boolean).map(s => s.id)), !!saved?.tidy); } catch { readable = false; }
 box.initBox(store);
 const problem = on => { $('unsaved').hidden = !on; };
@@ -55,7 +58,7 @@ picker.onchange = async () => {
   const read = file.size < 4e8 ? readBackup(await file.arrayBuffer().catch(() => new ArrayBuffer(0))) : null;
   if (!read) return box.say('Could not open it', 'Not a Härd backup');
   const kept = await Promise.all([...read.sounds].map(([id, s]) => addSample(id, s)));
-  box.openProject(read.project, read.userPatches); closeSheet(); box.say(kept.includes(false) ? 'Opened, but not all sounds could be saved' : 'Opened', 'Undo brings the old jam back');
+  box.openProject(read.project, read.userPatches, read.waves); closeSheet(); box.say(kept.includes(false) ? 'Opened, but not all sounds could be saved' : 'Opened', 'Undo brings the old jam back');
 };
 
 const setTempo = v => { v = Math.round(Math.max(40, Math.min(220, v))); if (v !== store.project.bpm) box.setClock({ bpm: v }); box.say('Tempo', `${v} bpm`); };
@@ -97,11 +100,11 @@ addEventListener('resize', () => current?.show());
 
 // Sheets slide over the lower part and never stop anything
 let sheet = null;
-function openSheet(s) { sheet?.close?.(); sheet = s; $('sheet-body').replaceChildren(s.el); $('sheet').hidden = false; $('shade').hidden = false; $('sheet-close').focus({ preventScroll: true }); }
-function closeSheet() { sheet?.close?.(); sheet = null; $('sheet').hidden = $('shade').hidden = true; }
+function openSheet(s) { closePicker(); sheet?.close?.(); sheet = s; $('sheet-body').replaceChildren(s.el); $('sheet').hidden = false; $('shade').hidden = false; $('sheet-close').focus({ preventScroll: true }); }
+function closeSheet() { closePicker(); sheet?.close?.(); sheet = null; $('sheet').hidden = $('shade').hidden = true; }
 $('shade').onclick = $('sheet-close').onclick = closeSheet;
 document.addEventListener('close-sheet', closeSheet);
-addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); else if (e.key === ' ' && e.target === document.body) { e.preventDefault(); playing.click(); } });
+addEventListener('keydown', e => { if (e.key === 'Escape') closePicker() || closeSheet(); else if (e.key === ' ' && e.target === document.body) { e.preventDefault(); playing.click(); } });
 
 /* Everything that is needed now and then */
 function menuSheet() {
@@ -121,6 +124,7 @@ function menuSheet() {
     h('h2', {}, 'Tempo'), h('div', { class: 'temporow' }, h('button', { type: 'button', 'aria-label': 'Slower', onclick: () => setTempo(p().bpm - 1) }, '−'), bpm, h('button', { type: 'button', 'aria-label': 'Faster', onclick: () => setTempo(p().bpm + 1) }, '+'), h('button', { type: 'button', class: 'strong', onpointerdown: tapIt }, 'Tap')),
     swing, h('div', { class: 'toolgrid two' }, click, key), h('h3', {}, 'Variations and scenes take over on'), when,
     h('h2', {}, 'Save what you just played'), h('div', { class: 'toolgrid' }, [1, 2, 4, 8, 16].map(n => b(n > 1 ? `Last ${n} bars` : 'Last bar', () => capture(n))), b('Last 4 minutes', () => capture())),
+    h('h2', {}, 'Make a sound of your own'), h('button', { type: 'button', onclick: () => openSheet(designer(openSheet)) }, 'Wave designer'),
     h('h2', {}, 'Jam'), h('div', { class: 'toolgrid' }, b('New', close(() => { box.newJam(); box.say('New jam', 'Undo brings the old one back'); })), b('Example', close(() => { box.newJam(true); box.say('Example jam', 'Undo brings yours back'); })),
       b('Back up', () => { download(backup(store, sampleOf), fileName('backup', 'hard')).then(ok => box.say(ok ? 'Saved to Downloads' : 'Not saved', 'Backup')); }), b('Open a backup', () => picker.click()),
       b('Stress test', close(() => { box.play(false); $('box').hidden = true; openStress(version); })), installer ? b('Install', install) : null),
@@ -144,7 +148,7 @@ box.watch(what => {
   if (what === 'mix') showMutes();
   if (what === 'tracks' || what === 'project') showTracks();
   if (what === 'project' || what === 'patches') sheet?.show?.();
-  if (what === 'clock' || what === 'variation' || what === 'slot' || what === 'lfos') sheet?.show?.();
+  if (what === 'clock' || what === 'variation' || what === 'slot' || what === 'lfos' || what === 'waves') sheet?.show?.();
   current?.update(what);
 });
 const animate = now => {
@@ -172,7 +176,7 @@ addEventListener('pointercancel', e => { if (e.target.closest?.(DRAGGED)) dragLo
 addEventListener('pointerup', arm, true); addEventListener('keydown', arm, true);
 addEventListener('popstate', () => {
   if (history.state?.inside || performance.now() - dragLost < 1200) return;
-  if (sheet) closeSheet(); else if (current?.back?.()) return; else if (place !== 'jam') go('jam'); else if (audio.started) box.say('Go back again', 'to leave the app');
+  if (closePicker()) return; if (sheet) closeSheet(); else if (current?.back?.()) return; else if (place !== 'jam') go('jam'); else if (audio.started) box.say('Go back again', 'to leave the app');
 });
 document.addEventListener('contextmenu', e => { if (e.target.tagName !== 'INPUT') e.preventDefault(); });
 const stressListeners = [];

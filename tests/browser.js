@@ -28,12 +28,12 @@ async function fits(page, label) {
   await page.waitForTimeout(220);
   const bad = await page.evaluate(() => {
     const out = [], W = innerWidth, H = innerHeight, name = e => e.id || e.className + ' ' + (e.getAttribute('aria-label') || e.textContent);
-    const clipped = (e, r) => { for (let p = e.parentElement; p; p = p.parentElement) if (p.matches('.knoblist,.mixer,.tiles,.chips,.scenes,.blocks,.first')) { const b = p.getBoundingClientRect(); if (r.bottom > b.bottom + 1 || r.top < b.top - 1 || r.right > b.right + 1 || r.left < b.left - 1) return true; } return false; };
-    const top = document.querySelector('#stress:not([hidden]), #start:not([hidden]), #sheet:not([hidden])') || document.querySelector('#box');
+    const clipped = (e, r) => { for (let p = e.parentElement; p; p = p.parentElement) if (p.matches('.parts,.wavetiles,.knoblist,.mixer,.tiles,.chips,.scenes,.blocks,.first')) { const b = p.getBoundingClientRect(); if (r.bottom > b.bottom + 1 || r.top < b.top - 1 || r.right > b.right + 1 || r.left < b.left - 1) return true; } return false; };
+    const top = document.querySelector('.pickcard') || document.querySelector('#stress:not([hidden]), #start:not([hidden]), #sheet:not([hidden])') || document.querySelector('#box');
     const seen = [...top.querySelectorAll('button,h1,h2,h3,p,dl,canvas,label,select,input,.dial,.bend,.lane')].filter(e => e.checkVisibility() && !e.closest('#readout'));
     if (document.documentElement.scrollWidth > W) out.push('page scrolls sideways');
     for (const e of seen) {
-      const r = e.getBoundingClientRect(), scrolls = e.closest('.sheet,#sheet,.knoblist,.mixer,.first,.blocks') || e.closest('.tiles,.chips,.scenes');
+      const r = e.getBoundingClientRect(), scrolls = e.closest('.sheet,#sheet,.knoblist,.mixer,.first,.blocks') || e.closest('.tiles,.chips,.scenes,.wavetiles');
       if ((!e.closest('.tiles,.chips,.scenes') && (r.left < -1 || r.right > W + 1)) || (!scrolls && (r.top < -1 || r.bottom > H + 1))) out.push(`outside: ${name(e)}`);
       if (e.scrollWidth > e.clientWidth + 2 && e.tagName === 'BUTTON' && !e.closest('.patches') && !e.matches('.tile,.name,.pad')) out.push(`text does not fit: ${name(e)}`);
       const small = e.matches('.black') ? 30 : e.matches('.step') && r.height >= 43 ? 40 : e.closest('.moved') ? 40 : 43;
@@ -111,6 +111,34 @@ async function atSize(width, height, colorScheme = 'light') {
   await page.click('#stop'); await page.click('#stress-setup .stress-close'); await page.waitForTimeout(700);
   await page.click('#playing'); assert.ok(await peak(page) > .05, 'the groove plays again after the test');
   assert.deepEqual(errors, []); await context.close(); console.log(`ok ${size}`);
+}
+
+/* The wave designer: from a selector's last step to a saved wave that is heard, in every place that takes one */
+async function theWaves(width, height, colorScheme = 'light') {
+  const size = `${width}x${height}-waves`, context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, colorScheme }), page = await context.newPage(), errors = [], jam = () => live(page);
+  page.setDefaultTimeout(8000); page.on('pageerror', e => { errors.push(e.message); console.log('page error:', e.stack); }); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.goto(url); await page.click('#power'); await page.waitForSelector('#start', { state: 'hidden' }); await page.locator('.picker section', { hasText: 'Glöd' }).getByText('With a groove').click(); await page.click('#playing'); await waitLive(page, s => s.playing, 'plays');
+  const card = page.locator('.pickcard'), pick = n => page.locator('.knoblist .pick', { hasText: 'Wave' }).nth(n), patch = async (i = 0) => (await jam()).project.tracks[i].patch, library = () => page.evaluate(async () => structuredClone((await import('./js/box.js')).waves()));
+  const holdOn = async target => { await target.scrollIntoViewIfNeeded(); const b = await target.boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.waitForTimeout(620); await page.mouse.up(); };
+  // One tap after another; the last step opens the overlay, and leaving it goes on from the first wave
+  const kept = (await patch()).o1wav; for (let k = kept; k < 6; k++) await pick(0).click(); await fits(page, `${size}-none`); assert.equal((await patch()).o1wav, 5); await card.getByText('Close').click(); await pick(0).click(); assert.equal((await patch()).o1wav, 0);
+  await holdOn(pick(0)); await page.goBack(); assert.equal(await card.count(), 0, 'back closes the overlay'); await holdOn(pick(0)); await card.getByText('New wave').click(); await fits(page, `${size}-designer`);
+  // Made while the jam plays on; nothing in the jam changes until it is saved
+  const undo = page.locator('.designer').getByText('Undo'), step = (await jam()).step; await page.locator('.layers button').nth(1).click(); await page.getByRole('radio', { name: 'Subtract' }).click(); await page.locator('.sources button', { hasText: 'Square' }).click(); await fits(page, `${size}-designer-2`);
+  await page.locator('.parts').evaluate(e => e.scrollTo(0, 9999)); await fits(page, `${size}-designer-3`); await page.getByRole('slider', { name: 'Fold' }).focus(); for (let k = 0; k < 10; k++) await page.keyboard.press('ArrowRight');
+  await page.getByText('Take this one out').click(); assert.equal(await page.locator('.layers canvas').count(), 1); await undo.click(); assert.equal(await page.locator('.layers canvas').count(), 2); assert.equal((await patch()).o1wav, 0); await waitLive(page, s => s.playing && s.step !== step, 'plays on');
+  await page.locator('.designer input').fill('Copper'); await page.getByText('Save for Osc 1 wave').click(); let [w] = await library(); assert.equal(w.name, 'Copper'); assert.deepEqual(w.layers.map(l => [l.src, l.op]), [[0, 0], [3, 1]]); assert.ok(w.fold > .15); assert.equal((await patch()).o1wav, w.id); await fits(page, `${size}-used`); await waitLive(page, s => s.peaks[0] > .01, 'heard');
+  await pick(0).click(); assert.equal((await patch()).o1wav, 0, 'one tap leaves it'); await holdOn(pick(0)); await fits(page, `${size}-one`); await card.getByText('Copper').click(); assert.equal((await patch()).o1wav, w.id);
+  // Heard on its own while the music stands still
+  await page.click('#playing'); await waitLive(page, s => !s.playing, 'stopped'); await page.waitForTimeout(3500); const quiet = await peak(page); await page.click('#menu'); await page.getByText('Wave designer').click(); await page.locator('.designer').getByText('Hold').click(); await page.waitForTimeout(200); assert.ok(await peak(page) > quiet + .1, 'the tryout sounds'); await page.locator('.parts').evaluate(e => e.scrollTo(0, 9999));
+  for (let k = 0; k < 4; k++) { await page.getByText('Surprise me').click(); await page.waitForTimeout(80); await page.getByText('Save as new').click(); } await page.locator('.designer').getByText('Open').click(); await fits(page, `${size}-open`); await card.getByText('Copper').click(); assert.equal(await page.locator('.designer input').inputValue(), 'Copper');
+  // Removed while in use, and back
+  await page.getByText('Remove from saved').click(); assert.equal((await library()).length, 4); await page.click('#sheet-close'); await page.waitForTimeout(400); assert.ok(await peak(page) < quiet + .05, 'closing it stops the sound'); assert.match(await pick(0).textContent(), /Removed/); await page.click('#undo'); assert.match(await pick(0).textContent(), /Copper/); assert.equal((await library()).length, 5);
+  // On an LFO, and on the other synths
+  await holdOn(knob(page, 'Cutoff')); await knob(page, 'How far').focus(); for (let k = 0; k < 30; k++) await page.keyboard.press('ArrowRight'); await page.getByRole('radio', { name: 'Own', exact: true }).click(); await card.getByText('Copper').click(); assert.equal((await jam()).project.tracks[0].lfos[0].shape, w.id); assert.match(await page.locator('.lfo .about').first().textContent(), /Shape: Copper/); await fits(page, `${size}-lfo`); await page.click('#sheet-close');
+  for (const [n, [name, key]] of [['Plåt', 'wav'], ['Veck', 'wav'], ['Kör', 'w1']].entries()) { await page.locator('.chips .more').click(); await page.locator('#sheet .picker section', { hasText: name }).getByText('With a groove').click(); await holdOn(pick(0)); await card.getByText('Copper').click(); assert.equal((await patch(n + 1))[key], w.id); await fits(page, `${size}-${key}-${n}`); }
+  await page.click('#playing'); await waitLive(page, s => s.playing && s.peaks.length === 4 && s.peaks[2] > .005, 'the others are heard'); await page.waitForTimeout(2300);
+  await page.reload(); await page.click('#power'); await page.waitForSelector('#start', { state: 'hidden' }); assert.deepEqual([(await library()).length, (await patch()).o1wav, (await patch(3)).w1], [5, w.id, w.id], 'still there'); await page.click('#playing'); await waitLive(page, s => s.peaks[0] > .01, 'and heard'); assert.deepEqual(errors, []); await context.close(); console.log(`${size}: fine`);
 }
 
 async function theApp() {
@@ -266,6 +294,7 @@ async function theApp() {
 try {
   // Each part has its own page and storage, so they can run side by side; the last one changes what the server sends
   await Promise.all([[412, 760], [412, 891], [891, 350]].filter(([w, height]) => !only || only === `${w}x${height}`).map(([w, height]) => atSize(w, height, process.argv[3])));
+  if (!only || only === 'waves') await Promise.all([[412, 760], [412, 891], [891, 350]].map(([w, h]) => theWaves(w, h, process.argv[3])));
   if (!only || only === 'app') await theApp();
   assert.deepEqual(problems, [], 'everything fits');
 } finally { await browser.close(); server.close(); }

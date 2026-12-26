@@ -18,6 +18,7 @@ import { Glitch } from './effects/glitch.js';
 import { TapeDelay } from './effects/delay.js';
 import { Performance } from './effects/performance.js';
 import { Reverb } from './effects/reverb.js';
+import { FIRST, Tryout, Waves } from './waves.js';
 
 const INSTRUMENTS = { drums: Drums, glod: Glod, fold: Fold, poly: Poly, sampler: Sampler, veck: Veck };
 const KICK = 0;
@@ -43,9 +44,9 @@ class Knobs {
   quickFor() { return null; }
 }
 class Track extends Knobs {
-  constructor(type, sampleRate, id) {
+  constructor(type, sampleRate, id, waves) {
     super(); this.type = type; this.id = id; this.left = FADE; this.samples = [];
-    this.instrument = new INSTRUMENTS[type](sampleRate);
+    this.instrument = new INSTRUMENTS[type](sampleRate); this.instrument.waves = waves;
     // What the mix is told, and the same values gliding after it, once for the track or once for each of its sounds
     this.mix = { level: .8, pan: .5, drive: 0, duck: 0, delay: 0, reverb: 0, glitch: 0 }; this.peak = 0;
     this.strips = Array.from({ length: this.instrument.pipes?.length || 1 }, () => ({ now: { ...this.mix }, warm: 0, warmR: 0, left: new Shaper(), right: new Shaper() }));
@@ -63,7 +64,8 @@ export class Engine {
     this.buf = new Float32Array(blockSize);
     this.parts = Array.from({ length: blockSize / CHUNK }, (_, i) => this.buf.subarray(i * CHUNK, (i + 1) * CHUNK));
     this.right = new Float32Array(CHUNK); // second channel of a stereo instrument
-    this.tracks = types.map((t, i) => new Track(t, sampleRate, `${i}`)); this.leaving = []; this.rev = 0;
+    this.designed = new Waves(); this.tryout = new Tryout(sampleRate); // designed waves, and the one in the designer
+    this.tracks = types.map((t, i) => new Track(t, sampleRate, `${i}`, this.designed)); this.leaving = []; this.rev = 0;
     this.box = new Knobs(); this.samples = new Map(); this.hush = 0; this.hushS = 0;
     this.limiter = new Limiter(sampleRate);
     this.rig = null;
@@ -107,7 +109,7 @@ export class Engine {
   setTracks(list, rev) {
     const old = this.tracks, from = list.map(x => old.findIndex(t => t.id === x.id));
     this.seq.arrange(from);
-    this.tracks = list.map((x, k) => from[k] < 0 ? new Track(x.type, this.sr, x.id) : old[from[k]]);
+    this.tracks = list.map((x, k) => from[k] < 0 ? new Track(x.type, this.sr, x.id, this.designed) : old[from[k]]);
     this.tracks.forEach((t, k) => { this.seq.tracks[k].overlap = t.type === 'sampler'; });
     for (const t of old) if (!this.tracks.includes(t)) { this.setLfos(t, []); this.leaving.push(t); }
     const p = this.place; this.rev = rev; p.slots = list.map(() => 0); p.queued = list.map(() => -1); p.steps = list.map(() => 0); p.borrowed = list.map(() => false);
@@ -134,6 +136,8 @@ export class Engine {
       case 'effects': for (const k in m.values) this.setPatch(this.box, k, m.values[k]); break;
       case 'perform': this.perform(m.name, m.amount, m.mode); break;
       case 'plain': this.plain = m.on ? 1 : 0; break;
+      case 'wave': this.designed.put(m.id, m.tables); break;
+      case 'tryout': if (m.tables) this.tryout.set(m.tables); if (m.on) this.tryout.play(m.note); else if (m.on === false) this.tryout.stop(); break;
       case 'sample': this.samples.set(m.id, m.sample); break;
       case 'pads': track.samples = m.ids; track.instrument.assign(m.ids.map(id => this.samples.get(id))); this.forgetSamples(); break;
       case 'hush': this.hush = m.on ? 1 : 0; break;
@@ -186,6 +190,7 @@ export class Engine {
   }
   now() { const q = this.seq; return q.playing && q.step >= 0 ? q.step + q.pos : this.position; }
   wave(t, l, atOnce = false) {
+    l.table = l.shape >= FIRST ? this.designed.slow(l.shape) : null;
     l.run(this.now(), this.seq.bpm / 15, this.sr, l.key ? t.instrument.sounding?.() ?? 60 : 60, atOnce); if (l.parent) { l.value = Math.max(0, Math.min(1, (l.to.endsWith(RATE) ? l.parent.rate : l.parent.depth) + l.now)); return; }
     this.refresh(t, l.to); if (!l.quick || atOnce) return;
     const { out, factor, quick } = l, { as } = quick, base = this.standing(t, l.to) ?? 0, semis = Math.max(.001, l.reach);
@@ -223,7 +228,7 @@ export class Engine {
     else if (name === 'drop') this.dropping = off ? 0 : 1;
   }
 
-  allNotesOff() { for (const t of this.tracks) t.instrument.allNotesOff(); }
+  allNotesOff() { this.tryout.stop(); for (const t of this.tracks) t.instrument.allNotesOff(); }
 
   setPatch(track, name, value) {
     if (!Number.isFinite(value)) return;
@@ -291,6 +296,7 @@ export class Engine {
       this.performance.process(mixL, mixR, CHUNK);
       this.bus.process(mixL, mixR, CHUNK);
       this.compare(left, right, from);
+      this.tryout.render(left, right, from, CHUNK);
       if (this.clickLevel > .001) for (let j = 0; j < CHUNK; j++) {
         this.clickPhase += this.clickHz / this.sr; const x = Math.sin(6.28318 * this.clickPhase) * this.clickLevel; this.clickLevel *= .9975;
         left[from + j] += x; right[from + j] += x;
