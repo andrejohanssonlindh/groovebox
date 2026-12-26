@@ -2,6 +2,7 @@
    Returns null for anything this version cannot read. */
 import { PADS, TAPE } from '../audio/instruments/sampler.js';
 import { chordAtFirst, defaultsFor, EFFECT_DEFAULTS, makeTrack, MIX_DEFAULTS, pipesOf, unshaped } from './patches.js';
+import { madeUpName } from './names.js';
 import { isEmpty, SLOTS } from './patterns.js';
 import { makeId } from './sampling.js';
 
@@ -25,9 +26,14 @@ const STEPS = {
     return { ...t, patch };
   }) }),
   // drums got characters and shaping, and start without any
-  9: p => ({ ...p, version: 10, tracks: p.tracks.map(t => t.type !== 'drums' ? t : { ...t, patch: { ...unshaped(), ...t.patch } }) })
+  9: p => ({ ...p, version: 10, tracks: p.tracks.map(t => t.type !== 'drums' ? t : { ...t, patch: { ...unshaped(), ...t.patch } }) }),
+  // there can be several jams, so each is told apart
+  10: p => ({ ...p, version: 11, id: makeId(), name: madeUpName(), at: Date.now() })
 };
-export const LATEST = 10;
+/* Goes up with everything new that a jam can hold, also when nothing needs converting: an older Härd then says that it cannot open the file, instead of dropping what it does not know.
+   tests/format.test.js notices when that was forgotten. */
+export const LATEST = 11;
+export const isNewer = saved => saved?.project?.version > LATEST;
 
 export function upgrade(saved) {
   let project = saved?.project;

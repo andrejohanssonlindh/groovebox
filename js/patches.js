@@ -6,6 +6,7 @@ import { DEFAULTS as VECK_DEFAULTS } from '../audio/instruments/veck.js';
 import { SHAPE, SOUNDS } from '../audio/instruments/drums.js';
 import { PAD_FIELDS, PADS } from '../audio/instruments/sampler.js';
 import { blank, hit, SLOTS } from './patterns.js';
+import { madeUpName } from './names.js';
 import { makeId } from './sampling.js';
 
 const { age, ...COMMON } = DEFAULTS; // age belongs to the whole box
@@ -178,9 +179,9 @@ export const chordAtFirst = type => FIRST_CHORD[type];
 /* The arp of a track, which has none of its own until it is first used. pad: the one it is for, on a sampler */
 export const ARP_AT_FIRST = { on: false, way: 'up', speed: 2, octaves: 2 };
 
-/* An empty jam, or the example with one of each instrument */
+/* An empty jam, or the example with one of each instrument. at: when it was last changed */
 export function newProject(starter = false) {
-  return { version: 10, bpm: 104, swing: .12, age: .4, when: 'bar', click: false, key: 9, scale: 'minor', lock: false, effects: { ...EFFECT_DEFAULTS },
+  return { version: 11, id: makeId(), name: starter ? 'Example' : madeUpName(), at: Date.now(), bpm: 104, swing: .12, age: .4, when: 'bar', click: false, key: 9, scale: 'minor', lock: false, effects: { ...EFFECT_DEFAULTS },
     scenes: fill(starter ? [0, 1, 2].map(s => ({ pick: [s, s, s, s, 0], mutes: Array(5).fill(false) })) : []),
     tracks: starter ? ['drums', 'glod', 'fold', 'poly', 'sampler'].map((type, i) => makeTrack(type, i, SLOTS)) : [] };
 }

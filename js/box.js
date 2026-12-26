@@ -132,6 +132,7 @@ export function initBox(theStore) {
 export const play = on => { send({ t: 'play', on }); if (!on) setRecording(false); };
 export const setRecording = on => { live.recording = on; sendClock(); tell('recording'); };
 export const setClock = values => store.setClock(values);
+export const setName = name => store.setName(name);
 
 // Variations
 export const queue = (i, slot) => send({ t: 'queue', track: i, slot });
@@ -380,13 +381,15 @@ export function captureMix(bars = 0) {
 function captureBegins(m) { if (!capture) return; capture.rate = m.rate; capture.length = m.length; if (m.length < 1) { capture.done(null); capture = null; } }
 function captureSlice(m) { if (!capture) return; capture.slices.push(m.slice); if (m.last) { const { slices, rate, length, done } = capture; capture = null; done({ slices, rate, seconds: length / rate }); } }
 
-/* Puts another jam in place of this one. Undo brings the old one back. Its waves join the ones here; one that was changed on this phone since then comes in beside it. */
-export function openProject(project, patches = [], waves = []) {
+/* Puts another jam in place of this one. Undo brings the old one back. */
+export function openProject(project, waves = []) { joinSounds([], waves, project); store.change(`Open ${project.name}`, [{ kind: 'project', value: project }]); }
+/* Sounds and waves join the ones here, together with a jam that uses them. A wave that was changed on this phone since then comes in beside it. */
+export function joinSounds(patches, waves, project = null) {
   const moved = new Map(), fresh = [];
-  for (const w of waves) { const mine = waveOf(w.id); if (mine && sameSound(mine, w)) continue; if (mine) moved.set(w.id, newId()); fresh.push(mine ? { ...w, id: moved.get(w.id) } : w); }
-  const follow = (at, k) => { at[k] = moved.get(at[k]) ?? at[k]; }; if (moved.size) { eachWave(project, isWave, follow); for (const p of patches) eachInPatch(p, isWave, follow); }
+  for (const w of waves) { const mine = waveOf(w.id); if (mine && sameSound(mine, w)) continue; const beside = mine && store.waves.find(x => x.name === w.name && sameSound(x, w)); if (beside) { moved.set(w.id, beside.id); continue; } if (mine) moved.set(w.id, newId()); fresh.push(mine ? { ...w, id: moved.get(w.id) } : w); }
+  const follow = (at, k) => { at[k] = moved.get(at[k]) ?? at[k]; }; if (moved.size) { if (project) eachWave(project, isWave, follow); for (const p of patches) eachInPatch(p, isWave, follow); }
   if (fresh.length) store.addWaves(fresh);
-  store.addPatches(patches); store.change('Open backup', [{ kind: 'project', value: project }]);
+  if (patches.length) store.addPatches(patches);
 }
 
 // Pads. Recorded sound is never changed; a pad only says which part of it to play, and how.
@@ -439,5 +442,5 @@ export function redo() { const label = store.redo(); say(label ? 'Did again' : '
 export function newJam(example = false) {
   const fresh = newProject(example), old = store.project;
   if (example) { fresh.tracks.pop(); for (const s of fresh.scenes) if (s) { s.pick.pop(); s.mutes.pop(); } } // the example has no sounds for the sampler
-  store.change(example ? 'Example jam' : 'New jam', [{ kind: 'project', value: { ...fresh, bpm: old.bpm, swing: old.swing, age: old.age, when: old.when, key: old.key, scale: old.scale, lock: old.lock, effects: old.effects, lfos: old.lfos || [] } }]);
+  store.change(example ? 'Example jam' : 'New jam', [{ kind: 'project', value: { ...fresh, bpm: old.bpm, swing: old.swing, age: old.age, when: old.when, key: old.key, scale: old.scale, lock: old.lock, effects: { ...old.effects }, lfos: structuredClone(old.lfos || []) } }]);
 }

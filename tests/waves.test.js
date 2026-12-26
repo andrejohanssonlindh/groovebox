@@ -4,7 +4,7 @@ import { Engine } from '../audio/engine.js';
 import { waveAt } from '../audio/lfo.js';
 import { drawn, FIRST, read, SIZE, SOURCES, tablesOf, Tryout, Waves, WAYS } from '../audio/waves.js';
 import { isWave } from '../js/controls.js';
-import { backup, readBackup } from '../js/files.js';
+import { throughFile } from './through-file.js';
 import { newProject } from '../js/patches.js';
 import { Store } from '../js/store.js';
 import { cleanWave, eachWave, layer } from '../js/waves.js';
@@ -49,7 +49,7 @@ test('the tryout starts, changes its wave and stops without clicks', () => {
 });
 test('a backup brings the waves along, keeps where they are used and drops what makes no sense', async () => {
   const p = newProject(true), g = p.tracks[1], w = { ...SAW, name: 'Mine' }; g.patch.o1wav = 5000; g.patch.o2wav = 7777; g.lfos = [{ to: 'cut', shape: 5000, rate: .5, depth: .5, sync: true, again: false }]; g.variations[0].steps[0].k = { o3wav: 5000 }; p.tracks[2].patch.wav = 5000;
-  const store = new Store(p, [], [w, { id: 6000, name: 'Broken', layers: 'x' }]), got = readBackup(await backup(store, () => null).arrayBuffer()), t = got.project.tracks[1];
+  const store = new Store(p, [], [w, { id: 6000, name: 'Broken', layers: 'x' }]), got = await throughFile(store), t = got.project.tracks[1];
   assert.deepEqual(got.waves, [w]); assert.deepEqual([t.patch.o1wav, t.patch.o2wav, t.lfos[0].shape, t.variations[0].steps[0].k.o3wav, got.project.tracks[2].patch.wav], [5000, 0, 5000, 5000, 5000]);
   let uses = 0; eachWave(got.project, isWave, () => uses++); assert.equal(uses, 4);
   const odd = cleanWave({ id: 3, name: 5, layers: [{ src: 99, op: -2, much: NaN, times: 1e9, shift: 'a' }, null] }); assert.deepEqual(odd, { id: null, name: '5', layers: [{ src: SOURCES.length - 1, op: 0, much: .5, times: 16, shift: 0 }], fold: 0, steps: 0, smooth: 0 }); assert.equal(cleanWave({ layers: [] }), null); assert.ok(FIRST === 1000);

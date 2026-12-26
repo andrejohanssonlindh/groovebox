@@ -4,7 +4,7 @@ import { ARP_SPEEDS, ARPS } from '../audio/arp.js';
 import { Engine } from '../audio/engine.js';
 import { noteFor } from '../audio/instruments/sampler.js';
 import { mostOf, voicesOf } from '../js/controls.js';
-import { backup, readBackup } from '../js/files.js';
+import { throughFile } from './through-file.js';
 import { ARP_NAMES, ARP_TIMES } from '../js/harmony.js';
 import { makeTrack, newProject } from '../js/patches.js';
 import * as P from '../js/patterns.js';
@@ -85,6 +85,6 @@ test('notes from the arp go out to other gear', () => { const r = rig(); r.send(
 test('with the arp there is a chord on every synth, and room for it in a step', () => { const t = makeTrack('fold'); assert.deepEqual([voicesOf(t), mostOf(t)], [1, 1]); t.arp = { on: true }; assert.deepEqual([voicesOf(t), mostOf(t)], [4, 4]); assert.equal(mostOf({ ...makeTrack('sampler'), arp: { on: true } }), 8); assert.equal(voicesOf({ ...makeTrack('drums'), arp: { on: true } }), 1); });
 test('a backup keeps the arp, and a strange one is put right', async () => {
   const project = newProject(true), T = project.tracks; T[0].arp = { on: true }; T[1].arp = { on: true, way: 'bass', speed: 5, octaves: 3 }; T[3].arp = { on: 1, way: 'sideways', speed: 99, octaves: -4, more: 1 }; T[4].arp = { on: true, way: 'up', speed: 0, octaves: 1, pad: 40 };
-  const got = readBackup(await backup({ project, userPatches: [], waves: [] }, () => null).arrayBuffer()).project.tracks.map(t => t.arp);
+  const got = (await throughFile({ project, userPatches: [], waves: [] })).project.tracks.map(t => t.arp);
   assert.deepEqual(got, [undefined, { on: true, way: 'bass', speed: 5, octaves: 3 }, undefined, { on: true, way: 'up', speed: 7, octaves: 1 }, { on: true, way: 'up', speed: 0, octaves: 1, pad: 11 }]);
 });

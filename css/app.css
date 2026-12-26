@@ -343,6 +343,17 @@ background:radial-gradient(circle,var(--tile) 0 55%,transparent 56%),conic-gradi
 .temporow .slider{flex:1;height:56px;font-size:20px}
 .temporow>button{min-width:64px;min-height:56px;font-size:20px}
 .tools h2:not(:first-child){margin-top:6px}
+/* The jams on this phone */
+.jams{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+.jamrow{display:flex;gap:6px}
+.jamname{flex:1;min-width:0;min-height:56px;padding:6px 14px;text-align:left;display:flex;flex-direction:column;justify-content:center;line-height:1.2;touch-action:pan-y}
+.jamname b{font-size:17px}
+.jamname b,.jamname small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jamname small{font-size:14px;font-weight:500;opacity:.85}
+.jamname[aria-current=true]{background:var(--iron);color:var(--glaze)}
+.lamps i{display:inline-block;width:10px;height:10px;margin-right:3px;border-radius:3px;background:var(--lit)}
+.lamps:not(:empty){margin-right:7px}
+.dots3{flex:none;width:52px;padding:0;font-size:22px}
 /* Tracks that are sent to other gear */
 .sends{display:grid;gap:6px}
 .send{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1fr);gap:6px;align-items:center;padding:6px 0 6px 10px;border-left:4px solid var(--lit)}

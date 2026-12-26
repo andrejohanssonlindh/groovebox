@@ -6,7 +6,7 @@ import { Chorus, CHORUSES, chorusDefaults, ChorusHand } from '../audio/effects/c
 import { Filter, filterDefaults, FilterHand, FILTERS } from '../audio/effects/filter.js';
 import * as box from '../js/box.js';
 import { canLock, canWave, controlOf, isQuick } from '../js/controls.js';
-import { backup, readBackup } from '../js/files.js';
+import { throughFile } from './through-file.js';
 import { EFFECT_DEFAULTS, makeTrack, newProject } from '../js/patches.js';
 import * as P from '../js/patterns.js';
 import { Store } from '../js/store.js';
@@ -75,6 +75,6 @@ test('steps and LFOs reach it, and the cutoff follows at every sample', () => {
 });
 test('through the box: heard at once, kept in backups, and older jams come without it', async () => {
   const store = new Store(newProject(true)); box.initBox(store); assert.equal(box.amount(1, 'filter'), 0); box.setOwn(1, 'filter', true); assert.equal(box.amount(1, 'filter'), 1); box.setAmount(1, 'filter', .5); box.setOwn(1, 'filter', false); box.setOwn(1, 'filter', true); assert.equal(box.amount(1, 'filter'), .5, 'one that is up stays where it is'); box.setAmount(0, 'chorus', .4); assert.equal(box.amount(0, 'chorus'), .4, 'the drums share one amount');
-  const back = readBackup(await backup(store, () => null).arrayBuffer()).project; assert.deepEqual([back.tracks[1].filter, back.tracks[0].chorus, back.tracks[1].own], [.5, .4, ['filter']]);
+  const back = (await throughFile(store)).project; assert.deepEqual([back.tracks[1].filter, back.tracks[0].chorus, back.tracks[1].own], [.5, .4, ['filter']]);
   const old = structuredClone(store.project); for (const t of old.tracks) { delete t.filter; delete t.chorus; t.glitch = .3; } for (const k in old.effects) if (/^(filter|chorus)/.test(k)) delete old.effects[k]; const now = upgrade({ project: old }).project; assert.ok(now.tracks.every(t => t.filter === 0 && t.chorus === 0 && t.glitch === .3)); assert.equal(now.effects['filter.cut'], EFFECT_DEFAULTS['filter.cut']);
 });

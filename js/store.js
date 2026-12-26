@@ -1,8 +1,9 @@
 /* The project and its history. Nothing here knows about the screen or the audio.
-   Listeners get (kind, track, slot): 'variation', 'scene', 'patch', 'lfos', 'pads', 'mix', 'effects', 'clock', 'jump', 'patches', 'waves', 'tracks' (some were added, removed or swapped) or 'project'. */
+   Listeners get (kind, track, slot): 'variation', 'scene', 'patch', 'lfos', 'pads', 'mix', 'effects', 'clock', 'jump', 'patches', 'waves', 'name', 'tracks' (some were added, removed or swapped) or 'project'. */
 import { newProject } from './patches.js';
 
 const HISTORY = 200, MERGE_MS = 1500;
+const SAME_JAM = ['project', 'patches', 'waves', 'jump', 'name']; // these do not count as a change to what is in the jam
 
 export class Store {
   constructor(project = newProject(true), userPatches = [], waves = []) {
@@ -10,7 +11,7 @@ export class Store {
     this.past = []; this.future = []; this.listeners = []; this.dirty = false;
   }
   on(fn) { this.listeners.push(fn); }
-  emit(kind, track, slot) { this.dirty = true; for (const fn of this.listeners) fn(kind, track, slot); }
+  emit(kind, track, slot) { this.dirty = true; if (!SAME_JAM.includes(kind)) this.project.at = Date.now(); for (const fn of this.listeners) fn(kind, track, slot); }
 
   /* items: [{ kind, track, slot, value }]. Changes with the same merge name in quick succession undo as one. */
   change(label, items, merge = null) {
@@ -52,6 +53,7 @@ export class Store {
   // Settings that are easy to put back by hand are not part of undo
   setMix(track, values) { Object.assign(this.project.tracks[track], values); this.emit('mix', track); }
   setEffects(values) { Object.assign(this.project.effects, values); this.emit('effects'); }
+  setName(name) { this.project.name = name; this.emit('name'); }
   setClock(values) { Object.assign(this.project, values); this.emit('clock'); }
   audible(i) { const T = this.project.tracks; return !T[i].muted && (!T.some(t => t.solo) || T[i].solo); }
 
@@ -61,7 +63,7 @@ export class Store {
     t.patchName = name; this.emit('patches', track);
   }
   /* Sounds from a backup join the ones here; a sound with the same name keeps this phone's version */
-  addPatches(list) { this.userPatches = [...this.userPatches, ...list.filter(n => !this.userPatches.some(u => u.type === n.type && u.name === n.name))]; }
+  addPatches(list) { this.userPatches = [...this.userPatches, ...list.filter(n => !this.userPatches.some(u => u.type === n.type && u.name === n.name))]; this.emit('patches', 0); }
   addWaves(list) { this.waves = [...this.waves, ...list]; this.emit('waves'); }
   deletePatch(patch) { this.userPatches = this.userPatches.filter(u => u !== patch); this.emit('patches', 0); }
 }
