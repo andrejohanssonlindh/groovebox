@@ -16,8 +16,9 @@ const wide = matchMedia('(orientation: landscape) and (max-height: 500px)');
 const shown = { steps: true, hands: true, keys: false }; // keys: a sampler shows the chosen pad on keys instead of all the pads. // the same on every track, for as long as the app is open
 const START = { glod: 45, fold: 69, poly: 57 };
 
-/* choose() is asked when another drum or pad is struck; it says no while a knob is held, so that the knob stays put */
-export function makeSurface(i, chosen, openSheet, edit, choose) {
+/* choose() is asked when another drum or pad is struck; it says no while a knob is held, so that the knob stays put.
+   While chosen.at is set, the knobs are about one step, and a tap on another step moves them there: setKnobs(step). */
+export function makeSurface(i, chosen, openSheet, edit, choose, setKnobs) {
   const { type } = box.track(i), grid = TRACKS[type].rows > 0, sampler = type === 'sampler', variations = makeVariations(i, edit); let page = 0, last = null;
   const pattern = () => box.patternOf(i), bars = () => pattern()?.bars || 1;
   const hands = (sampler ? makeBoth : grid ? makePads : makeKeys)(i, { openSheet, strike(n) { if (sampler) last = [n]; if (n !== chosen.sound) { const was = chosen.sound; chosen.sound = n; if (choose()) showSteps(); else chosen.sound = was; } return chosen.sound; }, played(notes) { last = notes; }, chosen });
@@ -29,17 +30,17 @@ export function makeSurface(i, chosen, openSheet, edit, choose) {
   let finger = null, from = 0, painting = false, held = false, adding = false, stroke = 0, timer = 0;
   const put = step => {
     if (notesAt(step).length > 0 === adding && (grid || !adding)) return;
-    if (grid) box.editPattern(i, adding ? 'Hit' : 'Remove hit', p => adding ? toWrite().reduce((q, n) => P.addNote(q, step, n, TRACKS[type].most), p) : P.removeNote(p, step, notesAt(step).map(x => x.n)), `paint ${stroke}`);
+    if (grid) box.editPattern(i, adding ? 'Hit' : 'Remove hit', p => adding ? toWrite().reduce((q, n) => P.addNote(q, step, n, TRACKS[type].most), p) : box.withoutHit(i, p, step, chosen.sound, notesAt(step).map(x => x.n)), `paint ${stroke}`);
     else { const notes = adding ? toWrite() : []; box.editPattern(i, adding ? 'Note' : 'Remove note', p => P.setChord(p, step, notes), `paint ${stroke}`); if (adding) box.say(`Step ${step + 1}`, chordName(notes) || notes.map(noteName).join(' ')); }
     if (adding && !box.live.playing) { const notes = toWrite(); for (const n of notes) box.noteOn(i, n); setTimeout(() => { for (const n of notes) box.noteOff(i, n); }, 200); }
   };
-  const begin = step => { adding = !notesAt(step).length; stroke = `${Date.now()} ${step}`; put(step); };
+  const begin = step => { if (chosen.at) { if (notesAt(step).length) setKnobs(step); else box.say(`Step ${step + 1} is empty`, 'Tap Done to write'); return; } adding = !notesAt(step).length; stroke = `${Date.now()} ${step}`; put(step); };
   steps.onpointerdown = e => {
     const c = e.target.closest('.step'); if (!c || finger !== null) return; finger = e.pointerId; steps.setPointerCapture(finger); from = page * 16 + +c.dataset.col; painting = held = false;
-    timer = setTimeout(() => { if (notesAt(from).length) { held = true; buzz(12); openSheet(stepSheet(i, from, grid ? chosen.sound : null)); } }, 380);
+    timer = setTimeout(() => { if (notesAt(from).length) { held = true; buzz(12); openSheet(stepSheet(i, from, grid ? chosen.sound : null, () => setKnobs(from))); } }, 380);
   };
   steps.onpointermove = e => {
-    if (e.pointerId !== finger || held) return; const c = document.elementFromPoint(e.clientX, e.clientY)?.closest('.step'); if (!c || !steps.contains(c)) return;
+    if (e.pointerId !== finger || held || chosen.at) return; const c = document.elementFromPoint(e.clientX, e.clientY)?.closest('.step'); if (!c || !steps.contains(c)) return;
     const step = page * 16 + +c.dataset.col; if (!painting) { if (step === from) return; painting = true; clearTimeout(timer); begin(from); } put(step);
   };
   steps.onpointerup = steps.onpointercancel = e => { if (e.pointerId !== finger) return; finger = null; clearTimeout(timer); if (!held && !painting && e.type === 'pointerup') { begin(from); buzz(6); } };
@@ -60,7 +61,7 @@ export function makeSurface(i, chosen, openSheet, edit, choose) {
     hint.hidden = !shown.steps || !P.isEmpty(pattern()); if (!shown.steps) return;
     cells.forEach((cell, c) => {
       const step = page * 16 + c, notes = notesAt(step), x = notes[0], tied = !grid && !!x && !!pattern().steps[step].tie;
-      for (const [k, on] of [['full', x], ['tied', tied], ['accent', x?.a], ['maybe', x && x.c < 1], ['now', box.live.playing && now === step]]) cell.classList.toggle(k, !!on);
+      for (const [k, on] of [['full', x], ['tied', tied], ['accent', x?.a], ['maybe', x && x.c < 1], ['own', x && box.locksOf(i, { slot: box.slotOf(i), step, sound: grid ? chosen.sound : null }).length], ['chosen', chosen.at?.step === step], ['now', box.live.playing && now === step]]) cell.classList.toggle(k, !!on);
       const tuned = sampler && notes.some(y => pitchOf(y.n)), root = tuned ? box.rootOf(i, chosen.sound) : 0, name = sampler ? tuned ? noteName(root + Math.min(...notes.map(y => pitchOf(y.n)))) + (notes.length > 1 ? '+' : '') : '' : !x || grid || tied ? '' : (notes.length > 1 && chordName(notes.map(y => y.n))) || noteName(Math.min(...notes.map(y => y.n)));
       const extra = !x ? '' : [x.c < 1 ? `${Math.round(x.c * 100)}%` : '', x.r > 1 ? `×${x.r}` : '', x.l ? `${x.l} long` : ''].filter(Boolean)[0] || '';
       if (cell.children[0].textContent !== name) cell.children[0].textContent = name; if (cell.children[1].textContent !== extra) cell.children[1].textContent = extra;

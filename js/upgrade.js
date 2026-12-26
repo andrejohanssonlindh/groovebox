@@ -30,5 +30,6 @@ export const LATEST = 9;
 export function upgrade(saved) {
   let project = saved?.project;
   while (project && project.version !== LATEST) project = STEPS[project.version]?.(project);
+  if (project?.tracks?.some(t => t && !t.lfos)) project = { ...project, tracks: project.tracks.map(t => t && { lfos: [], ...t }) }; // jams from before LFOs simply have none
   return project ? { ...saved, project } : null;
 }

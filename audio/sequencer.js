@@ -1,8 +1,9 @@
 /* The shared clock and what each track plays. Runs in the audio thread, so timing never depends on the screen.
 
-   A pattern is { bars, steps: [{ tie, notes: [{ n, a, c, r, l }] }], motion: { name: [value or null, ...] } }
+   A pattern is { bars, steps: [{ tie, notes: [{ n, a, c, r, l }], k }], motion: { name: [value or null, ...] } }
    n note, a accent, c chance 0..1, r repeats within the step, l length in steps
    (only on tracks whose notes overlap freely, such as the sampler; elsewhere a step ties to the next). A null pattern is an empty variation.
+   k, when a step has it, holds knobs set for that step alone, { name: value }. The sequencer only passes the step on, just before its notes.
 
    Positions are counted in sixteenths since play was pressed. A track's `origin` is the bar its variation
    counts from, so switching mid-bar keeps the place in the bar. */
@@ -27,7 +28,7 @@ class TrackSequence {
 }
 
 export class Sequencer {
-  /* listener: { noteOn(track, note, accent), noteOff(track, note), step(), click(first), recorded(event), scene(index), bar() } */
+  /* listener: { lock(track, step, note or null), noteOn(track, note, accent), noteOff(track, note), step(), click(first), recorded(event), scene(index), bar() } */
   constructor(sampleRate, tracks, listener) {
     this.sr = sampleRate; this.out = listener; this.seed = 5150;
     this.tracks = Array.from({ length: tracks }, () => new TrackSequence());
@@ -164,14 +165,14 @@ export class Sequencer {
     let held = !!s && s.tie && !t.muted && t.count > 0 && t.count === notes.length;
     for (let k = 0; held && k < notes.length; k++) { let found = false; for (let j = 0; j < t.count; j++) if (t.sounding[j] === notes[k].n) found = true; held = found; }
     t.rCount = 0;
-    if (held) return;
+    if (held) { if (s.k) this.out.lock(i, s, null); return; }
     if (!t.overlap) this.release(i);
     if (!notes || t.muted) return;
     for (let k = 0; k < notes.length && k < MAX_NOTES; k++) {
       const x = notes[k];
       if (this.step === t.skipStep && x.n === t.skipNote) continue;
       if (x.c < 1 && this.chance() >= x.c) continue;
-      this.out.noteOn(i, x.n, x.a);
+      this.out.lock(i, s, x.n); this.out.noteOn(i, x.n, x.a);
       if (t.overlap) this.endAt(i, t, x.n, this.step + (x.l || 1)); else t.sounding[t.count++] = x.n;
       const times = this.repeat === .5 ? Math.max(2, x.r) : x.r;
       if (times > 1) { const j = t.rCount++; t.rNote[j] = x.n; t.rAccent[j] = x.a; t.rTimes[j] = times; t.rNext[j] = 1; }

@@ -4,6 +4,7 @@ import * as box from '../box.js';
 import { FACTORY } from '../patches.js';
 import * as P from '../patterns.js';
 import { swapSheet } from './add.js';
+import { rowName } from '../controls.js';
 import { choices, h, pressed, tapOrHold } from './dom.js';
 import { makePanel } from './panel.js';
 import { makeSurface } from './surface.js';
@@ -12,17 +13,25 @@ const close = () => document.dispatchEvent(new Event('close-sheet'));
 const sounds = i => { const { type } = box.track(i); return [...FACTORY[type], ...box.saved().userPatches.filter(u => u.type === type)]; };
 
 export function makeTrackPage(i, openSheet, go) {
-  const { type, colour } = box.track(i), chosen = { sound: 0 }; // the drum or pad that the knobs and steps are about
-  const panel = makePanel(i, chosen, openSheet), surface = makeSurface(i, chosen, openSheet, () => openSheet(editSheet(i)), () => panel.busy() ? false : (panel.build(), true));
+  const { type, colour } = box.track(i), chosen = { sound: 0, at: null }; // the drum or pad that the knobs and steps are about, and the one step the knobs are about, if any
+  const panel = makePanel(i, chosen, openSheet), surface = makeSurface(i, chosen, openSheet, () => openSheet(editSheet(i)), () => panel.busy() ? false : (setKnobs(null), panel.build(), true), step => setKnobs(step));
   const patch = h('small'), name = h('button', { type: 'button', class: 'name', onclick: () => openSheet(trackSheet(i, openSheet, go)) }, h('b', {}, box.titleOf(i)), patch);
   const step = d => { const all = sounds(i), at = all.findIndex(p => p.name === box.track(i).patchName); box.loadPatch(i, all[(at + d + all.length) % all.length]); };
   const mute = h('button', { type: 'button', class: 'mute' }); tapOrHold(mute, { tap: () => box.toggleMute(i), hold: () => box.toggleSolo(i), ms: 380 });
   const head = h('div', { class: 'head' }, name, type === 'sampler' ? null : [h('button', { type: 'button', 'aria-label': 'Sound before this one', onclick: () => step(-1) }, '‹'), h('button', { type: 'button', 'aria-label': 'Next sound', onclick: () => step(1) }, '›')], mute, h('button', { type: 'button', class: 'strong', onclick: () => openSheet(editSheet(i)) }, 'Edit'));
-  const el = h('div', { class: 'view track' }, head, panel.el, surface.el);
+  // Knobs for one step: the same page, with the head saying what is going on until Done
+  const which = h('b'), stepHead = h('div', { class: 'stephead', hidden: true }, h('p', { class: 'which', role: 'status' }, which, h('small', {}, 'Only this step. Hold a knob to reset it')), h('button', { type: 'button', onclick: () => { box.clearLocks(i, chosen.at); box.say(which.textContent, 'All reset'); } }, 'Reset'), h('button', { type: 'button', class: 'strong', onclick: () => setKnobs(null) }, 'Done'));
+  const el = h('div', { class: 'view track' }, stepHead, head, panel.el, surface.el);
+  function setKnobs(step) {
+    if (step === null && !chosen.at) return; const rows = ['drums', 'sampler'].includes(type), was = chosen.at;
+    chosen.at = step === null ? null : { slot: box.slotOf(i), step, sound: rows ? chosen.sound : null }; head.hidden = !!chosen.at; stepHead.hidden = !chosen.at; el.classList.toggle('stepping', !!chosen.at);
+    if (chosen.at) which.textContent = `Step ${step + 1}${rows ? `, ${rowName(box.track(i), chosen.sound)}` : ''}`; panel.build(); if (!was !== !chosen.at) panel.el.scrollTop = 0; surface.show(); if (chosen.at) box.tryStep(i, chosen.at);
+  }
+  const stillThere = () => { if (chosen.at && (chosen.at.slot !== box.slotOf(i) || !box.hitsAt(i, chosen.at).length)) setKnobs(null); };
   const showHead = () => { const t = box.track(i); patch.textContent = type === 'sampler' ? 'Your own sounds ▾' : `${t.patchName} ▾`; pressed(mute, t.muted); mute.textContent = t.solo ? 'Solo' : t.muted ? 'Muted' : 'Mute'; mute.classList.toggle('solo', t.solo); };
   return {
-    el, hide: surface.quiet, show() { showHead(); panel.show(); surface.show(); },
-    update(what) { if (what === 'patch' || what === 'mix') showHead(); panel.update(what); surface.update(what); }
+    el, hide() { surface.quiet(); setKnobs(null); }, back() { const on = !!chosen.at; setKnobs(null); return on; }, wave: panel.wave, show() { showHead(); panel.show(); surface.show(); },
+    update(what) { if (what !== 'step') stillThere(); if (what === 'patch' || what === 'mix') showHead(); panel.update(what); surface.update(what); }
   };
 }
 

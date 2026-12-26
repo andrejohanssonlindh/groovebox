@@ -1,7 +1,8 @@
 /* Ties the project to the audio engine: sends every change, records what is played, and keeps `live`,
    the engine's own account of where it is. The screens call these functions and read `live`. */
 import { audio } from './audio.js';
-import { canMove, CONTROLS, fullName, TRACKS } from './controls.js';
+import { MOST_LFOS } from '../audio/lfo.js';
+import { canMove, controlOf, CONTROLS, fullName, groupOf, TRACKS } from './controls.js';
 import * as P from './patterns.js';
 import { FACTORY, hasGroove, makeTrack, MOST_TRACKS, newProject, pipesOf } from './patches.js';
 import { PAD_FIELDS } from '../audio/instruments/sampler.js';
@@ -10,7 +11,7 @@ import { findNote, makeId, marksOf } from './sampling.js';
 
 let store = null;
 const watchers = [], grabs = new Map();
-export const live = { playing: false, step: -1, slots: [], queued: [], steps: [], scene: -1, borrowed: [], peaks: [], recording: false, plain: false };
+export const live = { playing: false, step: -1, slots: [], queued: [], steps: [], scene: -1, borrowed: [], peaks: [], waves: null, recording: false, plain: false };
 export const watch = fn => watchers.push(fn);
 const tell = what => watchers.forEach(fn => fn(what));
 
@@ -42,9 +43,10 @@ function sendPads(i) {
 }
 const keepSamples = () => { for (const id of padIds.keys()) if (!store.project.tracks.some(t => t.id === id)) padIds.delete(id); sentSamples = new Set([...padIds.values()].flat().filter(Boolean)); }; // as the engine does
 const sendPatch = i => send({ t: 'patch', track: i, values: track(i).patch });
+const sendLfos = i => send({ t: 'lfos', track: i, list: track(i).lfos.map(l => { const { low, high } = controlOf(track(i).type, l.to); return { ...l, low, high }; }) });
 const sendVariation = (i, slot) => send({ t: 'pattern', track: i, slot, pattern: track(i).variations[slot] });
 
-function sendTrack(t, i) { sendPatch(i); sendMix(i); if (t.samples) sendPads(i); for (let s = 0; s < P.SLOTS; s++) sendVariation(i, s); send({ t: 'jump', track: i, slot: t.slot }); }
+function sendTrack(t, i) { sendPatch(i); sendMix(i); sendLfos(i); if (t.samples) sendPads(i); for (let s = 0; s < P.SLOTS; s++) sendVariation(i, s); send({ t: 'jump', track: i, slot: t.slot }); }
 /* Tells the engine which tracks there are. The ones it already has play on; only new ones are sent in full. */
 let known = [], rev = 0;
 function sendTracks() {
@@ -65,6 +67,7 @@ export function initBox(theStore) {
   store.on((kind, i, slot) => {
     if (kind === 'variation') sendVariation(i, slot);
     else if (kind === 'patch') sendPatch(i);
+    else if (kind === 'lfos') sendLfos(i);
     else if (kind === 'pads') { sendPatch(i); sendPads(i); }
     else if (kind === 'mix') { sendMix(i); sendMutes(); }
     else if (kind === 'clock') sendClock();
@@ -77,7 +80,7 @@ export function initBox(theStore) {
   audio.onstart(() => { if (capture) { capture.done(null); capture = null; } known = []; padIds.clear(); sentSamples.clear(); sendProject(); }); // a fresh engine knows nothing yet
   audio.onevent(m => {
     if (m.rev !== undefined && m.rev !== rev) return; // from before a track was added or removed
-    if (m.t === 'levels') { live.peaks = m.peaks; tell('levels'); }
+    if (m.t === 'levels') { live.peaks = m.peaks; live.waves = m.waves; tell('levels'); }
     else if (m.t === 'recorded') recorded(m);
     else if (m.t === 'scene') store.project.scenes[m.index]?.mutes.forEach((muted, i) => { if (track(i).muted !== muted || track(i).solo) store.setMix(i, { muted, solo: false }); });
     else if (m.t === 'capture') captureBegins(m);
@@ -254,8 +257,34 @@ export function clearMovement(i, name = null) {
   editPattern(i, 'Remove movement', p => P.clearMotion(p, name)); say('Movement removed', what);
 }
 export function loadPatch(i, patch) {
-  store.change(`Sound ${patch.name}`, [{ kind: 'patch', track: i, value: { values: { ...track(i).patch, ...patch.values }, name: patch.name } }]);
+  store.change(`Sound ${patch.name}`, [{ kind: 'patch', track: i, value: { values: { ...track(i).patch, ...patch.values }, name: patch.name } }, ...(patch.lfos ? [{ kind: 'lfos', track: i, value: patch.lfos }] : [])]);
   say(patch.name);
+}
+
+// Knobs for one step alone. A place is { slot, step, sound }, with sound null on a synth.
+const mine = (i, at) => name => name.startsWith(groupOf(track(i).type, at.sound)) || name.startsWith('mix.');
+const base = (i, name) => name.startsWith('mix.') ? track(i)[name.slice(4)] : track(i).patch[name];
+export const stepAt = (i, at) => track(i)?.variations[at.slot]?.steps[at.step];
+export const hitsAt = (i, at) => (stepAt(i, at)?.notes || []).filter(x => at.sound === null || x.n % TRACKS[track(i).type].rows === at.sound);
+export const locksOf = (i, at) => Object.keys(stepAt(i, at)?.k || {}).filter(mine(i, at));
+export const stepValue = (i, at, name) => P.lockAt(track(i).variations[at.slot], at.step, name) ?? base(i, name);
+export function setLock(i, at, name, value) { editPattern(i, `Step ${at.step + 1} ${controlOf(track(i).type, name).label.toLowerCase()}`, p => P.setLock(p, at.step, name, value), `lock ${i} ${at.slot} ${at.step} ${name}`, at.slot); }
+/* Gives one knob of a step back to the track, or all of them */
+export function clearLocks(i, at, name = null) { if (name === null ? locksOf(i, at).length : name in (stepAt(i, at)?.k || {})) editPattern(i, name ? 'Reset knob' : 'Reset step', p => P.clearLocks(p, at.step, name ? n => n === name : mine(i, at)), null, at.slot); }
+/* Taking a drum or pad out of a step takes its knobs along */
+export const withoutHit = (i, p, step, sound, notes) => P.removeNote(P.clearLocks(p, step, name => name.startsWith(groupOf(track(i).type, sound))), step, notes);
+/* Plays one step while the music stands still */
+export function tryStep(i, at) {
+  const notes = hitsAt(i, at).map(x => x.n), s = stepAt(i, at); if (live.playing || !notes.length) return;
+  send({ t: 'try', track: i, step: s, notes, accent: hitsAt(i, at)[0].a }); setTimeout(() => { for (const n of notes) noteOff(i, n); }, 300);
+}
+
+// LFOs: at most one on each knob. Without a depth there is none.
+export const lfoOf = (i, name) => track(i).lfos.find(l => l.to === name);
+export function setLfo(i, name, lfo, merge = null) {
+  const { lfos, type } = track(i), had = lfos.some(l => l.to === name); if (!lfo && !had) return true;
+  if (lfo && !had && lfos.length >= MOST_LFOS) { say(`${MOST_LFOS} LFOs are in use`, 'Remove one first'); return false; }
+  store.change(`LFO ${fullName(controlOf(type, name))}`, [{ kind: 'lfos', track: i, value: !lfo ? lfos.filter(l => l.to !== name) : had ? lfos.map(l => l.to === name ? { ...lfo, to: name } : l) : [...lfos, { ...lfo, to: name }] }], merge && `lfo ${i} ${name} ${merge}`); return true;
 }
 
 // Capture: the engine hands over what it has kept, slice by slice
@@ -275,11 +304,12 @@ export function openProject(project, patches = []) {
 
 // Pads. Recorded sound is never changed; a pad only says which part of it to play, and how.
 const padDefaults = pad => Object.fromEntries(Object.entries(FACTORY.sampler[0].values).filter(([k]) => k.startsWith(`pad${pad + 1}.`)));
-/* places: [{ pad, sample: { id, name } or null, values }] */
+/* places: [{ pad, sample: { id, name } or null, values, from }]. The pad takes over the LFOs of pad `from`, and otherwise has none. */
 function setPads(i, label, places) {
   const t = track(i), samples = [...t.samples], patch = { ...t.patch };
-  for (const { pad, sample, values = {} } of places) { samples[pad] = sample; Object.assign(patch, padDefaults(pad)); for (const f in values) patch[`pad${pad + 1}.${f}`] = values[f]; }
-  store.change(label, [{ kind: 'pads', track: i, value: { samples, patch } }]);
+  let { lfos } = t; const own = (list, pad) => list.filter(l => l.to.startsWith(`pad${pad + 1}.`));
+  for (const { pad, sample, values = {}, from = -1 } of places) { lfos = [...lfos.filter(l => !own(lfos, pad).includes(l)), ...own(t.lfos, from).map(l => ({ ...l, to: l.to.replace(`pad${from + 1}.`, `pad${pad + 1}.`) }))].slice(0, MOST_LFOS); samples[pad] = sample; Object.assign(patch, padDefaults(pad)); for (const f in values) patch[`pad${pad + 1}.${f}`] = values[f]; }
+  store.change(label, [{ kind: 'pads', track: i, value: { samples, patch } }, ...(lfos.length || t.lfos.length ? [{ kind: 'lfos', track: i, value: lfos }] : [])]);
 }
 export function putSample(i, pad, name, sample, values) {
   const id = makeId(); addSample(id, sample).then(ok => { if (!ok) say('Not saved', 'The phone is out of space'); });
@@ -289,14 +319,14 @@ export const clearPad = (i, pad) => setPads(i, `Clear pad ${pad + 1}`, [{ pad, s
 /* Spreads parts of one pad's sound over that pad and the ones after it */
 export function slicePad(i, pad, parts) {
   const t = track(i), { id, name } = t.samples[pad], kept = Object.fromEntries(Object.keys(PAD_FIELDS).filter(f => !['start', 'end', 'mode', 'fit', 'root'].includes(f)).map(f => [f, t.patch[`pad${pad + 1}.${f}`]]));
-  setPads(i, 'Slice', parts.slice(0, t.samples.length - pad).map(([start, end], k) => ({ pad: pad + k, sample: { id, name: `${name.replace(/ \d+$/, '')} ${k + 1}` }, values: { ...kept, start, end } })));
+  setPads(i, 'Slice', parts.slice(0, t.samples.length - pad).map(([start, end], k) => ({ pad: pad + k, from: k ? -1 : pad, sample: { id, name: `${name.replace(/ \d+$/, '')} ${k + 1}` }, values: { ...kept, start, end } })));
 }
 /* Moves both ends of the part that plays at once */
 export const movePart = (i, pad, start, end) => store.change('Part', [{ kind: 'patch', track: i, value: { values: { ...track(i).patch, [`pad${pad + 1}.start`]: start, [`pad${pad + 1}.end`]: end }, name: track(i).patchName } }], `part ${i} ${pad}`);
 /* The same sound, with everything set as here, on the next empty pad */
 export function copyPad(i, pad) {
   const t = track(i), n = t.samples.length, to = t.samples.map((_, k) => (pad + 1 + k) % n).find(k => !t.samples[k]); if (to === undefined) return say('All pads are in use', 'Clear one first');
-  setPads(i, `Copy pad ${pad + 1}`, [{ pad: to, sample: t.samples[pad], values: Object.fromEntries(Object.keys(PAD_FIELDS).map(f => [f, t.patch[`pad${pad + 1}.${f}`]])) }]); say('Copied', `To pad ${to + 1}`);
+  setPads(i, `Copy pad ${pad + 1}`, [{ pad: to, from: pad, sample: t.samples[pad], values: Object.fromEntries(Object.keys(PAD_FIELDS).map(f => [f, t.patch[`pad${pad + 1}.${f}`]])) }]); say('Copied', `To pad ${to + 1}`);
 }
 /* Which key plays a pad as it is: the note its sound has, tuning included, so that the keys are in tune with the other tracks */
 const notesFound = new Map(); let settled = true, before = 0;

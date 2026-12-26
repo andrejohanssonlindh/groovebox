@@ -1,7 +1,7 @@
 /* Everything that can be done to a variation. Pure functions: they return a new pattern and never change the old one. */
 export const SLOTS = 8, LETTERS = 'ABCDEFGH';
 
-const copyStep = s => ({ tie: s.tie, notes: s.notes.map(x => ({ ...x })) });
+const copyStep = s => ({ tie: s.tie, notes: s.notes.map(x => ({ ...x })), ...(s.k && { k: { ...s.k } }) }); // k: knobs set for this step alone, by name
 const emptyStep = () => ({ tie: 0, notes: [] });
 export const hit = (n, a = 0, c = 1, r = 1) => ({ n, a, c, r }); // and l, a length in steps, on the sampler
 
@@ -10,7 +10,7 @@ export const copy = p => ({ bars: p.bars, steps: p.steps.map(copyStep), motion: 
 export const isEmpty = p => !p || (p.steps.every(s => !s.notes.length) && !Object.keys(p.motion).length);
 
 // Changes one copy in place and returns it
-const edit = (p, fn) => { const q = p ? copy(p) : blank(); fn(q); return q; };
+const edit = (p, fn) => { const q = p ? copy(p) : blank(); fn(q); for (const s of q.steps) if (s.k && !s.notes.length) delete s.k; return q; }; // a step without notes has no knobs of its own
 
 export const addNote = (p, step, n, limit = 8) => edit(p, q => {
   const s = q.steps[step]; if (!s || s.notes.some(x => x.n === n)) return;
@@ -23,7 +23,7 @@ export const removeNote = (p, step, n) => edit(p, q => { const s = q.steps[step]
 export const setStep = (p, step, notes, tie = 0) => edit(p, q => { q.steps[step] = { tie, notes: notes.map(x => ({ ...x })) }; });
 /* Puts a chord in a step. Steps tied to it follow along, or are emptied when `ties` is false or the chord is. */
 export const setChord = (p, step, notes, ties = true) => edit(p, q => {
-  q.steps[step] = { tie: 0, notes: notes.map(n => hit(n)) };
+  const { k } = q.steps[step]; q.steps[step] = { tie: 0, notes: notes.map(n => hit(n)), ...(k && { k }) };
   for (let i = step + 1; i < q.steps.length && q.steps[i].tie; i++) q.steps[i] = ties && notes.length ? { tie: 1, notes: notes.map(n => hit(n)) } : emptyStep();
 });
 
@@ -31,7 +31,7 @@ export const setChord = (p, step, notes, ties = true) => edit(p, q => {
 export const holdNote = (p, step, n, length) => edit(p, q => {
   for (let i = 1; i < Math.min(length, q.steps.length); i++) {
     const s = q.steps[(step + i) % q.steps.length];
-    if (!s.tie) { s.notes = []; s.tie = 1; }
+    if (!s.tie) { s.notes = []; s.tie = 1; delete s.k; }
     if (!s.notes.some(x => x.n === n)) s.notes.push(hit(n));
   }
 });
@@ -40,8 +40,9 @@ export const holdNote = (p, step, n, length) => edit(p, q => {
 export const spanAt = (p, step) => { let k = 1; while (p?.steps[step + k]?.tie) k++; return k; };
 export const setSpan = (p, step, length) => edit(p, q => {
   const s = q.steps[step]; if (!s.notes.length) return;
+  const own = q.steps.map((x, i) => i > step && x.tie ? x.k : null);
   for (let i = step + 1; q.steps[i]?.tie; i++) q.steps[i] = emptyStep();
-  for (let i = step + 1; i < Math.min(step + length, q.steps.length); i++) q.steps[i] = { tie: 1, notes: s.notes.map(x => hit(x.n)) };
+  for (let i = step + 1; i < Math.min(step + length, q.steps.length); i++) q.steps[i] = { tie: 1, notes: s.notes.map(x => hit(x.n)), ...(own[i] && { k: own[i] }) };
 });
 
 // Brushes: each acts on one step, for one note or for all of them when n is null
@@ -59,6 +60,13 @@ export const toggleTie = (p, step) => edit(p, q => {
   if (s.tie) { q.steps[step] = emptyStep(); return; }
   if (before.notes.length) q.steps[step] = { tie: 1, notes: before.notes.map(x => hit(x.n)) };
 });
+
+/* Knobs for one step alone. On drums and samplers their names begin with the drum or pad they belong to. */
+export const setLock = (p, step, name, value) => edit(p, q => { (q.steps[step].k ||= {})[name] = value; });
+/* Gives knobs back: the ones `which` says yes to, or all of them */
+export const clearLocks = (p, step, which = () => true) => edit(p, q => { const s = q.steps[step]; for (const name in s.k) if (which(name)) delete s.k[name]; if (s.k && !Object.keys(s.k).length) delete s.k; });
+/* What a knob is set to in a step, or undefined. A tied step carries on with what the steps before it have. */
+export const lockAt = (p, step, name) => { for (let i = step; i >= 0; i--) { const s = p?.steps[i]; if (!s) return undefined; if (s.k && name in s.k) return s.k[name]; if (!s.tie) return undefined; } };
 
 export const setMotion = (p, name, step, value) => edit(p, q => { (q.motion[name] ||= Array(q.steps.length).fill(null))[step] = value; });
 export const clearMotion = (p, name) => edit(p, q => { if (name) delete q.motion[name]; else q.motion = {}; });

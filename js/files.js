@@ -1,5 +1,6 @@
 /* Turning a capture or a jam into a file, and reading a jam back. */
-import { CONTROLS, EFFECTS, TRACKS } from './controls.js';
+import { MOST_LFOS, SHAPES } from '../audio/lfo.js';
+import { canLock, canWave, controlOf, CONTROLS, EFFECTS, TRACKS } from './controls.js';
 import { defaultsFor, FACTORY, makeTrack, MOST_TRACKS, newProject } from './patches.js';
 import { CHORDS, SCALES } from './harmony.js';
 import { SLOTS } from './patterns.js';
@@ -46,13 +47,16 @@ function pattern(p, type) {
   const bars = [1, 2, 4].includes(p.bars) ? p.bars : 1, length = bars * 16, top = (TRACKS[type].notes || TRACKS[type].rows || 128) - 1;
   const steps = Array.from({ length }, (_, i) => {
     const s = p.steps?.[i], notes = Array.isArray(s?.notes) ? s.notes.slice(0, 8).filter(x => Number.isInteger(x?.n) && x.n >= 0 && x.n <= top).map(x => ({ n: x.n, a: x.a ? 1 : 0, c: number(x.c, 0, 1, 1), r: whole(x.r, 1, 4, 1), ...(whole(x.l, 1, 64, 1) > 1 && { l: whole(x.l, 1, 64, 1) }) })) : [];
-    return { tie: s?.tie ? 1 : 0, notes };
+    const k = {}; if (notes.length && s.k && typeof s.k === 'object') for (const [name, v] of Object.entries(s.k)) if (canLock(type, name) && Number.isFinite(v)) { const c = controlOf(type, name), x = number(v, c.low, c.high, 0); k[name] = c.kind === 'knob' ? x : Math.round(x); }
+    return { tie: s?.tie ? 1 : 0, notes, ...(Object.keys(k).length && { k }) };
   });
   const motion = {};
   for (const [k, values] of Object.entries(p.motion || {})) { const c = Object.hasOwn(CONTROLS[type], k) && CONTROLS[type][k]; if (c && Array.isArray(values)) motion[k] = Array.from({ length }, (_, i) => Number.isFinite(values[i]) ? number(values[i], c.low, c.high, null) : null); }
   return { bars, steps, motion };
 }
 const patchOf = (given, type) => fields(given, defaultsFor(type), k => CONTROLS[type][k]);
+const lfosOf = (given, type) => (Array.isArray(given) ? given : []).filter((l, i, all) => canWave(type, String(l?.to)) && all.findIndex(x => x?.to === l.to) === i).slice(0, MOST_LFOS)
+  .map(l => ({ to: l.to, shape: whole(l.shape, 0, SHAPES.length - 1, 0), rate: number(l.rate, 0, 1, .5), depth: number(l.depth, 0, 1, 0), sync: !!l.sync, again: !!l.again }));
 const name = v => String(v ?? 'Sound').slice(0, 24);
 
 /* Reads a backup and rebuilds it from known parts only, so a damaged or strange file can never upset the box.
@@ -71,14 +75,14 @@ export function readBackup(buffer) {
     tracks: given.map((s, n) => {
       const t = makeTrack(s.type, n), { level, pan, drive, duck, delay, reverb } = t;
       return { ...t, ...fields(s, { level, pan, drive, duck, delay, reverb }, () => null), colour: whole(s.colour, 0, MOST_TRACKS - 1, n), id: /^[a-z0-9]{8,40}$/.test(s.id) && given.findIndex(x => x.id === s.id) === n ? s.id : t.id,
-        patch: patchOf(s.patch, t.type), patchName: name(s.patchName), muted: !!s.muted, solo: !!s.solo, slot: whole(s.slot, 0, SLOTS - 1, 0), variations: t.variations.map((_, i) => pattern(s.variations?.[i], t.type)),
+        patch: patchOf(s.patch, t.type), patchName: name(s.patchName), lfos: lfosOf(s.lfos, t.type), muted: !!s.muted, solo: !!s.solo, slot: whole(s.slot, 0, SLOTS - 1, 0), variations: t.variations.map((_, i) => pattern(s.variations?.[i], t.type)),
         ...(t.samples && { samples: t.samples.map((_, i) => { const x = s.samples?.[i]; return x && sounds.has(x.id) ? { id: x.id, name: name(x.name) } : null; }) }) };
     }),
     scenes: base.scenes.map((_, i) => { const s = g.scenes?.[i]; return s && Array.isArray(s.pick) ? { pick: places.map(k => whole(s.pick[k], 0, SLOTS - 1, 0)), mutes: places.map(k => !!s.mutes?.[k]) } : null; })
   };
   for (const k in EFFECTS) if (EFFECTS[k].kind === 'pick') project.effects[k] = Math.round(project.effects[k]);
   for (const t of project.tracks) for (const k in CONTROLS[t.type]) if (CONTROLS[t.type][k].kind !== 'knob') t.patch[k] = Math.round(t.patch[k]);
-  const userPatches = (Array.isArray(saved.userPatches) ? saved.userPatches : []).filter(u => Object.hasOwn(FACTORY, u?.type ?? '')).map(u => ({ type: u.type, name: name(u.name), values: patchOf(u.values, u.type) }));
+  const userPatches = (Array.isArray(saved.userPatches) ? saved.userPatches : []).filter(u => Object.hasOwn(FACTORY, u?.type ?? '')).map(u => ({ type: u.type, name: name(u.name), values: patchOf(u.values, u.type), ...(Array.isArray(u.lfos) && { lfos: lfosOf(u.lfos, u.type) }) }));
   return { project, userPatches, sounds };
 }
 

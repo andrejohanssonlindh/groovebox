@@ -136,7 +136,7 @@ export const hasGroove = type => type in GROOVES;
    Its id follows it through every change of order; its colour is a number from 0 to 7. */
 export function makeTrack(type, colour = 0, written = 0, first = 0) {
   const all = hasGroove(type) ? GROOVES[type]().filter(Boolean) : [], from = all.length ? first % all.length : 0;
-  return { id: makeId(), type, colour, patch: defaultsFor(type), patchName: FACTORY[type][0].name, ...MIX_DEFAULTS[type], muted: false, solo: false, slot: 0, variations: fill(all.slice(from, from + written)), ...(type === 'sampler' && { samples: noSamples() }) };
+  return { id: makeId(), type, colour, patch: defaultsFor(type), patchName: FACTORY[type][0].name, lfos: [], ...MIX_DEFAULTS[type], muted: false, solo: false, slot: 0, variations: fill(all.slice(from, from + written)), ...(type === 'sampler' && { samples: noSamples() }) };
 }
 
 /* An empty jam, or the example with one of each instrument */

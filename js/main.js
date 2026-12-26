@@ -138,13 +138,13 @@ const showTransport = () => {
 const showMutes = () => chips.forEach((b, i) => { const m = !store.audible(i); b.classList.toggle('silent', m); b.setAttribute('aria-label', `${box.titleOf(i)}${m ? ', muted' : ''}`); });
 let wasPlaying = null;
 box.watch(what => {
-  if (what === 'levels') { chips.forEach((b, i) => { b.lamp.style.opacity = Math.min(1, live.peaks[i] * 2.2); }); return; }
+  if (what === 'levels') { chips.forEach((b, i) => { b.lamp.style.opacity = Math.min(1, live.peaks[i] * 2.2); }); current?.wave?.(); return; }
   if (what === 'recording' || (what === 'step' && live.playing !== wasPlaying)) { wasPlaying = live.playing; showTransport(); }
   if (what === 'step' && live.playing) { playing.style.setProperty('--beat', live.step % 4 === 0 ? 1 : .55); }
   if (what === 'mix') showMutes();
   if (what === 'tracks' || what === 'project') showTracks();
   if (what === 'project' || what === 'patches') sheet?.show?.();
-  if (what === 'clock' || what === 'variation' || what === 'slot') sheet?.show?.();
+  if (what === 'clock' || what === 'variation' || what === 'slot' || what === 'lfos') sheet?.show?.();
   current?.update(what);
 });
 const animate = now => {
@@ -172,7 +172,7 @@ addEventListener('pointercancel', e => { if (e.target.closest?.(DRAGGED)) dragLo
 addEventListener('pointerup', arm, true); addEventListener('keydown', arm, true);
 addEventListener('popstate', () => {
   if (history.state?.inside || performance.now() - dragLost < 1200) return;
-  if (sheet) closeSheet(); else if (place !== 'jam') go('jam'); else if (audio.started) box.say('Go back again', 'to leave the app');
+  if (sheet) closeSheet(); else if (current?.back?.()) return; else if (place !== 'jam') go('jam'); else if (audio.started) box.say('Go back again', 'to leave the app');
 });
 document.addEventListener('contextmenu', e => { if (e.target.tagName !== 'INPUT') e.preventDefault(); });
 const stressListeners = [];

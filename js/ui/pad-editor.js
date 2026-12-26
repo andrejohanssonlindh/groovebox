@@ -9,7 +9,7 @@ import { makeSampling } from './sampling-sheet.js';
 import { drawSample } from './wave.js';
 
 const NEAR = 40; // pixels from an edge that still take hold of it
-const WAYS = [
+export const WAYS = [
   [TAPE, 'Tape', 'Higher is faster and shorter, like tape.', ['tune', 'fine', 'tone', 'level', 'atk', 'decay', 'rel'], ['mode', 'cut', 'back']],
   [STRETCH, 'Stretch', 'Every key lasts as long. It can follow the tempo.', ['tune', 'fine', 'pace', 'level', 'tone', 'atk', 'decay', 'rel'], ['fit', 'mode', 'cut', 'back']],
   [GRAINS, 'Grains', 'Small pieces. Hold a key and drag across the sound.', ['place', 'travel', 'size', 'dense', 'scatter', 'sparkle', 'width', 'level', 'tune', 'tone', 'atk', 'rel'], ['cut', 'back']]

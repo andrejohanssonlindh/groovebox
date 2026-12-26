@@ -73,12 +73,24 @@ const FOLD = {
   rate: knob('Rate', v => `${fold.lfoHz(v).toFixed(1)} Hz`), lfold: knob('To fold'), lbend: knob('To bend'), lpit: knob('To pitch'), gate: knob('Note length')
 };
 
+/* A track's own way through the mix. In LFOs and in steps these go by the names here; on the track itself without the "mix." */
+export const MIX_CONTROLS = { 'mix.level': knob('Level'), 'mix.pan': knob('Pan', centre), 'mix.drive': knob('Drive'), 'mix.delay': knob('Echo'), 'mix.reverb': knob('Reverb'), 'mix.duck': knob('Duck', v => v < .02 ? 'Off' : `${percent(v)} down at each kick`) };
+for (const k in MIX_CONTROLS) MIX_CONTROLS[k].sound = 'Track';
+
 export const CONTROLS = { fold: FOLD, poly: POLY, glod: GLOD, drums: DRUMS, sampler: SAMPLER };
 /* What each kind of track is called, how many rows its steps have (none means notes on a keyboard), how many notes there are when each row has several, and how many notes fit in a step */
 export const TRACKS = { drums: { name: 'Drums', rows: SOUNDS.length, most: 8 }, glod: { name: 'Glöd', rows: 0, most: 3 }, fold: { name: 'Plåt', rows: 0, most: 1 }, poly: { name: 'Kör', rows: 0, most: 4 }, sampler: { name: 'Sampler', rows: sampler.PADS, notes: sampler.NOTES, most: 8 } };
 export const SOUND_KEYS = SOUNDS;
 /* What the readout calls a control, with its sound where the label alone is not enough */
 export const fullName = c => c.sound ? `${c.sound} ${c.label.toLowerCase()}` : c.label;
+export const controlOf = (type, name) => Object.hasOwn(CONTROLS[type], name) ? CONTROLS[type][name] : Object.hasOwn(MIX_CONTROLS, name) && (type !== 'drums' || name === 'mix.level' || name === 'mix.pan') ? MIX_CONTROLS[name] : null;
+/* The beginning of the names of all knobs that belong to one drum or pad; empty on a synth */
+export const groupOf = (type, sound) => type === 'drums' ? `${SOUND_KEYS[sound]}.` : type === 'sampler' ? `pad${sound + 1}.` : '';
+/* What can be set for one step: everything about its sound and, unless it is a drum, the track's way through the mix */
+export const canLock = (type, name) => { const c = controlOf(type, name); return !!c && c.kind !== 'note' && !(type === 'drums' && name.startsWith('mix.')); };
+export const canWave = (type, name) => controlOf(type, name)?.kind === 'knob';
+/* The knob that makes a single hit or note louder or softer */
+export const loudness = (type, sound) => TRACKS[type].rows ? `${groupOf(type, sound)}level` : 'vol';
 export const canMove = c => c.kind === 'knob' && c.label !== 'Note length';
 
 export const noteName = n => KEYS[n % 12] + (Math.floor(n / 12) - 1);

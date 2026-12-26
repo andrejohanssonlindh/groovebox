@@ -1,10 +1,11 @@
 /* The whole box: instruments, sequencer, mix and limiter.
    No Web Audio here, so it can be rendered and measured in Node. */
-import { Drums } from './instruments/drums.js';
+import { Drums, SOUNDS } from './instruments/drums.js';
 import { Glod } from './instruments/glod.js';
-import { Sampler } from './instruments/sampler.js';
+import { PADS, Sampler } from './instruments/sampler.js';
 import { Fold } from './instruments/fold.js';
 import { Poly } from './instruments/poly.js';
+import { lfoHertz, reachOf, spanOf, waveAt } from './lfo.js';
 import { Limiter } from './limiter.js';
 import { CHUNK, Sequencer } from './sequencer.js';
 import { Recorder } from './recorder.js';
@@ -20,19 +21,28 @@ const KICK = 0;
 const sat = x => x > 3 ? 1 : x < -3 ? -1 : x * (27 + x * x) / (27 + 9 * x * x);
 const MIX = ['level', 'pan', 'drive', 'duck', 'delay', 'reverb'];
 
+const IN_MIX = 'mix.', MIX_NAMES = Object.fromEntries(MIX.map(k => [k, IN_MIX + k])); // the mix knobs go by these names beside the instrument's own
+// Which knobs belong to a note: those of its drum or pad. On a synth all of them do.
+const GROUPS = { drums: SOUNDS.map(s => `${s}.`), sampler: Array.from({ length: PADS }, (_, i) => `pad${i + 1}.`) };
+const belongs = (name, group) => group === null || name.startsWith(group) || name.startsWith(IN_MIX);
+
 const FADE = 300; // chunks a removed track gets to fade out, about a tenth of a second
 
 class Track {
   constructor(type, sampleRate, id) {
     this.type = type; this.id = id; this.left = FADE; this.samples = [];
     this.instrument = new INSTRUMENTS[type](sampleRate);
-    // What the mix knobs say, and the same values gliding after them, once for the track or once for each of its sounds
+    // What the mix is told, and the same values gliding after it, once for the track or once for each of its sounds
     this.mix = { level: .8, pan: .5, drive: 0, duck: 0, delay: 0, reverb: 0 }; this.peak = 0;
     this.strips = Array.from({ length: this.instrument.pipes?.length || 1 }, () => ({ now: { ...this.mix }, warm: 0, warmR: 0 }));
     this.patch = {};          // what the knobs say, to return to when recorded movement ends
     this.grabbed = new Set(); // knobs under a finger, which recorded movement leaves alone
     this.moving = null;       // the movement now in charge of some knobs
+    // Where a knob really is: under a finger, or else set for the step that sounds, or else moved by a recording, or else as in the patch. An LFO comes on top.
+    this.touched = new Map(); this.locks = new Map(); this.gliding = new Map(); this.lfos = new Map(); this.waves = [];
+    this.groups = GROUPS[type] || null;
   }
+  groupOf(note) { return this.groups && this.groups[note % this.groups.length]; }
 }
 
 export class Engine {
@@ -49,7 +59,7 @@ export class Engine {
     this.mixL = chunk(); this.mixR = chunk(); this.plainL = chunk(); this.plainR = chunk();
     this.echoL = chunk(); this.echoR = chunk(); this.roomL = chunk(); this.roomR = chunk();
     this.delay = new TapeDelay(sampleRate); this.reverb = new Reverb(sampleRate); this.bus = new Bus(sampleRate); this.performance = new Performance(sampleRate);
-    this.age = .4;
+    this.age = .4; this.position = 0; // in steps, for the LFOs; it runs on when the music stands still
     this.kick = 0; this.dip = 0; this.kickFall = .9982; // set by each kick, followed by ducking
     this.goal = { level: 0, pan: 0, drive: 0, duck: 0, delay: 0, reverb: 0 };
     this.throwing = 0; this.throwS = 0; this.dropping = 0; this.dropS = 0;
@@ -62,6 +72,7 @@ export class Engine {
     this.event = { t: 'recorded', rev: 0, kind: '', track: 0, slot: 0, note: 0, step: 0, length: 0 };
     this.seq = new Sequencer(sampleRate, types.length, {
       noteOn: (i, note, accent) => this.strike(i, note, accent),
+      lock: (i, step, note) => this.lock(i, step, note),
       noteOff: (i, note) => this.tracks[i].instrument.noteOff(note),
       step: () => this.reportStep(),
       scene: index => this.onevent({ t: 'scene', index, rev: this.rev }),
@@ -96,14 +107,16 @@ export class Engine {
     if (!track && m.track !== undefined) return;
     switch (m.t) {
       case 'tracks': this.setTracks(m.list, m.rev); break;
-      case 'on': this.strike(i, m.note, m.accent || 0); q.pressed(i, m.note); break;
+      case 'on': this.lock(i, null, m.note); this.strike(i, m.note, m.accent || 0); q.pressed(i, m.note); break;
       case 'off': track.instrument.noteOff(m.note); q.lifted(i, m.note); break;
       case 'set': this.setPatch(track, m.name, m.value); break;
       case 'patch': for (const k in m.values) this.setPatch(track, k, m.values[k]); break;
-      case 'touch': track.instrument.set(m.name, m.value); break; // heard now, without changing the patch
+      case 'try': for (const n of m.notes) { this.lock(i, m.step, n); this.strike(i, n, m.accent || 0); } break; // one step, heard while the music stands still
+      case 'lfos': this.setLfos(track, m.list); break;
+      case 'touch': if (Number.isFinite(m.value)) { track.touched.set(m.name, m.value); this.refresh(track, m.name); } break; // heard now, without changing the patch
       case 'bend': track.instrument.set('bend', m.value); break;
-      case 'grab': if (m.on) track.grabbed.add(m.name); else track.grabbed.delete(m.name); if (m.on) track.instrument.set(m.name, track.patch[m.name]); break;
-      case 'mix': for (const k of MIX) if (Number.isFinite(m[k])) track.mix[k] = m[k]; break;
+      case 'grab': if (m.on) track.grabbed.add(m.name); else track.grabbed.delete(m.name); track.touched.delete(m.name); this.refresh(track, m.name); break;
+      case 'mix': for (const k of MIX) this.setPatch(track, MIX_NAMES[k], m[k]); break;
       case 'effects': for (const k in m.values) this.setEffect(k, m.values[k]); break;
       case 'perform': this.perform(m.name, m.amount); break;
       case 'plain': this.plain = m.on ? 1 : 0; break;
@@ -130,7 +143,30 @@ export class Engine {
 
   strike(i, note, accent) {
     if (this.tracks[i].type === 'drums' && note === KICK) this.kick = 1;
-    this.tracks[i].instrument.noteOn(note, accent);
+    const t = this.tracks[i];
+    for (let k = 0; k < t.waves.length; k++) { const l = t.waves[k]; if (l.again && belongs(l.to, t.groupOf(note))) { l.turns = 0; l.from = this.now(); l.hits++; this.wave(t, l, true); } }
+    t.instrument.noteOn(note, accent);
+  }
+
+  /* The knobs a step has of its own hold from its note until the next one of the same drum, pad or synth. A tied step has no note and adds to what is there. */
+  lock(i, step, note) {
+    const t = this.tracks[i], own = step ? step.k : undefined; if (!own && !t.locks.size) return;
+    const tied = note === null, group = tied ? null : t.groupOf(note); let changed = false;
+    if (!tied) for (const name of t.locks.keys()) if (belongs(name, group) && !(own && name in own)) { t.locks.delete(name); this.refresh(t, name); changed = true; }
+    for (const name in own) if (belongs(name, group)) { t.locks.set(name, own[name]); this.refresh(t, name); changed = true; }
+    if (changed && !tied && t.instrument.pipes) { const s = t.strips[note], goal = s && this.aim(t, note); if (s) for (let j = 0; j < MIX.length; j++) s.now[MIX[j]] = goal[MIX[j]]; } // a short hit is over before a glide would be
+  }
+
+  /* list: LFOs as in lfo.js, each with the low and high end of its knob. One that was there already keeps its place in the wave. */
+  setLfos(t, list) {
+    const old = t.lfos; t.lfos = new Map(list.map((l, k) => [l.to, Object.assign(old.get(l.to) || { turns: 0, from: 0, hits: 0, now: 0, value: 0, seed: k }, l)])); t.waves = [...t.lfos.values()];
+    for (const l of t.waves) if (!l.again) l.from = 0;
+    for (const name of old.keys()) if (!t.lfos.has(name)) this.refresh(t, name);
+  }
+  now() { const q = this.seq; return q.playing && q.step >= 0 ? q.step + q.pos : this.position; }
+  wave(t, l, atOnce = false) {
+    const at = l.sync ? (this.now() - l.from) / spanOf(l.rate) : l.turns, goal = waveAt(l.shape, at, l.seed + l.hits * 31) * reachOf(l.depth) * (l.high - l.low);
+    l.now += (goal - l.now) * (atOnce ? 1 : .2); this.refresh(t, l.to); // corners are rounded over 2 ms, so that they do not click
   }
 
   setEffect(name, value) {
@@ -153,26 +189,33 @@ export class Engine {
 
   setPatch(track, name, value) {
     if (!Number.isFinite(value)) return;
-    track.patch[name] = value;
-    if (name === 'gate') { this.seq.tracks[this.tracks.indexOf(track)].gate = value; return; }
-    const lane = track.moving && track.moving[name];
-    if (!lane || track.grabbed.has(name)) track.instrument.set(name, value);
+    track.patch[name] = value; this.refresh(track, name);
+  }
+
+  /* Works out where a knob is now, and tells whoever it belongs to */
+  refresh(t, name) {
+    let v = t.grabbed.has(name) ? t.touched.get(name) : t.locks.get(name) ?? t.gliding.get(name); if (v === undefined) v = t.patch[name];
+    if (v === undefined) return;
+    const l = t.lfos.get(name); if (l) v = l.value = Math.max(l.low, Math.min(l.high, v + l.now));
+    if (name === 'gate') { const at = this.tracks.indexOf(t); if (at >= 0) this.seq.tracks[at].gate = v; }
+    else if (name.startsWith(IN_MIX)) t.mix[name.slice(IN_MIX.length)] = v;
+    else t.instrument.set(name, v);
   }
 
   // Recorded knob movement: glide between neighbouring steps, and give every knob back when its movement ends
   move(i) {
     const track = this.tracks[i], t = this.seq.tracks[i], p = t.pattern, now = this.seq.playing && p ? p.motion : null;
     if (track.moving !== now) {
-      for (const k in track.moving) if (!track.grabbed.has(k) && k in track.patch) track.instrument.set(k, track.patch[k]);
+      for (const k in track.moving) { track.gliding.delete(k); this.refresh(track, k); }
       track.moving = now;
     }
     if (!now || this.seq.step < 0) return;
     const at = this.seq.place(t), next = (at + 1) % t.length;
     for (const k in now) {
-      if (track.grabbed.has(k)) continue;
       const a = now[k][at], b = now[k][next];
-      if (a === null || a === undefined) track.instrument.set(k, track.patch[k]);
-      else track.instrument.set(k, b === null || b === undefined ? a : a + (b - a) * this.seq.pos);
+      if (a === null || a === undefined) track.gliding.delete(k);
+      else track.gliding.set(k, b === null || b === undefined ? a : a + (b - a) * this.seq.pos);
+      if (!track.grabbed.has(k)) this.refresh(track, k);
     }
   }
 
@@ -188,12 +231,12 @@ export class Engine {
   renderTracks(left, right, n) {
     const { mixL, mixR, plainL, plainR, echoL, echoR, roomL, roomR } = this;
     for (let from = 0, c = 0; from < n; from += CHUNK, c++) {
-      this.offset = from; this.seq.advance(CHUNK);
+      this.offset = from; this.seq.advance(CHUNK); this.position = this.seq.playing ? this.now() : this.position + CHUNK * this.seq.bpm / (15 * this.sr);
       mixL.fill(0); mixR.fill(0); plainL.fill(0); plainR.fill(0); echoL.fill(0); echoR.fill(0); roomL.fill(0); roomR.fill(0);
       this.kick *= this.kickFall; this.dip += (this.kick * this.kick - this.dip) * (this.kick * this.kick > this.dip ? .12 : .06); // about 3 ms down, a fifth of a second back
       this.throwS += (this.throwing - this.throwS) * .06; this.dropS += (this.dropping - this.dropS) * .08;
       const open = 1 - this.dropS, sag = 1 - this.dip * this.age * .05; // the supply sags a little under each kick
-      for (let i = 0; i < this.tracks.length; i++) { this.move(i); this.renderTrack(this.tracks[i], this.parts[c], sag * open); }
+      for (let i = 0; i < this.tracks.length; i++) { this.move(i); const t = this.tracks[i]; for (let k = 0; k < t.waves.length; k++) { const l = t.waves[k]; l.turns += lfoHertz(l.rate) * CHUNK / this.sr; this.wave(t, l); } this.renderTrack(this.tracks[i], this.parts[c], sag * open); }
       for (let i = this.leaving.length - 1; i >= 0; i--) { const t = this.leaving[i]; t.left--; this.renderTrack(t, this.parts[c], sag * open); if (!t.left) this.leaving.splice(i, 1); }
       this.delay.process(echoL, echoR, mixL, mixR, CHUNK);
       this.reverb.process(roomL, roomR, mixL, mixR, CHUNK);
@@ -212,11 +255,16 @@ export class Engine {
     const { instrument: x, strips, mix } = t, { pipes } = x;
     if (!pipes) { const other = x.stereo ? this.right : part; x.render(part, CHUNK, other); this.strip(t, strips[0], part, other, open, mix); return; }
     for (let k = 0; k < pipes.length; k++) { // each sound goes its own way; what is set for the track as a whole is the least it gets
-      const p = pipes[k], s = strips[k], goal = this.goal; part.fill(0);
-      goal.level = mix.level; goal.drive = Math.max(p.drive, mix.drive); goal.duck = k === KICK ? 0 : Math.max(p.duck, mix.duck); goal.delay = Math.max(p.delay, mix.delay); goal.reverb = Math.max(p.reverb, mix.reverb); goal.pan = Math.max(0, Math.min(1, mix.pan + p.pan - .5));
+      const s = strips[k], goal = this.aim(t, k); part.fill(0);
       if (x.renderPart(k, part, CHUNK)) this.strip(t, s, part, part, open, goal);
       else { for (let j = 0; j < MIX.length; j++) s.now[MIX[j]] = goal[MIX[j]]; s.warm = 0; }
     }
+  }
+
+  /* Where one drum's way through the mix is heading */
+  aim(t, k) {
+    const { mix } = t, p = t.instrument.pipes[k], goal = this.goal;
+    goal.level = mix.level; goal.drive = Math.max(p.drive, mix.drive); goal.duck = k === KICK ? 0 : Math.max(p.duck, mix.duck); goal.delay = Math.max(p.delay, mix.delay); goal.reverb = Math.max(p.reverb, mix.reverb); goal.pan = Math.max(0, Math.min(1, mix.pan + p.pan - .5)); return goal;
   }
 
   /* Drive, ducking, level and pan, and the way to the delay and reverb */

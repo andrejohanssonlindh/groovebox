@@ -1,22 +1,28 @@
 /* One step up close: what plays there, how long, how hard and how often. */
 import * as box from '../box.js';
-import { noteName, rowName, TRACKS } from '../controls.js';
+import { loudness, noteName, rowName, TRACKS } from '../controls.js';
 import * as P from '../patterns.js';
 import { noteFor, padOf, pitchOf } from '../../audio/instruments/sampler.js';
 import { choices, h, pressed } from './dom.js';
 import { allowed } from './key.js';
 import { makeKeyboard } from './keyboard.js';
 
-/* sound: the drum or pad, or null on a synth, where a step can hold several notes */
-export function stepSheet(i, step, sound) {
+const GHOST = .5; // how far down the level of a ghost note is, next to the others
+
+/* sound: the drum or pad, or null on a synth, where a step can hold several notes. setKnobs() leads to the knobs of this step. */
+export function stepSheet(i, step, sound, setKnobs) {
   const { type, colour } = box.track(i), slot = box.slotOf(i), synth = sound === null, pattern = () => box.track(i)?.variations[slot];
   const notes = () => (pattern()?.steps[step]?.notes || []).filter(x => synth || padOf(x.n) === sound), these = () => notes().map(x => x.n), edit = (label, fn, merge) => { box.editPattern(i, label, fn, merge, slot); show(); };
   const row = (label, options, choose) => { const c = choices(label, options, choose); return Object.assign(h('div', { class: 'choice' }, h('span', {}, label), c), { pick: c.show }); };
   const length = v => edit('Length', p => synth ? P.setSpan(p, step, +v) : P.setLength(p, step, these(), +v)), hasLength = synth || type === 'sampler';
   const long = hasLength ? row('Steps long', [1, 2, 3, 4, 6, 8, 16].map(n => [n, String(n)]), length) : null;
   const chance = row('Chance', [[1, 'Always'], [.75, '75%'], [.5, '50%'], [.25, '25%']], v => edit('Chance', p => P.setHit(p, step, synth ? null : these(), { c: +v }))), repeat = row('Repeats', [[1, '1'], [2, '2'], [3, '3'], [4, '4']], v => edit('Repeat', p => P.setHit(p, step, synth ? null : these(), { r: +v })));
-  const accent = h('button', { type: 'button', class: 'flip', onclick: () => edit('Accent', p => P.setHit(p, step, synth ? null : these(), { a: notes()[0]?.a ? 0 : 1 })) }, 'Accent');
-  const remove = h('button', { type: 'button', onclick: () => { edit('Remove', p => synth ? P.setChord(p, step, []) : P.removeNote(p, step, these())); document.dispatchEvent(new Event('close-sheet')); } }, 'Remove');
+  const accent = h('button', { type: 'button', class: 'flip', onclick: () => { const on = !notes()[0]?.a; edit('Accent', p => P.setHit(on && ghostly() ? P.clearLocks(p, step, k => k === level) : p, step, synth ? null : these(), { a: on ? 1 : 0 })); } }, 'Accent');
+  // A ghost note is a step with a level of its own, well below the rest
+  const at = { slot, step, sound }, level = loudness(type, sound), ghostly = () => { const v = box.stepAt(i, at)?.k?.[level]; return v !== undefined && v < box.track(i).patch[level] * .8; };
+  const ghost = h('button', { type: 'button', class: 'flip', onclick: () => { const on = !ghostly(); edit('Ghost', p => on ? P.setHit(P.setLock(p, step, level, box.track(i).patch[level] * GHOST), step, synth ? null : these(), { a: 0 }) : P.clearLocks(p, step, k => k === level)); box.tryStep(i, at); } }, 'Ghost');
+  const knobs = h('button', { type: 'button', class: 'strong', onclick: () => { document.dispatchEvent(new Event('close-sheet')); setKnobs(); } }), reset = h('button', { type: 'button', onclick: () => { box.clearLocks(i, at); show(); box.say(`Step ${step + 1}`, 'Knobs reset'); } }, 'Reset its knobs');
+  const remove = h('button', { type: 'button', onclick: () => { edit('Remove', p => synth ? P.setChord(p, step, []) : box.withoutHit(i, p, step, sound, these())); document.dispatchEvent(new Event('close-sheet')); } }, 'Remove');
   const title = h('h2'); let board = null;
   const two = type === 'poly'; // chords reach over two octaves
   if (synth) {
@@ -36,7 +42,7 @@ export function stepSheet(i, step, sound) {
   }
   const show = () => {
     const now = notes(), x = now[0]; title.textContent = `Step ${step + 1}, ${synth ? now.map(y => noteName(y.n)).join(' ') : box.track(i) && `${rowName(box.track(i), sound)}${now.some(y => pitchOf(y.n)) ? ` ${now.map(y => noteName(keyOf(y))).join(' ')}` : ''}`}`; if (!x) return;
-    long?.pick(synth ? P.spanAt(pattern(), step) : x.l || 1); chance.pick(x.c); repeat.pick(x.r); pressed(accent, x.a); board?.light(new Set(now.map(y => synth ? y.n : keyOf(y))));
+    long?.pick(synth ? P.spanAt(pattern(), step) : x.l || 1); chance.pick(x.c); repeat.pick(x.r); pressed(accent, x.a); pressed(ghost, ghostly()); const own = box.locksOf(i, at).length; knobs.textContent = own ? `Knobs for this step: ${own} set` : 'Set knobs for this step'; reset.hidden = !own; board?.light(new Set(now.map(y => synth ? y.n : keyOf(y))));
   };
-  show(); return { el: h('div', { class: `tools hue${colour}` }, title, board ? h('div', { class: `holder${two ? ' two' : ''}` }, board) : null, long, chance, repeat, h('div', { class: 'toolgrid two' }, accent, remove)), show };
+  show(); return { el: h('div', { class: `tools hue${colour}` }, title, board ? h('div', { class: `holder${two ? ' two' : ''}` }, board) : null, long, chance, repeat, h('div', { class: 'toolgrid' }, accent, ghost, remove), h('div', { class: 'pairs' }, knobs, reset)), show };
 }
