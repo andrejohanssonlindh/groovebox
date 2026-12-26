@@ -191,7 +191,7 @@ Rough estimate, counted in "Glöds":
 
 - Projects and samples in IndexedDB, with a request for persistent storage.
 - Autosave while playing. It must be limited to a steady interval, not postponed by each new change. Glöd had exactly that bug.
-- **Backup:** export and import a whole project, samples included, as one file.
+- **Export and import:** one jam, or all of them, samples included, as one file.
 - Every saved file carries a version number, and older versions must keep loading.
 
 ### Sampling
@@ -418,6 +418,12 @@ Song timeline, cloud sync, sharing between users, plugin formats, more than five
 | 2026-12-26 | Choosing a note length that is longer than the variation makes the variation longer. What was there repeats, except the note itself |
 | 2026-12-26 | Beyond the first bar a step is called by its bar, as in "Bar 3, step 5" |
 | 2026-12-26 | The arp no longer begins afresh with each bar. A note every three steps counts from where the chord began and runs on over the bar line, so every note gets its full time. Another chord still comes in on its own step. The first step of a variation is always heard |
+| 2026-12-26 | Several jams on the phone, under Jams in the menu. All of them are saved by themselves, so there is no save button to forget: opening another jam or starting a new one keeps the one that was open. The music plays on, and undo leads back |
+| 2026-12-26 | A new jam gets a made-up name, such as "Copper kettle", which can be changed. Copy keeps a jam as it is now under the next number. A removed jam can be put back for a month |
+| 2026-12-26 | A jam keeps the recorded sounds and the designed waves it uses, so it sounds the same when it is opened again. Saved sounds and the wave list still belong to the phone and are shared by all jams |
+| 2026-12-26 | Export and import replace "Back up" and "Open a backup": one jam, or all jams with all saved sounds and waves, as one ".hard" file. Importing never replaces anything: a jam that is here already is left alone, and one that was changed since comes in beside it. Older backups still open |
+| 2026-12-26 | Versions are numbered from 1.0.0, in the usual three parts: the last for repairs, the middle one for something new, the first only if older jams could no longer open, which is not meant to happen. The number has nothing to do with the stages in section 8 |
+| 2026-12-26 | Jams have a format number of their own, now 11. It goes up with everything new that a jam can hold, and a test notices when that was forgotten. Until 1.0 it was not always raised, so an older Härd could open a newer file and silently leave things out. From 1.0 on it says that the file needs a newer one. A jam of each format from 10 on is kept as a test |
 
 ---
 

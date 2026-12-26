@@ -5,7 +5,7 @@ import { Engine } from '../audio/engine.js';
 import { memoryOf, OWN } from '../audio/own.js';
 import * as box from '../js/box.js';
 import { canLock, canWave, settingsOf } from '../js/controls.js';
-import { backup, readBackup } from '../js/files.js';
+import { throughFile } from './through-file.js';
 import { EFFECT_DEFAULTS, makeTrack, newProject } from '../js/patches.js';
 import * as P from '../js/patterns.js';
 import { Store } from '../js/store.js';
@@ -51,5 +51,5 @@ test('through the box: starts as on Mix, goes its own way, is remembered, and is
   const store = new Store(newProject(true)); box.initBox(store); box.setEffect('delay.repeats', .8); box.setOwn(1, 'delay', true); assert.equal(box.fxOf(1)['delay.repeats'], .8); box.setFx(1, 'delay.time', 5); box.setEffect('delay.repeats', .1);
   assert.equal(box.fxOf(1)['delay.repeats'], .8); assert.equal(store.project.effects['delay.time'], 2); assert.equal(box.hasOwn(2, 'delay'), false); assert.ok(box.isIdle(2, 'fx.delay.tone') && !box.isIdle(1, 'fx.delay.tone') && !box.isIdle(1, 'cut'));
   box.setOwn(1, 'delay', false); box.setOwn(1, 'delay', true); assert.equal(box.fxOf(1)['delay.time'], 5, 'as it was left'); box.swapInstrument(1, 'poly'); assert.ok(box.hasOwn(1, 'delay')); assert.equal(box.fxOf(1)['delay.time'], 5);
-  const back = readBackup(await backup(store, () => null).arrayBuffer()); { assert.deepEqual(back.project.tracks[1].own, ['delay']); assert.deepEqual(back.project.tracks[1].fx, store.project.tracks[1].fx); assert.equal(back.project.tracks[0].own, undefined); assert.equal(Object.keys(back.project.tracks[1].fx).length, settingsOf('delay').length); }
+  const back = await throughFile(store); { assert.deepEqual(back.project.tracks[1].own, ['delay']); assert.deepEqual(back.project.tracks[1].fx, store.project.tracks[1].fx); assert.equal(back.project.tracks[0].own, undefined); assert.equal(Object.keys(back.project.tracks[1].fx).length, settingsOf('delay').length); }
 });

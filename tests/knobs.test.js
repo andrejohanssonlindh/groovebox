@@ -5,7 +5,7 @@ import { lfoHertz, RATIOS, reachOf, SHAPES, spanOf, SPANS, waveAt } from '../aud
 import { Engine } from '../audio/engine.js';
 import { bendBy } from '../audio/lfo.js';
 import * as box from '../js/box.js';
-import { backup, readBackup } from '../js/files.js';
+import { throughFile } from './through-file.js';
 import { makeTrack, newProject } from '../js/patches.js';
 import * as P from '../js/patterns.js';
 import { Store } from '../js/store.js';
@@ -115,10 +115,10 @@ test('LFOs on LFOs and on the effects: names, removal, undo and backup', async (
   const store = new Store(newProject(true)); box.initBox(store); const one = { shape: 0, rate: .3, times: 32, depth: .5, sync: true, again: false };
   box.setLfo(1, 'cut', one); box.setLfo(1, 'cut@rate', one); box.setLfo(1, 'cut@rate@depth', one); box.setLfo(null, 'delay.repeats', one); assert.equal(box.lfoTarget(1, 'cut@rate'), 'LFO 1 speed'); assert.equal(box.lfoTarget(1, 'cut@rate@depth'), 'LFO 2 reach');
   box.setLfo(1, 'pitch', { ...one, key: true });
-  const file = await backup({ project: { ...store.project }, userPatches: [] }, () => null).arrayBuffer(), read = readBackup(file).project; assert.deepEqual(read.tracks[1].lfos, store.project.tracks[1].lfos); assert.deepEqual(read.lfos, store.project.lfos);
+  const read = (await throughFile({ project: { ...store.project }, userPatches: [] })).project; assert.deepEqual(read.tracks[1].lfos, store.project.tracks[1].lfos); assert.deepEqual(read.lfos, store.project.lfos);
   assert.equal(read.tracks[1].lfos[3].key, true); box.setLfo(1, 'pitch', null); box.setLfo(1, 'cut', null); assert.equal(box.lfosAt(1).length, 0); box.undo(); assert.equal(box.lfosAt(1).length, 3); box.setLfo(null, 'delay.repeats', null); assert.equal(box.lfosAt(null).length, 0); box.undo(); assert.equal(box.lfosAt(null).length, 1);
   const odd = structuredClone(store.project); odd.tracks[1].lfos = [{ ...one, to: 'cut@rate' }, { ...one, to: 'emp', times: 7 }, { ...one, to: 'emp@rate@rate@rate' }, { ...one, to: 'emp@speed' }, { ...one, to: 'pitch' }]; odd.lfos = [{ ...one, to: 'cut' }, { ...one, to: 'delay.time' }];
-  const kept = readBackup(await backup({ project: odd, userPatches: [] }, () => null).arrayBuffer()).project; assert.deepEqual(kept.tracks[1].lfos.map(l => [l.to, l.times]), [['emp', undefined], ['pitch', 32]]); assert.deepEqual(kept.lfos, []);
+  const kept = (await throughFile({ project: odd, userPatches: [] })).project; assert.deepEqual(kept.tracks[1].lfos.map(l => [l.to, l.times]), [['emp', undefined], ['pitch', 32]]); assert.deepEqual(kept.lfos, []);
 });
 
 test('patterns carry step knobs along and let go of them with the notes', () => {
@@ -135,7 +135,7 @@ test('steps and LFOs through the box: one reset for the drum, undo, and removing
 });
 test('a backup keeps both, throws out what makes no sense, and jams from before have neither', async () => {
   const project = newProject(true), t = project.tracks[1], step = t.variations[0].steps.findIndex(s => s.notes.length); t.variations[0] = P.setLock(t.variations[0], step, 'cut', .3); t.lfos = [{ to: 'mix.pan', shape: 5, rate: .4, depth: .6, sync: false, again: true }];
-  const read = async p => readBackup(await backup({ project: p, userPatches: [] }, () => null).arrayBuffer()).project; assert.deepEqual((await read(project)).tracks, project.tracks);
+  const read = async p => (await throughFile({ project: p, userPatches: [] })).project; assert.deepEqual((await read(project)).tracks, project.tracks);
   const odd = structuredClone(project); Object.assign(odd.tracks[1].variations[0].steps[step].k, { cut: 7, nothing: 1, constructor: 2, o1wav: 2.4 }); odd.tracks[1].lfos.push({ to: 'cut', depth: 'x', shape: 99 }, { to: 'lwav' }, { to: 'toString' }, null); odd.tracks[0].lfos = 'no';
   const back = await read(odd); assert.deepEqual(back.tracks[1].variations[0].steps[step].k, { cut: 1, o1wav: 2 }); assert.deepEqual(back.tracks[1].lfos.map(l => [l.to, l.depth, l.shape]), [['mix.pan', .6, 5], ['cut', 0, 5]]); assert.deepEqual(back.tracks[0].lfos, []);
   const old = structuredClone(project); for (const x of old.tracks) { delete x.lfos; for (const v of x.variations) for (const s of v?.steps || []) delete s.k; } assert.ok(upgrade({ project: old }).project.tracks.every(x => x.lfos.length === 0));
