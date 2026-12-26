@@ -185,7 +185,7 @@ export class Engine {
   }
   now() { const q = this.seq; return q.playing && q.step >= 0 ? q.step + q.pos : this.position; }
   wave(t, l, atOnce = false) {
-    l.run(this.now(), this.seq.bpm / 15, this.sr, atOnce); if (l.parent) { l.value = Math.max(0, Math.min(1, (l.to.endsWith(RATE) ? l.parent.rate : l.parent.depth) + l.now)); return; }
+    l.run(this.now(), this.seq.bpm / 15, this.sr, l.key ? t.instrument.sounding?.() ?? 60 : 60, atOnce); if (l.parent) { l.value = Math.max(0, Math.min(1, (l.to.endsWith(RATE) ? l.parent.rate : l.parent.depth) + l.now)); return; }
     this.refresh(t, l.to); if (!l.quick || atOnce) return;
     const { out, factor, quick } = l, { as } = quick, base = this.standing(t, l.to) ?? 0, semis = Math.max(.001, l.reach);
     for (let j = 0; j < CHUNK; j++) {

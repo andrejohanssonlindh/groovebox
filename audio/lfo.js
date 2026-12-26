@@ -1,10 +1,14 @@
 /* A slow wave that moves one knob up and down around where it stands. Any knob of a track can have one.
    An LFO is { to, shape, rate, times, depth, sync, again }: the knob's name, one of SHAPES, how fast from 0 to 1 and that how many times over,
    how far from 0 to 1, whether it keeps time with the beat, and whether it starts over at each note.
+   With key it follows the note that sounds instead: rate then picks one of RATIOS, and times and sync count for nothing.
    It can also move another LFO: "cut@rate" is the speed of the LFO on "cut", and "cut@depth" how far that one goes. */
 export const SHAPES = ['Sine', 'Rise', 'Fall', 'Square', 'Steps', 'Drift'];
 export const SPANS = [128, 64, 32, 16, 8, 6, 4, 3, 2, 1]; // in time with the beat: how many steps one wave lasts
 export const TIMES = [1, 2, 4, 8, 16, 32, 64, 128];
+/* How many times as fast as the note itself. Whole and half ones blend with it, the odd ones ring like metal */
+export const RATIOS = [.25, .5, .75, 1, 1.25, 1.41, 1.5, 1.75, 2, 2.5, 3, 3.5, 4, 5, 6, 7, 8, 9, 11, 14];
+export const ratioOf = rate => RATIOS[Math.round(rate * (RATIOS.length - 1))];
 export const MOST_LFOS = 16; // on one track
 export const DEEPEST = 2; // an LFO on an LFO on an LFO, and no further
 export const RATE = '@rate', DEPTH = '@depth';
@@ -44,13 +48,13 @@ export function bendBy(x, semis, hertz) {
 export class Wave {
   constructor(chunk, seed) { this.out = new Float32Array(chunk); this.factor = new Float32Array(chunk); this.seed = seed; this.turns = 0; this.from = 0; this.hits = 0; this.at = 0; this.now = 0; this.value = 0; this.reach = 0; this.hertz = 0; this.byRate = this.byDepth = null; this.quick = null; this.fine = false; }
   restart(position) { this.turns = 0; this.from = position; this.hits++; this.at = 0; }
-  /* position in steps, and steps in a second. atOnce: be there now, without rounding any corner */
-  run(position, pace, sampleRate, atOnce = false) {
-    const n = this.out.length, base = (this.sync ? pace / spanOf(this.rate) : lfoHertz(this.rate)) * this.times, { byRate, byDepth, out, seed } = this, luckSeed = seed + this.hits * 31;
+  /* position in steps, steps in a second, and the pitch that sounds, as a note number with everything between. atOnce: be there now, without rounding any corner */
+  run(position, pace, sampleRate, note, atOnce = false) {
+    const n = this.out.length, sync = this.sync && !this.key, base = this.key ? Math.min(18000, 440 * Math.pow(2, (note - 69) / 12) * ratioOf(this.rate)) : (sync ? pace / spanOf(this.rate) : lfoHertz(this.rate)) * this.times, { byRate, byDepth, out, seed } = this, luckSeed = seed + this.hits * 31;
     const width = this.high - this.low, reach = reachOf(this.depth) * width, by = base * n / sampleRate; this.hertz = base;
     if (atOnce) { this.at = this.turns; this.now = waveAt(this.shape, this.at, luckSeed) * reach; this.reach = reach; return; }
     let to = this.turns + by;
-    if (this.sync && !byRate) { to = (position - this.from) * this.times / spanOf(this.rate); if (Math.abs(to - this.at) > 4 * by + 1e-6) this.at = to - by; } else this.at = this.turns; // the music jumped, or the speed was changed
+    if (sync && !byRate) { to = (position - this.from) * this.times / spanOf(this.rate); if (Math.abs(to - this.at) > 4 * by + 1e-6) this.at = to - by; } else this.at = this.turns; // the music jumped, or the speed was changed
     if (!this.fine) { this.at = this.turns = to; this.reach = reach; this.now += (waveAt(this.shape, to, luckSeed) * reach - this.now) * .2; return; } // corners are rounded over 2 ms, so that they do not click
     const slew = 1 - Math.exp(-1 / (sampleRate * Math.min(.0015, .01 / base))), step = (to - this.at) / n; let { at, now } = this;
     for (let j = 0; j < n; j++) {

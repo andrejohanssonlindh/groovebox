@@ -124,6 +124,8 @@ export function targetOf(type, name) {
   if (root === name) return c; return c && nesting(name) <= DEEPEST && /^[^@]+(@(rate|depth))+$/.test(name) ? name.endsWith(RATE) ? LFO_SPEED : LFO_REACH : null;
 }
 export const canWave = (type, name) => { const c = targetOf(type, name); return !!c && (c === LFO_SPEED || c === LFO_REACH ? canWave(type, rootOf(name)) : c.kind === 'knob'); };
+/* Whether an LFO can run at the speed of the note: only where there is one, on the synths */
+export const canFollow = type => type !== 'box' && !TRACKS[type].rows;
 export const waveNames = type => [...Object.keys(PITCH[type]), ...Object.keys(type === 'box' ? EFFECTS : CONTROLS[type])].filter(k => canWave(type, k));
 /* The knobs that follow a wave so fast that it becomes a tone. All others are smoothed, and lose it above some 30 waves a second. */
 export const isQuick = (type, name) => type !== 'box' && (/(^|\.)pitch$/.test(name) || name === 'mix.level' || name === 'mix.pan' || name === { glod: 'cut', poly: 'cut', fold: 'tone' }[type] || (type === 'sampler' && name.endsWith('.tone')));

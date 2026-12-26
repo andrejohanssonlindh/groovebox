@@ -1,6 +1,6 @@
 /* Turning a capture or a jam into a file, and reading a jam back. */
 import { MOST_LFOS, parentOf, SHAPES, TIMES } from '../audio/lfo.js';
-import { canLock, canWave, controlOf, CONTROLS, EFFECTS, TRACKS } from './controls.js';
+import { canFollow, canLock, canWave, controlOf, CONTROLS, EFFECTS, TRACKS } from './controls.js';
 import { defaultsFor, FACTORY, makeTrack, MOST_TRACKS, newProject } from './patches.js';
 import { CHORDS, SCALES } from './harmony.js';
 import { SLOTS } from './patterns.js';
@@ -57,7 +57,7 @@ function pattern(p, type) {
 const patchOf = (given, type) => fields(given, defaultsFor(type), k => CONTROLS[type][k]);
 const lfosOf = (given, type) => (Array.isArray(given) ? given : []).filter((l, i, all) => typeof l?.to === 'string' && canWave(type, l.to) && all.findIndex(x => x?.to === l.to) === i).slice(0, MOST_LFOS)
   .filter((l, i, all) => { for (let up = parentOf(l.to); up; up = parentOf(up)) if (!all.some(x => x.to === up)) return false; return true; }) // one that moves an LFO goes with it
-  .map(l => ({ to: l.to, shape: whole(l.shape, 0, SHAPES.length - 1, 0), rate: number(l.rate, 0, 1, .5), ...(TIMES.includes(l.times) && { times: l.times }), depth: number(l.depth, 0, 1, 0), sync: !!l.sync, again: !!l.again }));
+  .map(l => ({ to: l.to, shape: whole(l.shape, 0, SHAPES.length - 1, 0), rate: number(l.rate, 0, 1, .5), ...(TIMES.includes(l.times) && { times: l.times }), depth: number(l.depth, 0, 1, 0), sync: !!l.sync, again: !!l.again, ...(l.key && canFollow(type) && { key: true }) }));
 const name = v => String(v ?? 'Sound').slice(0, 24);
 
 /* Reads a backup and rebuilds it from known parts only, so a damaged or strange file can never upset the box.

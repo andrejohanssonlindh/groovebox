@@ -1,7 +1,7 @@
 /* Knobs set for one step alone, and LFOs. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { lfoHertz, reachOf, SHAPES, spanOf, SPANS, waveAt } from '../audio/lfo.js';
+import { lfoHertz, RATIOS, reachOf, SHAPES, spanOf, SPANS, waveAt } from '../audio/lfo.js';
 import { Engine } from '../audio/engine.js';
 import { bendBy } from '../audio/lfo.js';
 import * as box from '../js/box.js';
@@ -90,6 +90,12 @@ test('level at 500 Hz is ring-like, and every quick knob changes its sound witho
     const bend = name === 'pitch' ? { low: -24, high: 24 } : {}, values = name === 'pitch' || name === 'mix.pan' ? {} : { [name]: .5 }, x = held(type, values, [lfo(name, { rate: 1, times, sync: false, ...bend })], 57, .3), y = held(type, values, [], 57, .3); let d = 0; for (let i = 0; i < x.length; i++) { assert.ok(Math.abs(x[i]) < 1.01, `${type} ${name} ×${times}: ${x[i]}`); d = Math.max(d, Math.abs(x[i] - y[i])); } assert.ok(d > .002, `${type} ${name} ×${times}`);
   }
 });
+test('an LFO that follows the note gives the same tone all over the keyboard, glide, chords and bend included', () => {
+  const two = { shape: 0, rate: RATIOS.indexOf(2) / (RATIOS.length - 1), times: 64, sync: true, key: true, depth: .7, low: -24, high: 24 };
+  for (const note of [45, 57, 69]) { const hz = 440 * 2 ** ((note - 69) / 12), x = held('glod', plain, [lfo('pitch', two)], note), at = k => Math.max(...[-2, -1, 0, 1, 2].map(d => tone(x, hz * k + d))); assert.ok(at(3) > .02 && at(3) > at(2.5) * 8 && at(3) > at(3.4) * 8, `${note}: ${at(3)}, beside it ${at(2.5)} ${at(3.4)}`); }
+  for (const type of ['glod', 'fold', 'poly']) { const e = make([type]); load(e, type, null); e.message({ t: 'lfos', track: 0, list: [lfo('pitch', two)] }); const l = e.tracks[0].lfos.get('pitch'); for (const note of [57, 69]) { e.message({ t: 'on', track: 0, note }); run(e, 1.5); assert.ok(Math.abs(l.hertz / (880 * 2 ** ((note - 69) / 12)) - 1) < .001, `${type} ${note}: ${l.hertz}`); e.message({ t: 'off', track: 0, note }); run(e, .1); } }
+  const e = make(['poly']); load(e, 'poly', null); e.message({ t: 'lfos', track: 0, list: [lfo('pitch', two)] }); for (const note of [64, 57, 72]) e.message({ t: 'on', track: 0, note }); run(e, .1); assert.ok(Math.abs(e.tracks[0].lfos.get('pitch').hertz - 440) < .01, 'the lowest of a chord');
+});
 test('drums and pads bend too, and are as before when the LFO goes', () => {
   const hit = list => { const e = make(['drums']); load(e, 'drums', null); e.message({ t: 'lfos', track: 0, list }); e.message({ t: 'lfos', track: 0, list: list.filter(l => !l.gone) }); e.message({ t: 'on', track: 0, note: SNARE }); const out = []; run(e, .3, l => out.push(...l)); return out; }, was = hit([]), bent = { low: -24, high: 24, rate: 1, times: 16, sync: false };
   assert.notDeepEqual(hit([lfo('snare.pitch', bent)]), was); assert.deepEqual(hit([lfo('kick.pitch', bent)]), was); assert.deepEqual(hit([lfo('snare.pitch', { ...bent, gone: true })]), was);
@@ -108,8 +114,9 @@ test('an LFO on an effect moves it and gives it back', () => {
 test('LFOs on LFOs and on the effects: names, removal, undo and backup', async () => {
   const store = new Store(newProject(true)); box.initBox(store); const one = { shape: 0, rate: .3, times: 32, depth: .5, sync: true, again: false };
   box.setLfo(1, 'cut', one); box.setLfo(1, 'cut@rate', one); box.setLfo(1, 'cut@rate@depth', one); box.setLfo(null, 'delay.repeats', one); assert.equal(box.lfoTarget(1, 'cut@rate'), 'LFO 1 speed'); assert.equal(box.lfoTarget(1, 'cut@rate@depth'), 'LFO 2 reach');
+  box.setLfo(1, 'pitch', { ...one, key: true });
   const file = await backup({ project: { ...store.project }, userPatches: [] }, () => null).arrayBuffer(), read = readBackup(file).project; assert.deepEqual(read.tracks[1].lfos, store.project.tracks[1].lfos); assert.deepEqual(read.lfos, store.project.lfos);
-  box.setLfo(1, 'cut', null); assert.equal(box.lfosAt(1).length, 0); box.undo(); assert.equal(box.lfosAt(1).length, 3); box.setLfo(null, 'delay.repeats', null); assert.equal(box.lfosAt(null).length, 0); box.undo(); assert.equal(box.lfosAt(null).length, 1);
+  assert.equal(read.tracks[1].lfos[3].key, true); box.setLfo(1, 'pitch', null); box.setLfo(1, 'cut', null); assert.equal(box.lfosAt(1).length, 0); box.undo(); assert.equal(box.lfosAt(1).length, 3); box.setLfo(null, 'delay.repeats', null); assert.equal(box.lfosAt(null).length, 0); box.undo(); assert.equal(box.lfosAt(null).length, 1);
   const odd = structuredClone(store.project); odd.tracks[1].lfos = [{ ...one, to: 'cut@rate' }, { ...one, to: 'emp', times: 7 }, { ...one, to: 'emp@rate@rate@rate' }, { ...one, to: 'emp@speed' }, { ...one, to: 'pitch' }]; odd.lfos = [{ ...one, to: 'cut' }, { ...one, to: 'delay.time' }];
   const kept = readBackup(await backup({ project: odd, userPatches: [] }, () => null).arrayBuffer()).project; assert.deepEqual(kept.tracks[1].lfos.map(l => [l.to, l.times]), [['emp', undefined], ['pitch', 32]]); assert.deepEqual(kept.lfos, []);
 });

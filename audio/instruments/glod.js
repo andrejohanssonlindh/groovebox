@@ -86,6 +86,12 @@ export class Glod {
 
   quickFor(name) { return name === 'pitch' ? { at: this.quick, key: 'pitch', as: 'pitch' } : name === 'cut' ? { at: this.quick, key: 'cut', as: 10 } : null; } // knobs that can follow a wave at every sample
 
+  /* The pitch that sounds, glide and bend included: the last note, or the lowest one of a chord */
+  sounding() {
+    let low = this.osc[0]; if (this.isPoly()) for (const o of this.osc) if (o.held && (!low.held || o.note < low.note)) low = o;
+    return low.pit + this.bendS * 2;
+  }
+
   // Held notes, oldest first
   dropHeld(note) {
     let k = 0;

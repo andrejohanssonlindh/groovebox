@@ -35,13 +35,15 @@ export class Poly {
       g: .1, dg: 0, pw: .5, s1: 0, s2: 0, s3: 0, s4: 0, hp: 0, a: 0, d: 0, r: 0, f: 0, gl: .5, gr: .5, idle: true
     }));
     this.clock = 0; this.bend = this.bendS = 0; this.tick = 0; this.since = 1e9; this.order = 0;
-    this.line = [new Float32Array(LINE), new Float32Array(LINE)]; this.at = 0; this.cph1 = 0; this.cph2 = .3; this.wet = 0; this.deep1 = this.deep2 = 0; this.wl = this.wr = 0; this.quick = { pitch: null, cut: null };
+    this.line = [new Float32Array(LINE), new Float32Array(LINE)]; this.at = 0; this.cph1 = 0; this.cph2 = .3; this.wet = 0; this.deep1 = this.deep2 = 0; this.wl = this.wr = 0; this.lowest = 60; this.quick = { pitch: null, cut: null };
   }
   rnd() { let x = this.seed; x ^= x << 13; x ^= x >>> 17; x ^= x << 5; this.seed = x; return x / 2147483648; }
   set(name, value) { if (!Number.isFinite(value)) return; if (name === 'bend') this.bend = value; else if (name in DEFAULTS) this.p[name] = value; }
 
   quickFor(name) { return name === 'pitch' ? { at: this.quick, key: 'pitch', as: 'pitch' } : name === 'cut' ? { at: this.quick, key: 'cut', as: 10 } : null; } // knobs that can follow a wave at every sample
 
+  /* The lowest note held, or the last one that was, with its bend */
+  sounding() { let low = 0; for (const v of this.voices) if (v.held && (!low || v.note < low)) low = v.note; if (low) this.lowest = low; return this.lowest + this.bendS * 2; }
   noteOn(note, accent = 0) {
     let v = null, best = Infinity;
     for (let i = 0; i < VOICES; i++) { // the voice already on this note, else a silent one, else one fading, else the oldest

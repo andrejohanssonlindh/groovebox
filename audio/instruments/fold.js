@@ -35,6 +35,7 @@ export class Fold {
 
   quickFor(name) { return name === 'pitch' ? { at: this.quick, key: 'pitch', as: 'pitch' } : name === 'tone' ? { at: this.quick, key: 'tone', as: 10 } : null; } // knobs that can follow a wave at every sample
 
+  sounding() { return this.pitch + this.bendS * 2; } // glide and bend included
   drop(note) { let k = 0; for (let i = 0; i < this.count; i++) if (this.held[i] !== note) this.held[k++] = this.held[i]; this.count = k; }
   noteOn(note, accent = 0) {
     this.drop(note); if (this.count === MAX_HELD) this.drop(this.held[0]); this.held[this.count++] = note;

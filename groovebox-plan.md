@@ -382,6 +382,7 @@ Song timeline, cloud sync, sharing between users, plugin formats, more than five
 | 2026-12-26 | An LFO's speed can be multiplied by up to 128, which takes it to about 4 kHz. Pitch, filter (Cutoff on Glöd and Kör, Tone on Plåt and pads), level and pan follow it at every sample, so it works as FM and the like. Other knobs are smoothed and the sheet says when an LFO is too fast for them |
 | 2026-12-26 | Pitch is something only an LFO can move, up to two octaves each way; a clap has none. Slow, it moves evenly in semitones. Above 12 to 24 Hz it moves the frequency itself, through zero, so the note stays in tune |
 | 2026-12-26 | An LFO can move the speed or the reach of another one, two deep at most. LFOs are numbered in the order they came. Removing one also removes those on it, and undo brings all back |
+| 2026-12-26 | On the synths an LFO can follow the note: its speed is then a multiple of the note that sounds, ¼ to 14 times, glide and bend included, so FM keeps its tone all over the keyboard. In a chord it follows the lowest note, as one LFO serves all of them |
 | 2026-12-26 | The effects on Mix have LFOs too, which belong to the whole jam. Holding a track's amount there opens the LFO of that track |
 
 ---
