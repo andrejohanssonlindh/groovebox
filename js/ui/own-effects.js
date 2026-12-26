@@ -14,7 +14,7 @@ export const OWN_UNITS = UNITS.filter(([key]) => OWN.includes(key));
 export function makeOwnEffects(i, openSheet) {
   const { type, colour } = box.track(i), fx = () => box.fxOf(i), owns = () => box.track(i).own || [];
   const cards = OWN_UNITS.map(([key, title, , names, , state]) => {
-    const amount = makeSlider({ label: 'How much', name: `${box.titleOf(i)} ${title.toLowerCase()}`, read: percent, get: () => box.track(i) ? box.amount(i, key) : 0, set: v => box.setAmount(i, key, v), reset: () => type === 'drums' && key !== 'glitch' ? box.amountDefault(key) : MIX_DEFAULTS[type][key], say: box.say }); amount.classList.add(`hue${colour}`);
+    const amount = makeSlider({ label: 'How much', name: `${box.titleOf(i)} ${title.toLowerCase()}`, read: percent, get: () => box.track(i) ? box.amount(i, key) : 0, set: v => box.setAmount(i, key, v), reset: () => type === 'drums' && !box.whole(key) ? box.amountDefault(key) : MIX_DEFAULTS[type][key], say: box.say }); amount.classList.add(`hue${colour}`);
     const which = choices(`${title} of this track`, [['mix', 'As on Mix'], ['own', 'Its own']], v => { box.setOwn(i, key, v === 'own'); box.say(title, v === 'own' ? 'Its own' : 'As on Mix'); }), grid = h('div', { class: 'knobs' });
     let parts = [], built = false;
     const control = k => {

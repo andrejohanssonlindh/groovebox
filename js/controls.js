@@ -7,6 +7,8 @@ import { biteTime, restTime } from '../audio/effects/bus.js';
 import { freeTime, thinHertz } from '../audio/effects/delay.js';
 import { DRIVES } from '../audio/effects/drive.js';
 import { DUCK_FROM, duckTime, stayTime } from '../audio/effects/duck.js';
+import { CHORUSES, keepBelow, swayHertz } from '../audio/effects/chorus.js';
+import { contourTime, FILTERS } from '../audio/effects/filter.js';
 import { chanceOf, GLITCHES, lastsOf, sizeOf } from '../audio/effects/glitch.js';
 import { thinRoom, waitTime } from '../audio/effects/reverb.js';
 import * as poly from '../audio/instruments/poly.js';
@@ -71,6 +73,8 @@ export const EFFECTS = {
   'glitch.piece': of('Glitch', knob('Size', v => sizeText(sizeOf(v)))), 'glitch.pitch': of('Glitch', knob('Pitch', v => Math.abs(v) < .03 ? 'As it is' : `${v < 0 ? 'Down' : 'Up'} ${Math.abs(v * 12).toFixed(0)} st`, -1, 1)), 'glitch.echo': of('Glitch', knob('Into echo')),
   'drive.kind': pick('Kind', DRIVES), 'drive.tone': of('Drive', knob('Tone', v => Math.abs(v) < .02 ? 'As it is' : `${percent(Math.abs(v))} ${v < 0 ? 'darker' : 'brighter'}`, -1, 1)),
   'duck.from': pick('Follows', DUCK_FROM), 'duck.length': of('Duck', knob('Comes back in', v => seconds(duckTime(v) * 1.5))), 'duck.stay': of('Duck', knob('Stays down', v => v < .02 ? 'Not at all' : seconds(stayTime(v)))), 'duck.wet': of('Duck', knob('Echo, reverb')),
+  'filter.type': pick('Kind', FILTERS), 'filter.cut': of('Filter', knob('Cutoff', hertz)), 'filter.res': of('Filter', knob('Resonance')), 'filter.cont': of('Filter', knob('Contour', v => Math.abs(v) < .01 ? 'Off' : `${v < 0 ? 'Shuts' : 'Opens'} ${percent(Math.abs(v))}`, -1, 1)), 'filter.time': of('Filter', knob('Contour time', v => seconds(contourTime(v)))), 'filter.trk': of('Filter', knob('Key track')),
+  'chorus.kind': pick('Kind', CHORUSES), 'chorus.rate': of('Chorus', knob('Speed', v => { const f = swayHertz(v); return f < 1 ? `Every ${(1 / f).toFixed(1)} s` : `${f.toFixed(1)} Hz`; })), 'chorus.depth': of('Chorus', knob('Depth')), 'chorus.back': of('Chorus', knob('Feedback')), 'chorus.width': of('Chorus', knob('Width')), 'chorus.bass': of('Chorus', knob('Leave bass', v => v < .01 ? 'Off' : around(keepBelow(v)))),
   glue: knob('Glue'), 'glue.bite': of('Glue', knob('Takes hold in', v => seconds(biteTime(v)))), 'glue.rest': of('Glue', knob('Lets go in', v => seconds(restTime(v)))), 'glue.bass': of('Glue', knob('Heed bass')),
   tape: knob('Tape'), 'tape.soft': of('Tape', knob('Softness')), 'tape.body': of('Tape', knob('Body')), 'tape.wow': of('Tape', knob('Wow'))
 };
@@ -114,7 +118,7 @@ const VECK = {
 };
 
 /* A track's own way through the mix. In LFOs and in steps these go by the names here; on the track itself without the "mix." */
-export const MIX_CONTROLS = { 'mix.level': knob('Level'), 'mix.pan': knob('Pan', centre), 'mix.drive': knob('Drive'), 'mix.delay': knob('Echo'), 'mix.reverb': knob('Reverb'), 'mix.duck': knob('Duck', v => v < .02 ? 'Off' : `${percent(v)} down at each kick`), 'mix.glitch': knob('Glitch', v => v < .005 ? 'Off' : percent(v)) };
+export const MIX_CONTROLS = { 'mix.level': knob('Level'), 'mix.pan': knob('Pan', centre), 'mix.drive': knob('Drive'), 'mix.delay': knob('Echo'), 'mix.reverb': knob('Reverb'), 'mix.duck': knob('Duck', v => v < .02 ? 'Off' : `${percent(v)} down at each kick`), 'mix.glitch': knob('Glitch', v => v < .005 ? 'Off' : percent(v)), 'mix.filter': knob('Filter', v => v < .005 ? 'Off' : percent(v)), 'mix.chorus': knob('Chorus', v => v < .005 ? 'Off' : percent(v)) };
 for (const k in MIX_CONTROLS) MIX_CONTROLS[k].sound = 'Track';
 
 /* Effects a track has to itself have the same settings as the ones on Mix. In LFOs and in steps these go by "fx." and the name there. */
@@ -130,7 +134,7 @@ export const voicesOf = ({ type, patch }) => hasChords(type) ? VOICES[type](patc
 export const SOUND_KEYS = SOUNDS;
 /* What the readout calls a control, with its sound where the label alone is not enough */
 export const fullName = c => c.unit ? `${c.unit} ${c.label.toLowerCase()}` : c.sound ? `${c.sound} ${c.label.toLowerCase()}` : c.label;
-export const controlOf = (type, name) => Object.hasOwn(CONTROLS[type], name) ? CONTROLS[type][name] : Object.hasOwn(MIX_CONTROLS, name) && (type !== 'drums' || ['mix.level', 'mix.pan', 'mix.glitch'].includes(name)) ? MIX_CONTROLS[name] : Object.hasOwn(FX_CONTROLS, name) ? FX_CONTROLS[name] : null;
+export const controlOf = (type, name) => Object.hasOwn(CONTROLS[type], name) ? CONTROLS[type][name] : Object.hasOwn(MIX_CONTROLS, name) && (type !== 'drums' || ['mix.level', 'mix.pan', 'mix.glitch', 'mix.filter', 'mix.chorus'].includes(name)) ? MIX_CONTROLS[name] : Object.hasOwn(FX_CONTROLS, name) ? FX_CONTROLS[name] : null;
 /* The beginning of the names of all knobs that belong to one drum or pad; empty on a synth */
 export const groupOf = (type, sound) => type === 'drums' ? `${SOUND_KEYS[sound]}.` : type === 'sampler' ? `pad${sound + 1}.` : '';
 /* What can be set for one step: everything about its sound and, unless it is a drum, the track's way through the mix */
@@ -150,7 +154,7 @@ export const canWave = (type, name) => { const c = targetOf(type, name); return 
 export const canFollow = type => type !== 'box' && !TRACKS[type].rows;
 export const waveNames = type => [...Object.keys(PITCH[type]), ...Object.keys(type === 'box' ? EFFECTS : CONTROLS[type])].filter(k => canWave(type, k));
 /* The knobs that follow a wave so fast that it becomes a tone. All others are smoothed, and lose it above some 30 waves a second. */
-export const isQuick = (type, name) => type !== 'box' && (/(^|\.)pitch$/.test(name) || name === 'mix.level' || name === 'mix.pan' || name === { glod: 'cut', poly: 'cut', fold: 'tone', veck: 'tone' }[type] || (type === 'sampler' && name.endsWith('.tone')));
+export const isQuick = (type, name) => type !== 'box' && (/(^|\.)pitch$/.test(name) || name === 'mix.level' || name === 'mix.pan' || name === 'fx.filter.cut' || name === { glod: 'cut', poly: 'cut', fold: 'tone', veck: 'tone' }[type] || (type === 'sampler' && name.endsWith('.tone')));
 /* The knob that makes a single hit or note louder or softer */
 export const loudness = (type, sound) => TRACKS[type].rows ? `${groupOf(type, sound)}level` : 'vol';
 export const canMove = c => c.kind === 'knob' && c.label !== 'Note length';

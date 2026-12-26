@@ -36,7 +36,7 @@ export function upgrade(saved) {
   // Settings that came later without changing the format start where they do nothing
   if (project?.tracks?.some(t => t?.own?.length)) project = { ...project, tracks: project.tracks.map(t => t?.own?.length ? { ...t, fx: { ...Object.fromEntries(Object.entries(EFFECT_DEFAULTS).filter(([k]) => t.own.includes(k.split('.')[0]))), ...t.fx } } : t) };
   if (project?.effects) project = { ...project, effects: { ...EFFECT_DEFAULTS, ...project.effects } };
-  if (project?.tracks?.some(t => t && t.glitch === undefined)) project = { ...project, tracks: project.tracks.map(t => t && { glitch: 0, ...t }) };
+  if (project?.tracks?.some(t => t && (t.glitch === undefined || t.filter === undefined))) project = { ...project, tracks: project.tracks.map(t => t && { glitch: 0, filter: 0, chorus: 0, ...t }) };
   if (project?.tracks?.some(t => t?.type === 'fold' && t.patch && t.patch.wav === undefined)) project = { ...project, tracks: project.tracks.map(t => t?.type === 'fold' ? { ...t, patch: { wav: 0, ...t.patch } } : t) };
   // What one finger plays was one setting for the whole jam, and only Kör heeded it. Now each track has its own.
   if (project?.tracks?.some(t => t && !t.chord && chordAtFirst(t.type))) project = { ...project, tracks: project.tracks.map(t => t && !t.chord && chordAtFirst(t.type) ? { ...t, chord: t.type === 'poly' && project.chord || chordAtFirst(t.type) } : t) };

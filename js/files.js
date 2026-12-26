@@ -86,8 +86,8 @@ export function readBackup(buffer) {
     key: whole(g.key, 0, 11, 9), scale: Object.hasOwn(SCALES, String(g.scale)) ? g.scale : 'minor', lock: !!g.lock,
     effects: fields(g.effects, base.effects, k => EFFECTS[k]), ...(Array.isArray(g.lfos) && g.lfos.length && { lfos: lfosOf(g.lfos, 'box', ids) }),
     tracks: given.map((s, n) => {
-      const t = makeTrack(s.type, n), { level, pan, drive, duck, delay, reverb, glitch } = t;
-      return { ...t, ...fields(s, { level, pan, drive, duck, delay, reverb, glitch }, () => null), colour: whole(s.colour, 0, MOST_TRACKS - 1, n), id: /^[a-z0-9]{8,40}$/.test(s.id) && given.findIndex(x => x.id === s.id) === n ? s.id : t.id,
+      const t = makeTrack(s.type, n), { level, pan, drive, duck, delay, reverb, glitch, filter, chorus } = t;
+      return { ...t, ...fields(s, { level, pan, drive, duck, delay, reverb, glitch, filter, chorus }, () => null), colour: whole(s.colour, 0, MOST_TRACKS - 1, n), id: /^[a-z0-9]{8,40}$/.test(s.id) && given.findIndex(x => x.id === s.id) === n ? s.id : t.id,
         patch: patchOf(s.patch, t.type, ids), patchName: name(s.patchName), lfos: lfosOf(s.lfos, t.type, ids), muted: !!s.muted, solo: !!s.solo, slot: whole(s.slot, 0, SLOTS - 1, 0), variations: t.variations.map((_, i) => pattern(s.variations?.[i], t.type, ids)),
         ...ownOf(s, g.effects, base.effects),
         ...(s.midi && { midi: { channel: whole(s.midi.channel, 0, 16, 0), way: WAYS.includes(s.midi.way) ? s.midi.way : 'standard', here: s.midi.here !== false, ...(s.midi.to && { to: String(s.midi.to).slice(0, 80) }) } }),

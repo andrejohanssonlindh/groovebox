@@ -30,7 +30,7 @@ export const patternOf = i => track(i).variations[live.slots[i]];
 
 const send = (m, transfer) => audio.send(m, transfer);
 const sendMutes = () => store.project.tracks.forEach((_, i) => send({ t: 'mute', track: i, on: !store.audible(i) }));
-const sendMix = i => { const { level, pan, drive, duck, delay, reverb, glitch } = track(i); send({ t: 'mix', track: i, level, pan, drive, duck, delay, reverb, glitch }); sendRoute(i); sendOwn(i); };
+const sendMix = i => { const { level, pan, drive, duck, delay, reverb, glitch, filter, chorus } = track(i); send({ t: 'mix', track: i, level, pan, drive, duck, delay, reverb, glitch, filter, chorus }); sendRoute(i); sendOwn(i); };
 /* Other gear, as midi.js has it: who sets the tempo, and where a track is sent, or null for nowhere */
 let sync = 'own', routeOf = () => null, gear = () => {};
 const sendRoute = i => { const r = routeOf(track(i).midi); send({ t: 'route', track: i, channel: r ? r.channel : 0, way: r?.way || 'standard', here: r ? r.here !== false : true, port: r?.port || 0 }); };
@@ -227,7 +227,7 @@ export function toggleSolo(i) { store.setMix(i, { solo: !track(i).solo }); }
 export const setMix = (i, values) => store.setMix(i, values);
 /* How much of a track goes into an effect. Drums have an amount each: together they read as the highest,
    and are moved together, keeping their proportions even after a visit to zero. */
-const whole = key => key === 'level' || key === 'glitch'; // the same for all drums of a track
+export const whole = key => ['level', 'glitch', 'filter', 'chorus'].includes(key); // the same for all drums of a track
 const shapes = new Map(), amountsOf = (values, key) => Object.keys(values).filter(k => k.endsWith(`.${key}`));
 export function amount(i, key) { const t = track(i); return t.type === 'drums' && !whole(key) ? Math.max(...amountsOf(t.patch, key).map(k => t.patch[k])) : t[key]; }
 export function setAmount(i, key, v) {
@@ -237,12 +237,14 @@ export function setAmount(i, key, v) {
   store.change(`Drums ${key}`, [{ kind: 'patch', track: i, value: { values, name: t.patchName } }], `amount ${i} ${key}`);
 }
 export const amountDefault = key => Math.max(...amountsOf(pipesOf(), key).map(k => pipesOf()[k]));
+const AT_ONCE = { filter: 1, chorus: .6 }; // these start turned down everywhere, so whoever asks for one of their own gets to hear it
 /* An effect that a track has to itself starts as the one on Mix is, and keeps its settings while it is not used */
 export const hasOwn = (i, unit) => !!track(i).own?.includes(unit);
 export const fxOf = i => ({ ...store.project.effects, ...track(i).fx });
 export function setOwn(i, unit, on) {
   const { own = [], fx = {} } = track(i), known = settingsOf(unit), { effects } = store.project; if (own.includes(unit) === on) return;
-  store.setMix(i, { own: on ? [...own, unit] : own.filter(u => u !== unit), fx: { ...Object.fromEntries(known.map(k => [k, effects[k]])), ...fx } });
+  const up = on && unit in AT_ONCE && amount(i, unit) < .005 && { [unit]: AT_ONCE[unit] };
+  store.setMix(i, { ...up, own: on ? [...own, unit] : own.filter(u => u !== unit), fx: { ...Object.fromEntries(known.map(k => [k, effects[k]])), ...fx } });
 }
 export const setFx = (i, name, value) => store.setMix(i, { fx: { ...track(i).fx, [name]: value } });
 /* Is this the setting of an effect that the track shares with the others at the moment? */
@@ -254,7 +256,7 @@ export const perform = (name, amount, mode = 0) => send({ t: 'perform', name, am
 export function audition(name, on) {
   if (!on) { store.project.tracks.forEach((_, i) => sendMix(i)); return sendEffects(); }
   if (name === 'glue' || name === 'tape') send({ t: 'effects', values: { [name]: 1 } });
-  else store.project.tracks.forEach((_, i) => send({ t: 'mix', track: i, [name]: name === 'duck' || name === 'glitch' ? 1 : .85 })); if (name === 'glitch') { send({ t: 'effects', values: { 'glitch.often': 1 } }); store.project.tracks.forEach((_, i) => { if (hasOwn(i, 'glitch')) send({ t: 'patch', track: i, values: { 'fx.glitch.often': 1 } }); }); }
+  else store.project.tracks.forEach((_, i) => send({ t: 'mix', track: i, [name]: name === 'duck' || name === 'glitch' || name === 'filter' ? 1 : .85 })); if (name === 'glitch') { send({ t: 'effects', values: { 'glitch.often': 1 } }); store.project.tracks.forEach((_, i) => { if (hasOwn(i, 'glitch')) send({ t: 'patch', track: i, values: { 'fx.glitch.often': 1 } }); }); }
 }
 /* Plays the jam without any effects, at the same loudness, until switched back */
 export function setPlain(on) { live.plain = on; send({ t: 'plain', on }); tell('effects'); }

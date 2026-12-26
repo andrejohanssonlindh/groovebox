@@ -138,12 +138,12 @@ function starterVeck() {
 
 /* Where every mix and effect knob starts. Measured so that the mix is as loud with effects as without. */
 export const MIX_DEFAULTS = {
-  drums: { level: .8, pan: .5, drive: 0, duck: 0, delay: 0, reverb: 0, glitch: 0 }, // set for each drum on its own
-  glod: { level: .8, pan: .5, drive: .25, duck: .35, delay: .4, reverb: .32, glitch: 0 },
-  fold: { level: .62, pan: .5, drive: .1, duck: .25, delay: .45, reverb: .35, glitch: 0 },
-  poly: { level: .8, pan: .5, drive: .1, duck: .45, delay: .2, reverb: .42, glitch: 0 },
-  sampler: { level: .8, pan: .5, drive: .15, duck: .2, delay: .15, reverb: .22, glitch: 0 },
-  veck: { level: .68, pan: .5, drive: .05, duck: .35, delay: .28, reverb: .38, glitch: 0 }
+  drums: { level: .8, pan: .5, drive: 0, duck: 0, delay: 0, reverb: 0, glitch: 0, filter: 0, chorus: 0 }, // set for each drum on its own
+  glod: { level: .8, pan: .5, drive: .25, duck: .35, delay: .4, reverb: .32, glitch: 0, filter: 0, chorus: 0 },
+  fold: { level: .62, pan: .5, drive: .1, duck: .25, delay: .45, reverb: .35, glitch: 0, filter: 0, chorus: 0 },
+  poly: { level: .8, pan: .5, drive: .1, duck: .45, delay: .2, reverb: .42, glitch: 0, filter: 0, chorus: 0 },
+  sampler: { level: .8, pan: .5, drive: .15, duck: .2, delay: .15, reverb: .22, glitch: 0, filter: 0, chorus: 0 },
+  veck: { level: .68, pan: .5, drive: .05, duck: .35, delay: .28, reverb: .38, glitch: 0, filter: 0, chorus: 0 }
 };
 /* Each drum's own way through the mix. It stays when another kit is chosen, unless the kit was saved with its own. */
 export const PIPES = ['pan', 'drive', 'delay', 'reverb', 'duck'];
@@ -154,6 +154,8 @@ export const EFFECT_DEFAULTS = {
   'reverb.type': 0, 'reverb.decay': .45, 'reverb.tone': .5, 'reverb.wait': 0, 'reverb.thin': 0, 'reverb.width': 1, 'reverb.duck': 0,
   'glitch.mode': 0, 'glitch.often': .5, 'glitch.lasts': 1 / 6, 'glitch.piece': .4, 'glitch.pitch': 0, 'glitch.echo': 0,
   'drive.kind': 0, 'drive.tone': 0, 'duck.from': 0, 'duck.length': .4, 'duck.stay': 0, 'duck.wet': 0,
+  'filter.type': 0, 'filter.cut': .65, 'filter.res': .3, 'filter.cont': 0, 'filter.time': .4, 'filter.trk': 0,
+  'chorus.kind': 0, 'chorus.rate': .45, 'chorus.depth': .5, 'chorus.back': 0, 'chorus.width': 1, 'chorus.bass': 0,
   glue: .45, 'glue.bite': .5, 'glue.rest': .5, 'glue.bass': .25, tape: .35, 'tape.soft': .5, 'tape.body': 0, 'tape.wow': 0
 };
 

@@ -403,6 +403,10 @@ Song timeline, cloud sync, sharing between users, plugin formats, more than five
 | 2026-12-26 | Keys and pads on gear play the track opened last, or a track for each channel. They count as played by hand: steps take them and recording writes them. A hard hit is recorded as an accent; softer ones are heard softer but written as normal |
 | 2026-12-26 | A knob on gear never makes a sound jump: it moves on from where the knob on screen is, and both reach the end together |
 | 2026-12-26 | Drums and pads go out as usual drum notes, as K.O. II pads (36 and up on one channel) or as Elektron tracks (a channel each, note 60). Notes and clock go out; knob movements and pitch bend do not yet |
+| 2026-12-26 | Two more effects: Filter and Chorus. They sit on the track itself, after the drive and before the echo, reverb and glitch, so those hear the filtered sound. Both start turned down, so older jams sound as they did. Like the others they are set on Mix, or as a track's own |
+| 2026-12-26 | The filter has nine kinds: Low 24 (Glöd's ladder, stopped just short of singing on its own), Low 12, High 24, High 12, Band, Notch, Comb, Hollow and Vowel. It has a contour that starts at each note, for each drum on its own, and Key track, which lets the comb play the notes. A track's own cutoff follows LFOs at every sample |
+| 2026-12-26 | The chorus has four kinds: Soft, Ensemble, Flanger and Vibrato |
+| 2026-12-26 | Choosing "Its own" for a filter or chorus that is turned down also turns it up, so that it is heard at once |
 
 ---
 
