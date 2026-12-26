@@ -1,7 +1,7 @@
 /* Every control on every instrument: its label, range and how its value reads.
    kind: knob, pick (a few choices) or switch. */
 import { attackTime, decayTime, lfoHz, tuneSemis } from '../audio/instruments/glod.js';
-import { OWN, SOUNDS } from '../audio/instruments/drums.js';
+import { filterHz, holdTime, OWN, slideSemis, softTime, SOUNDS } from '../audio/instruments/drums.js';
 import * as fold from '../audio/instruments/fold.js';
 import { duckTime } from '../audio/effects/duck.js';
 import * as poly from '../audio/instruments/poly.js';
@@ -31,9 +31,19 @@ for (const i of [1, 2, 3]) Object.assign(GLOD, {
 
 export const SOUND_NAMES = { kick: 'Kick', snare: 'Snare', clap: 'Clap', closed: 'Closed hat', open: 'Open hat', low: 'Low tom', high: 'High tom', metal: 'Metal' };
 const OWN_NAMES = { punch: 'Punch', wires: 'Wires', spread: 'Spread', grit: 'Grit', bend: 'Bend', clang: 'Clang' };
+// The characters of each drum, in the order of drum-characters.js
+const HATS = ['Tin', 'Sand', 'Glass', 'Static'], TOMS = ['Skin', 'Palm', 'Log', 'Zap'];
+export const CHARACTER_NAMES = { kick: ['Round', 'Boom', 'Knock', 'Rough'], snare: ['Skin', 'Crack', 'Rim', 'Brush'], clap: ['Hands', 'Crowd', 'Fingers', 'Slap'], closed: HATS, open: HATS, low: TOMS, high: TOMS, metal: ['Plate', 'Bell', 'Block', 'Ride'] };
 const DRUMS = {};
 for (const s of SOUNDS) for (const [f, label, read] of [['tune', 'Tune'], ['decay', 'Decay'], ['tone', 'Tone'], ['own', OWN_NAMES[OWN[s]]], ['level', 'Level'], ['pan', 'Pan', centre], ['drive', 'Drive'], ['delay', 'Echo'], ['reverb', 'Reverb'], ['duck', 'Duck']])
   if (s !== 'kick' || f !== 'duck') DRUMS[`${s}.${f}`] = { ...knob(label, read), sound: SOUND_NAMES[s] }; // the kick is what the others make room for
+
+for (const s of SOUNDS) for (const [f, c] of Object.entries({
+  kind: pick('Character', CHARACTER_NAMES[s]),
+  snap: knob('Snap', v => Math.abs(v) < .01 ? 'As it is' : v < 0 ? `Softer, ${seconds(softTime(v))}` : `Click ${percent(v)}`, -1, 1), hold: knob('Hold', v => v < .02 ? 'Off' : seconds(holdTime(v))),
+  slide: knob('Slide', v => Math.abs(v) < .01 ? 'Off' : `From ${Math.abs(slideSemis(v)).toFixed(0)} st ${v < 0 ? 'below' : 'above'}`, -1, 1),
+  filter: knob('Filter', v => Math.abs(v) < .01 ? 'Off' : `${v < 0 ? 'Below' : 'Above'} ${filterHz(v) < 1000 ? `${Math.round(filterHz(v))} Hz` : `${(filterHz(v) / 1000).toFixed(1)} kHz`}`, -1, 1), crush: knob('Crush', v => v < .01 ? 'Off' : percent(v))
+})) DRUMS[`${s}.${f}`] = { ...c, sound: SOUND_NAMES[s] };
 
 const of = (unit, control) => ({ ...control, unit });
 export const EFFECTS = {

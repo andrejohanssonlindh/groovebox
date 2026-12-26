@@ -175,6 +175,10 @@ async function theApp() {
   await track(page, 0).click(); await page.locator('.pad').nth(0).click(); assert.equal(await knob(page, 'Duck').count(), 0); await page.locator('.pad').nth(2).click(); const wet = knob(page, 'Reverb'); await wet.focus(); for (let k = 0; k < 12; k++) await page.keyboard.press('ArrowUp');
   const kit = (await jam()).project.tracks[0].patch; assert.ok(kit['snare.reverb'] > kit['kick.reverb'], 'only the snare');
 
+  // A drum has characters to choose from and knobs that shape it. Both change that drum only, and undo brings them back
+  await page.locator('.knoblist').getByRole('radio', { name: 'Fingers' }).click(); const drums = () => jam().then(s => s.project.tracks[0].patch); assert.equal((await drums())['clap.kind'], 2); assert.equal((await drums())['snare.kind'], 0); assert.equal(await page.getByRole('radio', { name: 'Fingers' }).getAttribute('aria-checked'), 'true');
+  const crush = knob(page, 'Crush'); await crush.focus(); for (let k = 0; k < 5; k++) await page.keyboard.press('PageUp'); assert.ok((await drums())['clap.crush'] > .4); await page.click('#undo'); assert.equal((await drums())['clap.crush'], 0); await page.click('#undo'); assert.equal((await drums())['clap.kind'], 0); assert.equal(await page.getByRole('radio', { name: 'Hands' }).getAttribute('aria-checked'), 'true');
+
   // The strip on Jam lasts as long as the finger
   await jamPage(page); const strip = page.locator('.strip button'), distinct = async () => { const seen = new Set(); for (let k = 0; k < 14; k++) { seen.add((await jam()).steps[0]); await page.waitForTimeout(60); } return seen.size; };
   await press(page, strip.nth(0), 700); assert.ok(await distinct() <= 2, 'repeating two steps'); await page.mouse.up(); await page.waitForTimeout(300); assert.ok(await distinct() > 3, 'running on');

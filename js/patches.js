@@ -2,7 +2,7 @@
 import { DEFAULTS } from '../audio/instruments/glod.js';
 import { DEFAULTS as FOLD_DEFAULTS } from '../audio/instruments/fold.js';
 import { DEFAULTS as POLY_DEFAULTS } from '../audio/instruments/poly.js';
-import { SOUNDS } from '../audio/instruments/drums.js';
+import { SHAPE, SOUNDS } from '../audio/instruments/drums.js';
 import { PAD_FIELDS, PADS } from '../audio/instruments/sampler.js';
 import { blank, hit, SLOTS } from './patterns.js';
 import { makeId } from './sampling.js';
@@ -30,7 +30,9 @@ const GLOD = [
 ];
 
 // Kits as [tune, decay, tone, own, level] for each sound, in the order of SOUNDS
-const kit = (name, rows) => ({ name, values: Object.fromEntries(SOUNDS.flatMap((s, i) => ['tune', 'decay', 'tone', 'own', 'level'].map((f, j) => [`${s}.${f}`, rows[i][j]]))) });
+export const unshaped = () => Object.fromEntries(SOUNDS.flatMap(s => Object.entries(SHAPE).map(([f, v]) => [`${s}.${f}`, v])));
+const kit = (name, rows) => ({ name, values: { ...unshaped(), ...Object.fromEntries(SOUNDS.flatMap((s, i) => ['tune', 'decay', 'tone', 'own', 'level'].map((f, j) => [`${s}.${f}`, rows[i][j]]))) } });
+const mixed = (name, rows) => { const k = kit(name, rows.map(r => r.slice(1, 6))); SOUNDS.forEach((s, i) => { k.values[`${s}.kind`] = rows[i][0]; for (const f in rows[i][6]) k.values[`${s}.${f}`] = rows[i][6][f]; }); return k; };
 const DRUMS = [
   kit('Cellar', [[.45, .5, .35, .55, .85], [.45, .45, .5, .5, .75], [.45, .45, .45, .5, .7], [.5, .45, .45, .45, .6], [.5, .5, .45, .45, .55], [.45, .5, .35, .45, .75], [.45, .5, .35, .45, .75], [.5, .4, .45, .4, .55]]),
   kit('Iron door', [[.6, .3, .75, .8, .85], [.6, .3, .75, .75, .75], [.6, .3, .75, .3, .7], [.75, .3, .8, .2, .6], [.75, .4, .8, .2, .5], [.6, .35, .7, .7, .75], [.6, .35, .7, .7, .75], [.7, .55, .7, .8, .6]]),
@@ -39,7 +41,14 @@ const DRUMS = [
   kit('Snowfall', [[.35, .6, .15, .15, .85], [.55, .3, .25, .85, .65], [.55, .6, .3, .8, .6], [.65, .25, .3, .7, .5], [.6, .65, .3, .7, .45], [.4, .6, .15, .2, .7], [.5, .6, .15, .2, .7], [.85, .7, .3, .15, .4]]),
   kit('Shipyard', [[.4, .4, .9, 1, .85], [.35, .5, .85, .4, .75], [.3, .35, .8, .7, .7], [.3, .4, .7, 0, .6], [.3, .55, .7, 0, .5], [.25, .45, .85, .8, .75], [.3, .45, .85, .8, .75], [.3, .75, .85, 1, .55]]),
   kit('Kitchen', [[.7, .25, .35, .4, .85], [.95, .2, .4, .15, .7], [.95, .25, .5, 0, .65], [1, .1, .55, 1, .6], [1, .3, .55, 1, .5], [1, .25, .3, .6, .7], [1, .2, .4, .6, .7], [1, .35, .5, .35, .55]]),
-  kit('Long hall', [[.4, .9, .3, .5, .8], [.4, .75, .45, .6, .7], [.4, .8, .4, .7, .65], [.45, .6, .4, .4, .55], [.4, .85, .4, .4, .5], [.35, .85, .3, .5, .7], [.4, .85, .3, .5, .7], [.4, .85, .4, .5, .5]])
+  kit('Long hall', [[.4, .9, .3, .5, .8], [.4, .75, .45, .6, .7], [.4, .8, .4, .7, .65], [.45, .6, .4, .4, .55], [.4, .85, .4, .4, .5], [.35, .85, .3, .5, .7], [.4, .85, .3, .5, .7], [.4, .85, .4, .5, .5]]),
+  // Kits that mix characters: [character, tune, decay, tone, own, level] and what shapes it
+  mixed('Cable car', [[1, .5, .35, .4, .5, .85, { snap: .3 }], [1, .45, .45, .5, .6, .75], [1, .5, .4, .5, .4, .7], [0, .55, .35, .6, .4, .6], [2, .5, .4, .4, .3, .5], [3, .4, .4, .3, .3, .75], [3, .5, .35, .3, .3, .75], [1, .45, .35, .35, .4, .5]]),
+  mixed('Log cabin', [[2, .4, .5, .5, .4, .85], [2, .4, .5, .4, .25, .75], [2, .5, .45, .5, .4, .7], [1, .5, .3, .4, .3, .65], [1, .5, .45, .4, .4, .55], [2, .4, .55, .4, .3, .75], [2, .55, .5, .4, .3, .75], [2, .5, .5, .4, .4, .6]]),
+  mixed('Back room', [[0, .4, .45, .2, .35, .85, { snap: -.2 }], [3, .45, .45, .4, .5, .8], [2, .45, .35, .35, .3, .65], [3, .3, .3, .2, .1, .4, { filter: -.25 }], [1, .4, .5, .3, .2, .55], [1, .4, .5, .35, .4, .75], [1, .5, .45, .4, .4, .75], [3, .45, .4, .35, .3, .55]]),
+  mixed('Foundry', [[3, .45, .45, .55, .7, .85], [1, .3, .55, .7, .8, .75, { hold: .25 }], [3, .35, .5, .6, .7, .7], [0, .4, .35, .75, .7, .6, { crush: .25 }], [2, .35, .45, .7, .6, .5], [2, .2, .7, .7, .8, .75, { snap: .4 }], [2, .35, .65, .7, .8, .75, { snap: .4 }], [1, .2, .5, .7, .9, .5]]),
+  mixed('Pocket game', [[0, .55, .3, .4, .8, .8, { crush: .5 }], [1, .6, .3, .5, .8, .7, { crush: .55 }], [3, .6, .25, .6, .3, .65, { crush: .5 }], [3, .7, .3, .6, .1, .55], [3, .45, .45, .5, .5, .5], [3, .45, .3, .7, .5, .7, { crush: .35 }], [3, .65, .3, .7, .5, .7, { crush: .35 }], [2, .7, .4, .5, .6, .55, { crush: .4 }]]),
+  mixed('Low tide', [[1, .35, .6, .15, .3, .85, { snap: -.25 }], [3, .35, .6, .3, .7, .75, { filter: -.2 }], [1, .4, .6, .3, .9, .65, { filter: -.2 }], [1, .4, .35, .3, .7, .6, { snap: -.3 }], [1, .35, .7, .3, .7, .5, { snap: -.5 }], [1, .3, .65, .2, .5, .75], [1, .4, .6, .2, .5, .75], [1, .35, .6, .15, .2, .45, { slide: -.1 }]])
 ];
 
 const SAMPLER = [{ name: 'Pads', values: Object.fromEntries(Array.from({ length: PADS }, (_, i) => Object.entries(PAD_FIELDS).map(([f, v]) => [`pad${i + 1}.${f}`, v])).flat()) }];
@@ -141,7 +150,7 @@ export function makeTrack(type, colour = 0, written = 0, first = 0) {
 
 /* An empty jam, or the example with one of each instrument */
 export function newProject(starter = false) {
-  return { version: 9, bpm: 104, swing: .12, age: .4, when: 'bar', click: false, key: 9, scale: 'minor', lock: false, chord: 'triad', effects: { ...EFFECT_DEFAULTS },
+  return { version: 10, bpm: 104, swing: .12, age: .4, when: 'bar', click: false, key: 9, scale: 'minor', lock: false, chord: 'triad', effects: { ...EFFECT_DEFAULTS },
     scenes: fill(starter ? [0, 1, 2].map(s => ({ pick: [s, s, s, s, 0], mutes: Array(5).fill(false) })) : []),
     tracks: starter ? ['drums', 'glod', 'fold', 'poly', 'sampler'].map((type, i) => makeTrack(type, i, SLOTS)) : [] };
 }

@@ -1,17 +1,21 @@
 /* Eight synthesised drum sounds. Each sound is a note number, 0 to 7, in the order of SOUNDS.
    Same contract as every instrument: noteOn(note, accent), noteOff, set, allNotesOff, render.
-   Controls are named by sound: `kick.tune`, `snare.decay` and so on, all 0 to 1. */
+   Controls are named by sound: `kick.tune`, `snare.decay` and so on. All are read when a drum is hit, so a hit keeps its sound while it rings. */
+import { CHARACTERS, prepare, sat, tick } from './drum-characters.js';
 
 export const SOUNDS = ['kick', 'snare', 'clap', 'closed', 'open', 'low', 'high', 'metal'];
 export const OWN = { kick: 'punch', snare: 'wires', clap: 'spread', closed: 'grit', open: 'grit', low: 'bend', high: 'bend', metal: 'clang' };
+/* Which character a drum has, and the knobs that shape it whatever its character. At these values they do nothing at all. */
+export const SHAPE = { kind: 0, snap: 0, hold: 0, slide: 0, filter: 0, crush: 0 };
+export const holdTime = v => .35 * v * v, softTime = v => .06 * v * v, slideSemis = v => 24 * v;
+/* Up to the middle it takes away the top, above it the bottom */
+export const filterHz = v => v < 0 ? 18000 * Math.pow(2, 7 * v) : 25 * Math.pow(2, 8 * v);
 const KICK = 0, SNARE = 1, CLAP = 2, CLOSED = 3, OPEN = 4, LOW = 5, HIGH = 6, METAL = 7;
 const QUIET = 1e-5;
 const TAU = 2 * Math.PI;
 
 // Partials of the hats and the metal, as ratios. Chosen by hand, none a simple fraction of another.
 const RATIOS = new Float64Array([1, 1.347, 1.523, 1.791, 2.218, 2.707]);
-
-const sat = x => x > 3 ? 1 : x < -3 ? -1 : x * (27 + x * x) / (27 + 9 * x * x);
 
 function blep(t, d) {
   if (t < d) { t /= d; return t + t - t * t - 1; }
@@ -22,8 +26,10 @@ function blep(t, d) {
 // State variable filter; read low, band or high after run()
 class Filter {
   constructor(sr) { this.sr = sr; this.a = this.b = 0; this.low = this.band = this.high = 0; this.tune(1000, .7); }
-  tune(hz, q) {
-    const g = Math.tan(Math.PI * Math.min(hz, this.sr * .45) / this.sr);
+  tune(hz, q) { this.hz = hz; this.q = q; this.move(1); }
+  /* Shifts it for a while, away from where it was tuned to */
+  move(by) {
+    const hz = this.hz * by, q = this.q, g = Math.tan(Math.PI * Math.min(hz, this.sr * .45) / this.sr);
     this.g = g; this.k = 1 / q; this.d = 1 / (1 + g * (g + this.k));
   }
   run(x) {
@@ -40,6 +46,9 @@ class Voice {
     this.ph = 0; this.ph2 = 0; this.phases = new Float64Array(6);
     this.f1 = new Filter(sr); this.f2 = new Filter(sr);
     this.last = 0; this.residue = 0; this.choke = 1; this.dcx = this.dcy = 0;
+    this.code = 0; this.hz0 = 100; this.wait = 0; this.count = 0; this.bits = 1; // code: which sound and which character
+    this.soft = 0; this.click = 0; this.before = 0; this.slide = 0; this.slideFall = 0;
+    this.f3 = new Filter(sr); this.pass = 0; this.every = 0; this.levels = 0; this.since = 0; this.kept = 0;
   }
 }
 
@@ -47,12 +56,13 @@ export class Drums {
   constructor(sampleRate, seed = 91827) {
     this.sr = sampleRate; this.seed = seed; this.age = .4;
     this.p = {}; this.voices = SOUNDS.map(() => new Voice(sampleRate));
-    for (const s of SOUNDS) this.p[s] = { tune: .5, decay: .5, tone: .5, level: .8, own: .5 };
+    for (const s of SOUNDS) this.p[s] = { tune: .5, decay: .5, tone: .5, level: .8, own: .5, ...SHAPE };
     this.pipes = SOUNDS.map(() => ({ pan: .5, drive: 0, duck: 0, delay: 0, reverb: 0 })); // each sound's own way through the mix, which the engine follows
     this.where = {}; // control name to [sound, field], made once so set() never builds strings
-    for (const s of SOUNDS) for (const f of ['tune', 'decay', 'tone', 'level', 'own']) this.where[`${s}.${f}`] = [this.p[s], f];
+    for (const s of SOUNDS) for (const f in this.p[s]) this.where[`${s}.${f}`] = [this.p[s], f];
     SOUNDS.forEach((s, k) => { for (const f in this.pipes[k]) this.where[`${s}.${f}`] = [this.pipes[k], f]; });
     this.residueFall = Math.exp(-1 / (sampleRate * .0015));
+    this.clickFall = Math.exp(-1 / (sampleRate * .0016));
     this.chokeFall = Math.exp(-1 / (sampleRate * .004));
   }
 
@@ -79,7 +89,8 @@ export class Drums {
     v.gain = p.level * p.level * (accent ? 1.45 : 1) * (1 + this.rnd() * loose * .8);
     v.amp = 1; v.amp2 = 1; v.sweep = 1; v.ph = 0; v.ph2 = 0;
     if (note === CLOSED) this.voices[OPEN].choke = this.chokeFall;
-    switch (note) {
+    v.wait = 0; const kind = Math.max(0, Math.min(CHARACTERS - 1, Math.round(p.kind))); v.code = note * CHARACTERS + kind;
+    if (kind) prepare(this, v, note, kind, tune, tone, p.decay, own, len); else switch (note) {
       case KICK:
         v.hz = 34 * Math.pow(2, tune * 1.3);
         v.fall = this.fallFor((.05 + .55 * p.decay * p.decay) * len); v.fall2 = this.fallFor(.0035);
@@ -105,6 +116,35 @@ export class Drums {
         v.fall = this.fallFor((.03 + .6 * p.decay * p.decay) * len); v.fall2 = this.fallFor(.02);
         v.f1.tune(900 + 3800 * tone, 1.1); break;
     }
+    this.shapeHit(v, note, kind, p);
+  }
+
+  shapeHit(v, note, kind, p) {
+    const { snap, hold, slide, filter, crush } = p, sr = this.sr;
+    if (hold > 0) v.wait += holdTime(hold) * sr + (note === CLAP && !kind ? 3 * v.hz * sr : 0); // the hands come first
+    v.soft = snap < 0 ? softTime(snap) * sr : 0; v.wait += v.soft; v.click = snap > 0 ? snap : 0; v.before = 0;
+    // Slide starts away from the tuning and ends on it, in step with the length of the sound
+    v.hz0 = v.hz; v.slide = slide; const length = -1 / (sr * Math.log(Math.max(v.fall, v.fall2)));
+    v.slideFall = Math.exp(-32 / sr / Math.max(.008, Math.min(.25, length * .35)));
+    v.pass = filter === 0 ? 0 : filter < 0 ? -1 : 1; if (v.pass) { v.f3.a = v.f3.b = 0; v.f3.tune(filterHz(filter), .9); }
+    v.every = crush > 0 ? 1 + 47 * crush * crush : 0; v.levels = Math.pow(2, 11 - 9 * crush); v.since = v.every; v.kept = 0;
+  }
+
+  /* 32 samples further along the slide */
+  slideOn(v, k) {
+    if (Math.abs(v.slide) < .001) v.slide = 0;
+    const by = Math.pow(2, 2 * v.slide); v.slide *= v.slideFall;
+    if (k !== CLAP) v.hz = v.hz0 * by; // on a clap that is time, not pitch
+    v.f1.move(by);
+  }
+
+  /* What the shaping knobs add to one sample */
+  shape(v, x) {
+    if (v.soft && v.t < v.soft) x *= v.t / v.soft;
+    if (v.click) { const n = this.rnd(); x += v.click * (.8 * (n - v.before) + .6); v.before = n; v.click *= this.clickFall; if (v.click < QUIET) v.click = 0; }
+    if (v.every) { v.since += 1; if (v.since >= v.every) { v.since -= v.every; v.kept = Math.round(x * v.levels) / v.levels; } x = v.kept; }
+    if (v.pass) { v.f3.run(x); x = v.pass < 0 ? v.f3.low : v.f3.high; }
+    return x;
   }
 
   square(v, i, inc) {
@@ -162,12 +202,17 @@ export class Drums {
   renderPart(k, out, n) {
     const v = this.voices[k];
     if (!v.on && v.residue === 0 && Math.abs(v.dcy) < QUIET) { v.dcx = v.dcy = 0; return false; }
+    const shaped = v.soft || v.click || v.every || v.pass;
     for (let i = 0; i < n; i++) {
       let x = 0;
       if (v.on) {
-        x = k === KICK ? this.kick(v) : k === SNARE ? this.snare(v) : k === CLAP ? this.clap(v)
+        if (v.slide && (v.t & 31) === 0) this.slideOn(v, k);
+        x = v.code % CHARACTERS ? tick(this, v) : k === KICK ? this.kick(v) : k === SNARE ? this.snare(v) : k === CLAP ? this.clap(v)
           : k === CLOSED || k === OPEN ? this.hat(v) : k === METAL ? this.metal(v) : this.tom(v);
-        v.t++; v.amp *= v.fall; v.amp2 *= v.fall2; v.sweep *= v.sweepFall; v.gain *= v.choke;
+        if (shaped) x = this.shape(v, x);
+        // Held sounds keep their body; the short knock at the start goes its own way
+        if (v.wait > 0) { v.wait--; if (k === CLAP) v.amp *= v.fall; else if (k !== SNARE) v.amp2 *= v.fall2; } else { v.amp *= v.fall; v.amp2 *= v.fall2; }
+        v.t++; v.sweep *= v.sweepFall; v.gain *= v.choke;
         x *= v.gain * LEVEL[k]; v.last = x;
         if ((v.amp < QUIET && v.amp2 < QUIET && (k !== CLAP || v.t > this.sr * .1)) || v.gain < QUIET) { v.on = false; v.last = 0; }
       }

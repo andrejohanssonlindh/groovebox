@@ -1,7 +1,7 @@
 /* Brings a saved jam up to date, one version at a time, as the format changes.
    Returns null for anything this version cannot read. */
 import { PADS, TAPE } from '../audio/instruments/sampler.js';
-import { defaultsFor, EFFECT_DEFAULTS, makeTrack, MIX_DEFAULTS, pipesOf } from './patches.js';
+import { defaultsFor, EFFECT_DEFAULTS, makeTrack, MIX_DEFAULTS, pipesOf, unshaped } from './patches.js';
 import { isEmpty, SLOTS } from './patterns.js';
 import { makeId } from './sampling.js';
 
@@ -23,9 +23,11 @@ const STEPS = {
     if (t.type !== 'sampler') return t; const patch = { ...defaultsFor('sampler'), ...t.patch };
     for (let k = 1; k <= PADS; k++) if (Math.round((patch[`pad${k}.tune`] || 0) * 24) || t.variations?.some(v => v?.motion?.[`pad${k}.tune`])) patch[`pad${k}.way`] = TAPE;
     return { ...t, patch };
-  }) })
+  }) }),
+  // drums got characters and shaping, and start without any
+  9: p => ({ ...p, version: 10, tracks: p.tracks.map(t => t.type !== 'drums' ? t : { ...t, patch: { ...unshaped(), ...t.patch } }) })
 };
-export const LATEST = 9;
+export const LATEST = 10;
 
 export function upgrade(saved) {
   let project = saved?.project;

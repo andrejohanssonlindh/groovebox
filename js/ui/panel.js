@@ -2,7 +2,7 @@
 import * as box from '../box.js';
 import { centre, CONTROLS, fullName, percent, SOUND_KEYS } from '../controls.js';
 import { defaultsFor, FACTORY, MIX_DEFAULTS, PIPES } from '../patches.js';
-import { h, pressed } from './dom.js';
+import { choices, h, pressed } from './dom.js';
 import { makeKnob } from './knob.js';
 import { laneSheet } from './lane.js';
 import { makePadEditor } from './pad-editor.js';
@@ -29,7 +29,9 @@ export function makePanel(i, chosen, openSheet) {
   const section = (title, items) => { const g = h('div', { class: 'panel' }, items); g.style.setProperty('--cols', Math.max(5, items.length)); return h('section', {}, h('h3', {}, title), g); };
   const mix = () => section(type === 'drums' ? 'All drums' : 'In the mix', MIX.filter((_, n) => type !== 'drums' || n < 2).map(([label, k, read = percent]) => { const el = makeKnob({ label, read, get: () => box.track(i)[k], set: v => box.setMix(i, { [k]: v }), reset: () => MIX_DEFAULTS[type][k], say: box.say }); parts.push(el); return el; }));
   const editor = type === 'sampler' ? makePadEditor(i, openSheet, control, () => chosen.sound) : null;
-  const drum = () => { const s = SOUND_KEYS[chosen.sound], fields = ['tune', 'decay', 'tone', 'own', 'level'].map(f => `${s}.${f}`); const { sound } = controls[fields[0]]; return [section(sound, fields.map(control)), section(`${sound} in the mix`, PIPES.map(f => `${s}.${f}`).filter(k => controls[k]).map(control))]; };
+  const drum = () => { const s = SOUND_KEYS[chosen.sound], fields = ['tune', 'decay', 'tone', 'own', 'level'].map(f => `${s}.${f}`); const { sound } = controls[fields[0]]; const character = () => { const k = `${s}.kind`, c = controls[k], el = choices(`${sound} character`, c.options.map((name, n) => [n, name]), v => { box.setControl(i, k, +v); box.say(sound, c.read(+v)); el.show(); if (!box.live.playing) box.noteOn(i, chosen.sound); }), mark = el.show; el.show = () => mark(box.track(i).patch[k]); parts.push(el); return el; };
+    const first = section(sound, fields.map(control)); first.children[0].after(character());
+    return [first, section(`Shape the ${sound.toLowerCase()}`, ['snap', 'hold', 'slide', 'filter', 'crush'].map(f => control(`${s}.${f}`))), section(`${sound} in the mix`, PIPES.map(f => `${s}.${f}`).filter(k => controls[k]).map(control))]; };
 
   // Recorded movement: what there is, and a way to take it off
   const list = h('div', { class: 'chips' }), moved = h('section', { class: 'moved' }, h('h3', {}, 'Recorded movement'), list);
