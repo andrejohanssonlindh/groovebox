@@ -209,6 +209,13 @@ output,dd,#tempo b{font-variant-numeric:tabular-nums}
 .step.chosen{outline:3px solid var(--iron);outline-offset:-3px}
 .step.now{box-shadow:inset 0 0 0 2px var(--soft)}
 .step.now.full{background:var(--ember);color:var(--on-ember);box-shadow:none}
+.step.left{outline:2px dashed var(--soft);outline-offset:-3px}
+.step.lifted{outline:3px solid var(--iron);outline-offset:-3px;opacity:1}
+/* While a note is dragged, the bars take the place of the row above the steps */
+.stepgrid{position:relative}
+.drops{position:absolute;z-index:3;left:0;right:0;bottom:calc(100% + 6px);display:grid;grid-template-columns:repeat(var(--across),minmax(0,1fr));grid-auto-rows:46px;gap:4px;background:var(--tile);box-shadow:0 0 0 6px var(--tile)}
+.drop{display:grid;place-items:center;border-radius:7px;background:var(--glaze);box-shadow:inset 0 0 0 2px var(--lit);font-size:15px;font-weight:700}
+.drop.at{background:var(--iron);color:var(--glaze);box-shadow:none}
 .step b{font-size:15px}
 .step em{font-style:normal;font-size:13px}
 .step em:empty,.step b:empty{display:none}
@@ -403,6 +410,7 @@ dd{margin:0;font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
   .head button,.stephead button{min-height:44px}
   .over{height:44px;flex:none}
   .stepgrid{flex:none;grid-template-rows:repeat(2,44px)}
+  .drops{bottom:auto;top:calc(100% + 6px)} /* there is more room below than above */
   .surface .keys.keys,.roomy .keys.keys{flex:1;height:auto;min-height:0}
   .roomy .keys.keys:not(.two){flex:none;height:162px;margin-top:auto} /* as long as with two rows, close to the thumbs */
   .both{flex:1;min-height:0;display:flex;flex-direction:column}

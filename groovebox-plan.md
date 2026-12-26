@@ -418,6 +418,9 @@ Song timeline, cloud sync, sharing between users, plugin formats, more than five
 | 2026-12-26 | Choosing a note length that is longer than the variation makes the variation longer. What was there repeats, except the note itself |
 | 2026-12-26 | Beyond the first bar a step is called by its bar, as in "Bar 3, step 5" |
 | 2026-12-26 | The arp no longer begins afresh with each bar. A note every three steps counts from where the chord began and runs on over the bar line, so every note gets its full time. Another chord still comes in on its own step. The first step of a variation is always heard |
+| 2026-12-26 | Dragging a note on the steps moves it, with its length, accent, chance, repeats and own knobs. On drums and pads only the chosen one moves. Nothing changes until the finger lets go, and one undo takes it back. What is in the way is replaced; a long note that it lands in ends there |
+| 2026-12-26 | While a note is dragged, all bars lie beside the steps: above them upright, below them sideways. A finger over a bar opens it; letting go right there keeps the same place in that bar |
+| 2026-12-26 | Dragging from an empty step still paints. Dragging no longer wipes a row of notes, since that is now moving; a tap removes one |
 
 ---
 

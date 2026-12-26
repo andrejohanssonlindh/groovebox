@@ -174,7 +174,7 @@ $('power').onclick = async () => {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) audio.wake(); });
 /* Android's back gesture starts at the edges of the screen, where fingers also play. It closes a sheet or leads to Jam, and only leaves the app from there.
    Every touch puts one step in the history for the gesture to take away again. When it came out of a drag, on a knob or a sound, nothing happens at all. */
-let dragLost = -Infinity; const DRAGGED = '.dial,.wave,.slider,.lane,.bend,.pad,.step,.keyboard,.strip,.hear';
+let dragLost = -Infinity; const DRAGGED = '.dial,.wave,.slider,.lane,.bend,.pad,.step,.stepgrid,.keyboard,.strip,.hear';
 const arm = () => { if (!history.state?.inside) history.pushState({ inside: true }, ''); };
 addEventListener('pointercancel', e => { if (e.target.closest?.(DRAGGED)) dragLost = performance.now(); }, true);
 addEventListener('pointerup', arm, true); addEventListener('keydown', arm, true);

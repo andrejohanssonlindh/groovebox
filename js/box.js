@@ -327,13 +327,19 @@ const mine = (i, at) => name => name.startsWith(groupOf(track(i).type, at.sound)
 const base = (i, name) => name.startsWith('fx.') ? fxOf(i)[name.slice(3)] : name.startsWith('mix.') ? track(i)[name.slice(4)] : track(i).patch[name];
 export const stepAt = (i, at) => track(i)?.variations[at.slot]?.steps[at.step];
 export const hitsAt = (i, at) => (stepAt(i, at)?.notes || []).filter(x => at.sound === null || x.n % TRACKS[track(i).type].rows === at.sound);
-export const locksOf = (i, at) => Object.keys(stepAt(i, at)?.k || {}).filter(mine(i, at));
+export const locksIn = (i, step, at) => Object.keys(step?.k || {}).filter(mine(i, at));
+export const locksOf = (i, at) => locksIn(i, stepAt(i, at), at);
 export const stepValue = (i, at, name) => P.lockAt(track(i).variations[at.slot], at.step, name) ?? base(i, name);
 export function setLock(i, at, name, value) { editPattern(i, `${P.stepName(at.step)} ${controlOf(track(i).type, name).label.toLowerCase()}`, p => P.setLock(p, at.step, name, value), `lock ${i} ${at.slot} ${at.step} ${name}`, at.slot); }
 /* Gives one knob of a step back to the track, or all of them */
 export function clearLocks(i, at, name = null) { if (name === null ? locksOf(i, at).length : name in (stepAt(i, at)?.k || {})) editPattern(i, name ? 'Reset knob' : 'Reset step', p => P.clearLocks(p, at.step, name ? n => n === name : mine(i, at)), null, at.slot); }
 /* Taking a drum or pad out of a step takes its knobs along */
 export const withoutHit = (i, p, step, sound, notes) => P.removeNote(P.clearLocks(p, step, name => name.startsWith(groupOf(track(i).type, sound))), step, notes);
+/* A drum or pad moves to another step with its own knobs. Mix and effect knobs of the step are shared, so they stay for the others that play there and come along as well. */
+export const withHitMoved = (i, p, from, to, sound) => {
+  const { type } = track(i), group = groupOf(type, sound), shared = name => !name.startsWith(group) && mine(i, { sound })(name), k = Object.entries(p.steps[from].k || {}).filter(([name]) => shared(name));
+  return k.reduce((q, [name, v]) => P.setLock(q, to, name, v), P.moveHit(p, from, to, n => n % TRACKS[type].rows === sound, name => name.startsWith(group), mostOf(track(i))));
+};
 /* Plays one step while the music stands still */
 export function tryStep(i, at) {
   const notes = hitsAt(i, at).map(x => x.n), s = stepAt(i, at); if (live.playing || !notes.length) return;

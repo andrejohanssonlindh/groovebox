@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { extname } from 'node:path';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const only = process.argv[2]; // a size such as 412x760, or "waves", "chords", "long", "gear" or "app"; everything when left out. After a size: "dark"
+const only = process.argv[2]; // a size such as 412x760, or "waves", "chords", "long", "moves", "gear" or "app"; everything when left out. After a size: "dark"
 const root = new URL('../', import.meta.url).pathname, shots = process.env.SHOTS;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 let swSuffix = '';
@@ -414,12 +414,56 @@ async function theLong(width, height, colorScheme = 'light') {
   assert.deepEqual(errors, []); await context.close(); console.log(`ok long ${size}`);
 }
 
+/* Notes dragged from step to step with a real touch, also to bars that are not on screen, while the jam plays */
+async function theMoves(width, height, colorScheme = 'light') {
+  const size = `${width}x${height}${colorScheme === 'dark' ? '-dark' : ''}`, context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, colorScheme }), page = await context.newPage(), errors = [], touch = await context.newCDPSession(page);
+  page.setDefaultTimeout(8000); page.on('pageerror', e => { errors.push(e.message); console.log('page error:', e.stack); }); await page.goto(url); await page.click('#power'); await page.waitForSelector('#start', { state: 'hidden' });
+  const steps = page.locator('.step'), bar = page.locator('.surface .bar'), sheet = page.locator('#sheet'), now = async (i = 0) => (await live(page)).project.tracks[i].variations[0], where = p => p.steps.flatMap((s, k) => s.notes.length ? [k] : []), choose = (group, name) => page.getByRole('radiogroup', { name: group }).getByRole('radio', { name, exact: true }).click();
+  const mid = async target => { const b = await target.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; }, send = (type, at) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: at ? [at] : [] }); let at = null;
+  const down = async target => { at = await mid(target); await send('touchStart', at); }, up = async () => { await send('touchEnd'); await page.waitForTimeout(60); };
+  const to = async (target, ms = 10) => { const a = at, b = await mid(target); for (let k = 1; k <= 8; k++) { await send('touchMove', at = { x: a.x + (b.x - a.x) * k / 8, y: a.y + (b.y - a.y) * k / 8 }); await page.waitForTimeout(ms); } await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); };
+  await page.locator('.picker section', { hasText: 'Glöd' }).getByText('Empty', { exact: true }).click(); await waitLive(page, s => s.project.tracks.length === 1, 'Glöd'); await page.locator('.surface [data-note="45"]').click(); await steps.nth(2).click(); await page.click('#playing'); await waitLive(page, s => s.step > 1, 'plays'); const { step } = await live(page);
+  // Within the bar; slowly, so that the menu of the step would have opened
+  await down(steps.nth(2)); await to(steps.nth(13), 70); assert.deepEqual(where(await now()), [2], 'nothing changes until it is let go'); assert.ok(await page.locator('.drops').isHidden(), 'one bar, nowhere else to go'); assert.ok(await steps.nth(13).evaluate(e => e.classList.contains('lifted'))); await up(); assert.deepEqual(where(await now()), [13]); assert.ok(await sheet.isHidden());
+  await page.click('#undo'); assert.deepEqual(where(await now()), [2], 'one undo');
+  // A tap still removes and writes, holding still opens the menu, an empty step still paints
+  await down(steps.nth(2)); await up(); assert.deepEqual(where(await now()), []); await down(steps.nth(4)); await to(steps.nth(6)); await up(); assert.deepEqual(where(await now()), [4, 5, 6]); await down(steps.nth(5)); await page.waitForTimeout(500); await up(); assert.ok(await sheet.isVisible()); await page.click('#sheet-close');
+  // Let go just as the menu comes up, which must not press what has appeared under the finger
+  for (const k of [4, 5, 6]) { const was = JSON.stringify(await now()); await down(steps.nth(k)); await sheet.waitFor(); await up(); await page.waitForTimeout(150); assert.equal(JSON.stringify(await now()), was, 'the menu only opened'); assert.ok(await sheet.isVisible()); await page.click('#sheet-close'); }
+  // Dropped where it was, and cancelled by the phone
+  await down(steps.nth(4)); await to(steps.nth(9)); await to(steps.nth(4)); await up(); assert.deepEqual(where(await now()), [4, 5, 6]); await down(steps.nth(4)); await to(steps.nth(9)); await send('touchCancel'); await page.waitForTimeout(60); assert.deepEqual(where(await now()), [4, 5, 6]); assert.equal(await page.locator('.step.full').count(), 3);
+  for (const k of [5, 6]) { await down(steps.nth(k)); await up(); }
+  // A long note, taken by its middle, to other bars: down to a step there, or let go on the bar itself
+  for (const n of [4, 16]) {
+    await page.locator('.head').getByText('Edit', { exact: true }).click(); await choose('Length in bars', '1'); await choose('Length in bars', String(n)); await page.click('#sheet-close'); await page.evaluate(async () => { const box = await import('./js/box.js'), P = await import('./js/patterns.js'); box.editPattern(0, 'Test', p => P.setSpan(P.addNote(P.blank(p.bars), 4, 45), 4, 3)); });
+    const drop = b => page.locator('.drop').nth(b);
+    await down(steps.nth(5)); await to(steps.nth(7)); await to(drop(2)); assert.ok(await drop(2).evaluate(e => e.classList.contains('at'))); await to(steps.nth(11)); await fits(page, `${size}-moving-${n}`);
+    const boxes = await page.locator('.drop').evaluateAll(a => a.map(e => { const r = e.getBoundingClientRect(); return [r.width, r.height, r.left, r.right, r.top, r.bottom, e.scrollWidth - e.clientWidth]; })); assert.equal(boxes.length, n); for (const [w, h, l, r, t, b, over] of boxes) assert.ok(w >= 38 && h >= 43 && l >= 0 && r <= width && t >= 0 && b <= height && over <= 0, `bars fit, ${w}x${h}`);
+    await up(); assert.deepEqual(where(await now()), [42, 43, 44]); assert.ok(await page.locator('.drops').isHidden()); assert.match(await bar.textContent(), /^Bar 3/, 'the bar it went to stays on screen');
+    if (n > 8) { // from the far row across the near one: only a rest or letting go opens a bar there
+      const [far, near] = height < 500 ? [12, 4] : [4, 12], at = b => drop(b).evaluate(e => e.classList.contains('at')); await down(steps.nth(10)); await to(steps.nth(9)); await to(drop(far)); assert.ok(await at(far)); await to(drop(near), 5); assert.ok(await at(far)); await page.waitForTimeout(450); assert.ok(await at(near)); await to(drop(far)); await to(drop(near), 5); await up();
+      assert.deepEqual(where(await now()), [42, 43, 44].map(k => k + (near - 2) * 16)); await page.click('#undo'); await bar.click(); await page.getByRole('button', { name: 'Bar 3', exact: true }).click();
+    }
+    await down(steps.nth(10)); await to(steps.nth(9)); await to(drop(n - 1)); await up(); assert.deepEqual(where(await now()), [42, 43, 44].map(k => k + (n - 3) * 16)); await page.click('#undo'); await page.click('#undo'); assert.deepEqual(where(await now()), [4, 5, 6]);
+    while (!/^Bar 1\//.test(await bar.textContent())) if (n > 4) { await bar.click(); await page.getByRole('button', { name: 'Bar 1', exact: true }).click(); } else await bar.click();
+  }
+  // Another variation comes up in the middle of it: the note stays, and the finger does nothing more
+  await down(steps.nth(4)); await to(steps.nth(9)); await page.evaluate(async () => (await import('./js/box.js')).branch(0)); await page.waitForTimeout(150); await to(steps.nth(12)); await up(); const { project } = await live(page); for (const v of project.tracks[0].variations.slice(0, 2)) assert.deepEqual(where(v), [4, 5, 6]);
+  // One drum moves, and the others in both steps stay
+  await page.locator('.chips .more').click(); await page.locator('#sheet .picker section', { hasText: 'Drums' }).getByText('Empty', { exact: true }).or(page.locator('#sheet .picker section', { hasText: 'Drums' }).getByText('Add', { exact: true })).first().click(); await waitLive(page, s => s.project.tracks.length === 2, 'drums');
+  await page.evaluate(async () => { const box = await import('./js/box.js'), P = await import('./js/patterns.js'); box.editPattern(1, 'Test', () => [[0, 0], [0, 3], [20, 1]].reduce((p, [s, n]) => P.addNote(p, s, n), P.setLock(P.addNote(P.blank(2), 0, 0), 0, 'kick.level', .3))); });
+  await down(steps.nth(0)); await to(steps.nth(1)); await to(page.locator('.drop').nth(1)); await to(steps.nth(4)); await fits(page, `${size}-moving-drum`); await up(); const drums = await now(1); assert.deepEqual(drums.steps[0].notes.map(x => x.n), [3]); assert.equal(drums.steps[0].k, undefined); assert.deepEqual(drums.steps[20].notes.map(x => x.n), [1, 0]); assert.equal(drums.steps[20].k['kick.level'], .3);
+  const after = await live(page); assert.ok(after.playing); assert.ok(after.step > step + 8, 'it never started over');
+  assert.deepEqual(errors, []); await context.close(); console.log(`ok moves ${size}`);
+}
+
 try {
   // Each part has its own page and storage, so they can run side by side; the last one changes what the server sends
   await Promise.all([[412, 760], [412, 891], [891, 350]].filter(([w, height]) => !only || only === `${w}x${height}`).map(([w, height]) => atSize(w, height, process.argv[3])));
   if (!only || only === 'waves') await Promise.all([[360, 780], [412, 760], [412, 891], [891, 350]].map(([w, h]) => theWaves(w, h, process.argv[3])));
   if (!only || only === 'chords') await Promise.all([[412, 760], [412, 891], [891, 350]].map(([w, h]) => theChords(w, h, process.argv[3])));
   if (!only || only === 'long') await Promise.all([[360, 780], [412, 760], [412, 891], [891, 350]].map(([w, h]) => theLong(w, h, process.argv[3])));
+  if (!only || only === 'moves') await Promise.all([[360, 780], [412, 760], [412, 891], [891, 350]].map(([w, h]) => theMoves(w, h, process.argv[3])));
   if (!only || only === 'gear') await Promise.all([[360, 780], [412, 760], [412, 891], [891, 350]].map(([w, h]) => theGear(w, h, process.argv[3])));
   if (!only || only === 'app') await theApp();
   assert.deepEqual(problems, [], 'everything fits');

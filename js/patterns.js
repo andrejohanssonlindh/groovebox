@@ -51,6 +51,23 @@ export const setSpan = (p, step, length) => edit(p, q => {
   for (const i of tail(q, step)) q.steps[i] = emptyStep();
   for (let k = 1; k < Math.min(length, len); k++) { const i = (step + k) % len; q.steps[i] = { tie: 1, notes: s.notes.map(x => hit(x.n)), ...(own[i] && { k: own[i] }) }; }
 });
+/* Where the note that sounds in this step begins */
+export const headOf = (p, step) => { const len = p.steps.length, at = k => p.steps[(step - k + len) % len]; let k = 0; while (k < len - 1 && at(k).tie && at(k + 1).notes.length) k++; return (step - k + len) % len; };
+/* Takes the note or chord that begins in one step to another, as long as it was and with all that was set for it. What is in the way is replaced; a long note that it lands in ends there. */
+export const moveNote = (p, from, to) => edit(p, q => {
+  const len = q.steps.length, run = [from, ...tail(q, from)], taken = run.map(i => q.steps[i]); if (from === to || !taken[0].notes.length) return;
+  for (const i of run) q.steps[i] = emptyStep();
+  const last = (to + run.length - 1) % len; if (run.length < len) for (const i of tail(q, last)) q.steps[i] = emptyStep(); // the rest of a note that was cut has no beginning left
+  taken.forEach((s, k) => { q.steps[(to + k) % len] = { ...s, tie: k ? 1 : 0 }; });
+});
+/* The same for one drum or pad, `mine(n)` saying which notes are its own and `knob(name)` which knobs go along. The others in both steps stay. */
+export const moveHit = (p, from, to, mine, knob, limit = 8) => edit(p, q => {
+  const a = q.steps[from], b = q.steps[to], notes = a.notes.filter(x => mine(x.n)); if (from === to || !notes.length) return;
+  const own = Object.fromEntries(Object.entries(a.k || {}).filter(([name]) => knob(name)));
+  a.notes = a.notes.filter(x => !mine(x.n)); for (const name in own) delete a.k[name]; if (a.k && !Object.keys(a.k).length) delete a.k;
+  b.notes = [...b.notes.filter(x => !mine(x.n)), ...notes].slice(-limit); b.tie = 0;
+  const k = { ...Object.fromEntries(Object.entries(b.k || {}).filter(([name]) => !knob(name))), ...own }; if (Object.keys(k).length) b.k = k; else delete b.k;
+});
 /* Makes the variation long enough for a note of this length in this step. What was there repeats, but the note itself would
    be cut off by its own copies, so those go: drop(pattern, step) takes one out. */
 export function makeRoom(p, step, length, drop) {
