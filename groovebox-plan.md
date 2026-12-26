@@ -384,6 +384,9 @@ Song timeline, cloud sync, sharing between users, plugin formats, more than five
 | 2026-12-26 | An LFO can move the speed or the reach of another one, two deep at most. LFOs are numbered in the order they came. Removing one also removes those on it, and undo brings all back |
 | 2026-12-26 | On the synths an LFO can follow the note: its speed is then a multiple of the note that sounds, ¼ to 14 times, glide and bend included, so FM keeps its tone all over the keyboard. In a chord it follows the lowest note, as one LFO serves all of them |
 | 2026-12-26 | The effects on Mix have LFOs too, which belong to the whole jam. Holding a track's amount there opens the LFO of that track |
+| 2026-12-26 | A sixth instrument, Veck, Swedish for "fold" as in paper or cloth. Plåt strikes: one voice, two waves that bend each other, bright and metallic. Veck breathes: four voices or one, any wave folded softly or with sharp creases, once or twice |
+| 2026-12-26 | Veck adds two copies of its wave before the fold, so their beating opens and closes the folds. The beating is set in time, not in cents, so it is as fast on every key. The left and right side lean opposite ways, which gives width that folds down to mono cleanly |
+| 2026-12-26 | How an instrument plays a designed wave: its number is 1000 or more in the wave knob, and the instrument asks `this.waves.pick(number, speed)` for one cycle of it. A wave that is gone plays as the first built-in one |
 
 ---
 

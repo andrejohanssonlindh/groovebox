@@ -11,6 +11,7 @@ import { makePadEditor, WAYS } from './pad-editor.js';
 const SECTIONS = {
   glod: [['Filter', 'cut', 'emp', 'cont', 'trk', 'drv'], ['Shape', 'atk', 'dec', 'sus', 'glide', 'rel'], ...[1, 2, 3].map(n => [`Oscillator ${n}`, ...['on', 'oct', 'wav', 'tun', 'lvl'].map(f => `o${n}${f}`)]), ['Wobble', 'rate', 'depth', 'lwav', 'lpit', 'lflt'], ['More', 'noise', 'pink', 'mode', 'gate', 'vol']],
   fold: [['Fold', 'fold', 'lean', 'cont', 'fdec', 'tone'], ['Shape', 'atk', 'dec', 'sus', 'rel', 'glide'], ['Oscillators', 'shape', 'ratio', 'tune2', 'bend2', 'mix'], ['Wobble', 'rate', 'lfold', 'lbend', 'lpit'], ['More', 'ring', 'noise', 'body', 'gate', 'vol']],
+  veck: [['Fold', 'fold', 'crease', 'lean', 'again', 'tone'], ['Shape', 'atk', 'dec', 'sus', 'rel', 'glide'], ['Wave', 'wav', 'pair', 'beat', 'core', 'low'], ['Wobble', 'rate', 'lfold', 'llean', 'lpit', 'apart'], ['More', 'cont', 'fdec', 'air', 'one', 'gate', 'vol']],
   poly: [['Filter', 'cut', 'res', 'cont', 'fdec', 'trk'], ['Shape', 'atk', 'dec', 'sus', 'rel', 'strum'], ['Oscillators', 'w1', 'w2', 'oct2', 'tune2', 'mix'], ['Thickness', 'width', 'sub', 'noise', 'thin', 'spread'], ['Wobble', 'rate', 'pwm', 'lflt', 'lpit', 'chorus'], ['More', 'gate', 'vol']]
 };
 const SHORT = [[/^Oscillator \d$/, 'On'], [/^Osc \d (.)/, (_, x) => x.toUpperCase()]];

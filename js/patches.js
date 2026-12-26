@@ -2,6 +2,7 @@
 import { DEFAULTS } from '../audio/instruments/glod.js';
 import { DEFAULTS as FOLD_DEFAULTS } from '../audio/instruments/fold.js';
 import { DEFAULTS as POLY_DEFAULTS } from '../audio/instruments/poly.js';
+import { DEFAULTS as VECK_DEFAULTS } from '../audio/instruments/veck.js';
 import { SHAPE, SOUNDS } from '../audio/instruments/drums.js';
 import { PAD_FIELDS, PADS } from '../audio/instruments/sampler.js';
 import { blank, hit, SLOTS } from './patterns.js';
@@ -79,7 +80,21 @@ const FOLDS = [
   F('Rust', { ratio: 7, bend2: .7, mix: .4, fold: .7, lean: .5, cont: .4, tone: .66, body: .45, dec: .5, sus: .3, rel: .35, noise: .3 })
 ];
 
-export const FACTORY = { fold: FOLDS, poly: POLY, glod: GLOD, drums: DRUMS, sampler: SAMPLER };
+const { age: ___, ...VECK_COMMON } = VECK_DEFAULTS, W = (name, values) => ({ name, values: { ...VECK_COMMON, gate: .7, ...values } });
+const VECK = [
+  W('Paper lantern', {}),
+  W('Long curtain', { wav: 1, fold: .42, crease: .1, pair: .9, beat: .28, tone: .62, atk: .62, dec: .8, sus: .85, rel: .72, cont: -.2, fdec: .75, lfold: .3, rate: .18, llean: .25, apart: .8, low: .15 }),
+  W('Pleated bass', { vol: 0.82, one: 1, wav: 0, fold: .32, crease: .35, lean: .3, cont: .4, fdec: .4, tone: .58, pair: .5, beat: .4, core: .3, low: .55, atk: .02, dec: .5, sus: .5, rel: .22, glide: .12, apart: .12, gate: .55 }),
+  W('Origami', { wav: 1, fold: .12, crease: 1, cont: .38, fdec: .32, tone: .74, pair: .3, beat: .45, atk: 0, dec: .5, sus: 0, rel: .45, apart: .55, core: .2, gate: .4 }),
+  W('Reed bed', { wav: 3, fold: .28, crease: .15, lean: .35, cont: .12, fdec: .3, tone: .66, pair: .35, beat: .5, air: .32, atk: .22, dec: .4, sus: .9, rel: .3, lpit: .12, rate: .82, lfold: .12, apart: .25 }),
+  W('Moth wings', { wav: 0, fold: .5, crease: 0, pair: 1, beat: .72, tone: .6, atk: .4, dec: .7, sus: .75, rel: .6, lfold: .25, rate: .4, apart: 1 }),
+  W('Tall grass', { vol: 0.88, wav: 2, fold: .18, crease: .3, cont: -.35, fdec: .6, tone: .55, pair: .8, beat: .5, atk: .3, dec: .7, sus: .7, rel: .55, air: .18, llean: .5, rate: .25, apart: .9 }),
+  W('Folding chair', { vol: 0.86, one: 1, wav: 2, fold: .4, crease: .7, again: .22, cont: .3, fdec: .35, tone: .62, pair: .7, beat: .55, low: .4, atk: .03, dec: .45, sus: .6, rel: .2, glide: .28, apart: .2, gate: .6 }),
+  W('Shell', { vol: 0.76, wav: 0, fold: .22, crease: .05, again: .3, cont: .2, fdec: .7, tone: .68, pair: .5, beat: .3, core: .35, atk: .5, dec: .75, sus: .6, rel: .75, lfold: .2, rate: .22, apart: .7 }),
+  W('Crumpled letter', { vol: 0.82, wav: 3, fold: .55, crease: .85, again: .5, lean: .5, cont: .25, fdec: .25, tone: .58, pair: .4, beat: .6, air: .25, atk: 0, dec: .38, sus: .2, rel: .3, apart: .6, gate: .45 })
+];
+
+export const FACTORY = { fold: FOLDS, poly: POLY, glod: GLOD, drums: DRUMS, sampler: SAMPLER, veck: VECK };
 
 /* Written like a drum chart: one row per sound, x a hit, X an accent, o a hit that comes half the time */
 function drums(bars, rows) {
@@ -117,6 +132,9 @@ function starterPoly() {
   const am = [57, 60, 64, 67], f = [53, 57, 60, 64], g = [55, 59, 62], c = [55, 60, 64, 67], em = [52, 55, 59, 62];
   return fill([notes(2, [[0, am, 6], [6, am], [11, am, 3], [22, em], [27, g, 4]]), notes(2, [[0, am, 10], [14, am, 2, 1], [16, f, 8], [24, c, 6]]), notes(2, [[2, am], [5, am, 1, 1], [10, c], [13, g], [18, am], [21, am, 1, 1], [26, c], [29, em, 2]])]);
 }
+function starterVeck() {
+  return fill([notes(2, [[0, [57, 64], 7], [8, [60, 67], 3], [12, 64, 2], [16, [53, 60], 7], [24, [55, 62], 4], [29, 67, 2]]), notes(2, [[0, 45, 3, 1], [4, 57], [6, 52, 2], [10, 45], [12, 48, 3], [16, 41, 3, 1], [20, 53], [22, 48, 2], [26, 43, 3], [30, 50]]), notes(1, [[0, [69, 76], 2], [3, 72], [6, [67, 74], 2], [10, 71], [13, 69, 2]])]);
+}
 
 /* Where every mix and effect knob starts. Measured so that the mix is as loud with effects as without. */
 export const MIX_DEFAULTS = {
@@ -124,7 +142,8 @@ export const MIX_DEFAULTS = {
   glod: { level: .8, pan: .5, drive: .25, duck: .35, delay: .4, reverb: .32, glitch: 0 },
   fold: { level: .62, pan: .5, drive: .1, duck: .25, delay: .45, reverb: .35, glitch: 0 },
   poly: { level: .8, pan: .5, drive: .1, duck: .45, delay: .2, reverb: .42, glitch: 0 },
-  sampler: { level: .8, pan: .5, drive: .15, duck: .2, delay: .15, reverb: .22, glitch: 0 }
+  sampler: { level: .8, pan: .5, drive: .15, duck: .2, delay: .15, reverb: .22, glitch: 0 },
+  veck: { level: .68, pan: .5, drive: .05, duck: .35, delay: .28, reverb: .38, glitch: 0 }
 };
 /* Each drum's own way through the mix. It stays when another kit is chosen, unless the kit was saved with its own. */
 export const PIPES = ['pan', 'drive', 'delay', 'reverb', 'duck'];
@@ -142,7 +161,7 @@ export const EFFECT_DEFAULTS = {
 export const noSamples = () => Array(PADS).fill(null);
 
 export const MOST_TRACKS = 8;
-const GROOVES = { drums: starterDrums, glod: starterGlod, fold: starterFold, poly: starterPoly };
+const GROOVES = { drums: starterDrums, glod: starterGlod, fold: starterFold, poly: starterPoly, veck: starterVeck };
 export const hasGroove = type => type in GROOVES;
 /* A track with nothing written on it, or with `written` variations of its starter groove, from number `first` on.
    Its id follows it through every change of order; its colour is a number from 0 to 7. */

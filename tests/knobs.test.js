@@ -54,7 +54,7 @@ test('an LFO moves the grain size around where the knob is, in time, and gives i
   e.message({ t: 'set', track: 0, name, value: .9 }); until(e, 28, .02); assert.ok(Math.abs(pad.size - .4) < .01, 'around the new place'); e.message({ t: 'lfos', track: 0, list: [] }); assert.equal(pad.size, .9);
 });
 test('an LFO reaches every kind of track, its mix and its note length, and runs while the music stands still', () => {
-  for (const [type, name] of [['drums', 'snare.tune'], ['drums', 'mix.pan'], ['glod', 'cut'], ['fold', 'fold'], ['poly', 'cut'], ['sampler', 'pad3.tone'], ['glod', 'mix.reverb'], ['poly', 'gate']]) {
+  for (const [type, name] of [['drums', 'snare.tune'], ['drums', 'mix.pan'], ['glod', 'cut'], ['fold', 'fold'], ['veck', 'fold'], ['veck', 'wav'], ['poly', 'cut'], ['sampler', 'pad3.tone'], ['glod', 'mix.reverb'], ['poly', 'gate']]) {
     const e = make([type]), t = e.tracks[0], { level, pan, drive, duck, delay, reverb } = makeTrack(type); load(e, type, null); e.message({ t: 'mix', track: 0, level, pan, drive, duck, delay, reverb }); e.message({ t: 'lfos', track: 0, list: [lfo(name, { sync: false, rate: .6 })] });
     const read = () => ['mix.pan', 'cut', 'pad3.tone'].includes(name) ? t.lfos.get(name).value : name === 'gate' ? e.seq.tracks[0].gate : name.startsWith('mix.') ? t.mix[name.slice(4)] : t.instrument.where ? t.instrument.where[name][0][name.split('.')[1]] : t.instrument.p[name];
     let low = 9, high = -9; run(e, 1.2, () => { const v = read(); low = Math.min(low, v); high = Math.max(high, v); }); assert.ok(high - low > .48 && low >= 0 && high <= 1, `${type} ${name}: ${low} to ${high}`);
@@ -86,14 +86,14 @@ test('an LFO on the pitch at 500 Hz is FM: new tones at the note plus and minus 
 });
 test('level at 500 Hz is ring-like, and every quick knob changes its sound without breaking it', () => {
   const fast = { shape: 0, rate: RATE_500, times: 64, sync: false, depth: 1 }, am = held('glod', plain, [lfo('mix.level', fast)]), was = held('glod', plain, []); assert.ok(tone(am, 720) + tone(am, 719) + tone(am, 721) > 5 * (tone(was, 720) + tone(was, 719) + tone(was, 721)));
-  for (const type of ['glod', 'fold', 'poly']) for (const name of ['pitch', type === 'fold' ? 'tone' : 'cut', 'mix.pan']) for (const times of [1, 16, 128]) {
+  for (const type of ['glod', 'fold', 'poly', 'veck']) for (const name of ['pitch', type === 'fold' || type === 'veck' ? 'tone' : 'cut', 'mix.pan']) for (const times of [1, 16, 128]) {
     const bend = name === 'pitch' ? { low: -24, high: 24 } : {}, values = name === 'pitch' || name === 'mix.pan' ? {} : { [name]: .5 }, x = held(type, values, [lfo(name, { rate: 1, times, sync: false, ...bend })], 57, .3), y = held(type, values, [], 57, .3); let d = 0; for (let i = 0; i < x.length; i++) { assert.ok(Math.abs(x[i]) < 1.01, `${type} ${name} ×${times}: ${x[i]}`); d = Math.max(d, Math.abs(x[i] - y[i])); } assert.ok(d > .002, `${type} ${name} ×${times}`);
   }
 });
 test('an LFO that follows the note gives the same tone all over the keyboard, glide, chords and bend included', () => {
   const two = { shape: 0, rate: RATIOS.indexOf(2) / (RATIOS.length - 1), times: 64, sync: true, key: true, depth: .7, low: -24, high: 24 };
   for (const note of [45, 57, 69]) { const hz = 440 * 2 ** ((note - 69) / 12), x = held('glod', plain, [lfo('pitch', two)], note), at = k => Math.max(...[-2, -1, 0, 1, 2].map(d => tone(x, hz * k + d))); assert.ok(at(3) > .02 && at(3) > at(2.5) * 8 && at(3) > at(3.4) * 8, `${note}: ${at(3)}, beside it ${at(2.5)} ${at(3.4)}`); }
-  for (const type of ['glod', 'fold', 'poly']) { const e = make([type]); load(e, type, null); e.message({ t: 'lfos', track: 0, list: [lfo('pitch', two)] }); const l = e.tracks[0].lfos.get('pitch'); for (const note of [57, 69]) { e.message({ t: 'on', track: 0, note }); run(e, 1.5); assert.ok(Math.abs(l.hertz / (880 * 2 ** ((note - 69) / 12)) - 1) < .001, `${type} ${note}: ${l.hertz}`); e.message({ t: 'off', track: 0, note }); run(e, .1); } }
+  for (const type of ['glod', 'fold', 'poly', 'veck']) { const e = make([type]); load(e, type, null); e.message({ t: 'lfos', track: 0, list: [lfo('pitch', two)] }); const l = e.tracks[0].lfos.get('pitch'); for (const note of [57, 69]) { e.message({ t: 'on', track: 0, note }); run(e, 1.5); assert.ok(Math.abs(l.hertz / (880 * 2 ** ((note - 69) / 12)) - 1) < .001, `${type} ${note}: ${l.hertz}`); e.message({ t: 'off', track: 0, note }); run(e, .1); } }
   const e = make(['poly']); load(e, 'poly', null); e.message({ t: 'lfos', track: 0, list: [lfo('pitch', two)] }); for (const note of [64, 57, 72]) e.message({ t: 'on', track: 0, note }); run(e, .1); assert.ok(Math.abs(e.tracks[0].lfos.get('pitch').hertz - 440) < .01, 'the lowest of a chord');
 });
 test('drums and pads bend too, and are as before when the LFO goes', () => {

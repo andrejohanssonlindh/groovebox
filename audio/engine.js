@@ -5,6 +5,7 @@ import { Glod } from './instruments/glod.js';
 import { PADS, Sampler } from './instruments/sampler.js';
 import { Fold } from './instruments/fold.js';
 import { Poly } from './instruments/poly.js';
+import { Veck } from './instruments/veck.js';
 import { bendBy, DEPTH, nesting, parentOf, RATE, Wave } from './lfo.js';
 import { Limiter } from './limiter.js';
 import { CHUNK, Sequencer } from './sequencer.js';
@@ -18,7 +19,7 @@ import { TapeDelay } from './effects/delay.js';
 import { Performance } from './effects/performance.js';
 import { Reverb } from './effects/reverb.js';
 
-const INSTRUMENTS = { drums: Drums, glod: Glod, fold: Fold, poly: Poly, sampler: Sampler };
+const INSTRUMENTS = { drums: Drums, glod: Glod, fold: Fold, poly: Poly, sampler: Sampler, veck: Veck };
 const KICK = 0;
 const sat = x => x > 3 ? 1 : x < -3 ? -1 : x * (27 + x * x) / (27 + 9 * x * x);
 const MIX = ['level', 'pan', 'drive', 'duck', 'delay', 'reverb', 'glitch'];

@@ -14,7 +14,7 @@ import { drawSample } from './wave.js';
 
 const wide = matchMedia('(orientation: landscape) and (max-height: 500px)');
 const shown = { steps: true, hands: true, keys: false }; // keys: a sampler shows the chosen pad on keys instead of all the pads. // the same on every track, for as long as the app is open
-const START = { glod: 45, fold: 69, poly: 57 };
+const START = { glod: 45, fold: 69, poly: 57, veck: 57 };
 
 /* choose() is asked when another drum or pad is struck; it says no while a knob is held, so that the knob stays put.
    While chosen.at is set, the knobs are about one step, and a tap on another step moves them there: setKnobs(step). */
@@ -117,7 +117,7 @@ function makeKeys(i, { openSheet, played, chosen }) {
   const sent = new Map(), numberOf = n => sampler ? noteFor(chosen.sound, n - root()) : n, sound = n => { sent.set(n, numberOf(n)); box.noteOn(i, sent.get(n)); };
   const start = n => { if (chords.has(n)) return; const notes = notesFor(i, n); chords.set(n, notes); for (const x of notes) { const c = playing.get(x) || 0; playing.set(x, c + 1); if (!c) sound(x); } if (notes.length > 1) box.say(chordName(notes) || 'Chord', notes.map(noteName).join(' ')); };
   const stop = n => { for (const x of chords.get(n) || []) { const c = playing.get(x) - 1; if (c) playing.set(x, c); else { playing.delete(x); box.noteOff(i, sent.get(x) ?? x); sent.delete(x); } } chords.delete(n); };
-  let octave = type === 'fold' ? 4 : type === 'poly' ? 3 : 2, signature = '', latch = false, board = null, room = false, flat = false, pad = null; const latched = new Set(), down = new Set();
+  let octave = type === 'fold' ? 4 : type === 'poly' || type === 'veck' ? 3 : 2, signature = '', latch = false, board = null, room = false, flat = false, pad = null; const latched = new Set(), down = new Set();
   const light = () => { const s = box.live.playing && box.saved().audible(i) ? box.patternOf(i)?.steps[box.live.steps[i]] : null; board.light(new Set([...playing.keys(), ...(!s ? [] : sampler ? s.notes.filter(x => padOf(x.n) === chosen.sound).map(x => root() + pitchOf(x.n)) : s.notes.map(x => x.n))])); };
   const press = n => {
     if (latch && down.size === 0) { for (const m of latched) if (m !== n) stop(m); const again = latched.has(n); latched.clear(); if (again) { stop(n); light(); return; } }

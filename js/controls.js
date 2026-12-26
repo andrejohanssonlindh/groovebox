@@ -10,6 +10,7 @@ import { DUCK_FROM, duckTime, stayTime } from '../audio/effects/duck.js';
 import { chanceOf, GLITCHES, lastsOf, sizeOf } from '../audio/effects/glitch.js';
 import { thinRoom, waitTime } from '../audio/effects/reverb.js';
 import * as poly from '../audio/instruments/poly.js';
+import * as veck from '../audio/instruments/veck.js';
 import * as sampler from '../audio/instruments/sampler.js';
 import { DEEPEST, nesting, RATE, rootOf } from '../audio/lfo.js';
 import { KEYS } from './harmony.js';
@@ -98,13 +99,21 @@ const FOLD = {
   rate: knob('Rate', v => `${fold.lfoHz(v).toFixed(1)} Hz`), lfold: knob('To fold'), lbend: knob('To bend'), lpit: knob('To pitch'), gate: knob('Note length')
 };
 
+const VECK = {
+  fold: knob('Fold'), crease: knob('Crease', v => v < .02 ? 'Soft' : v > .98 ? 'Sharp' : percent(v)), lean: knob('Lean'), again: knob('Fold again', v => v < .01 ? 'Off' : percent(v)), tone: knob('Tone', hertz),
+  cont: knob('Contour', v => Math.abs(v) < .01 ? 'Off' : `${v < 0 ? 'Folds out' : 'Folds in'} ${percent(Math.abs(v))}`, -1, 1), fdec: knob('Contour time', v => seconds(veck.decayTime(v))),
+  wav: pick('Wave', ['Sine', 'Triangle', 'Slope', 'Hump']), pair: knob('Second wave', v => v < .01 ? 'Off' : percent(v)), beat: knob('Beating', v => { const f = veck.beatHz(v); return f === 0 ? 'None' : f < 1 ? `Every ${(1 / f).toFixed(1)} s` : `${f.toFixed(1)} Hz`; }), core: knob('Unfolded'), low: knob('Low sine'), air: knob('Air'),
+  atk: knob('Attack', v => seconds(veck.attackTime(v))), dec: knob('Decay', v => seconds(veck.decayTime(v))), sus: knob('Sustain'), rel: knob('Release', v => seconds(veck.decayTime(v) * .8)), glide: knob('Glide'),
+  rate: knob('Rate', v => `${veck.lfoHz(v).toFixed(veck.lfoHz(v) < 1 ? 2 : 1)} Hz`), lfold: knob('To fold'), llean: knob('To lean'), lpit: knob('To pitch'), apart: knob('Apart'), one: pick('Voices', ['Four', 'One']), gate: knob('Note length'), vol: knob('Volume')
+};
+
 /* A track's own way through the mix. In LFOs and in steps these go by the names here; on the track itself without the "mix." */
 export const MIX_CONTROLS = { 'mix.level': knob('Level'), 'mix.pan': knob('Pan', centre), 'mix.drive': knob('Drive'), 'mix.delay': knob('Echo'), 'mix.reverb': knob('Reverb'), 'mix.duck': knob('Duck', v => v < .02 ? 'Off' : `${percent(v)} down at each kick`), 'mix.glitch': knob('Glitch', v => v < .005 ? 'Off' : percent(v)) };
 for (const k in MIX_CONTROLS) MIX_CONTROLS[k].sound = 'Track';
 
-export const CONTROLS = { fold: FOLD, poly: POLY, glod: GLOD, drums: DRUMS, sampler: SAMPLER };
+export const CONTROLS = { fold: FOLD, poly: POLY, glod: GLOD, drums: DRUMS, sampler: SAMPLER, veck: VECK };
 /* What each kind of track is called, how many rows its steps have (none means notes on a keyboard), how many notes there are when each row has several, and how many notes fit in a step */
-export const TRACKS = { drums: { name: 'Drums', rows: SOUNDS.length, most: 8 }, glod: { name: 'Glöd', rows: 0, most: 3 }, fold: { name: 'Plåt', rows: 0, most: 1 }, poly: { name: 'Kör', rows: 0, most: 4 }, sampler: { name: 'Sampler', rows: sampler.PADS, notes: sampler.NOTES, most: 8 } };
+export const TRACKS = { drums: { name: 'Drums', rows: SOUNDS.length, most: 8 }, glod: { name: 'Glöd', rows: 0, most: 3 }, fold: { name: 'Plåt', rows: 0, most: 1 }, poly: { name: 'Kör', rows: 0, most: 4 }, sampler: { name: 'Sampler', rows: sampler.PADS, notes: sampler.NOTES, most: 8 }, veck: { name: 'Veck', rows: 0, most: 4 } };
 export const SOUND_KEYS = SOUNDS;
 /* What the readout calls a control, with its sound where the label alone is not enough */
 export const fullName = c => c.unit ? `${c.unit} ${c.label.toLowerCase()}` : c.sound ? `${c.sound} ${c.label.toLowerCase()}` : c.label;
@@ -115,7 +124,7 @@ export const groupOf = (type, sound) => type === 'drums' ? `${SOUND_KEYS[sound]}
 export const canLock = (type, name) => { const c = controlOf(type, name); return !!c && c.kind !== 'note' && !(type === 'drums' && name.startsWith('mix.')); };
 /* What an LFO can move: every knob, the pitch, which has no knob of its own, and the speed and reach of another LFO. The effects of the whole box go by the type 'box'. */
 const bend = sound => ({ ...knob('Pitch', v => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(Math.abs(v) < 9.95 ? 1 : 0)} st`, -24, 24), sound });
-const PITCH = { glod: { pitch: bend() }, fold: { pitch: bend() }, poly: { pitch: bend() }, drums: {}, sampler: {}, box: {} };
+const PITCH = { glod: { pitch: bend() }, fold: { pitch: bend() }, poly: { pitch: bend() }, veck: { pitch: bend() }, drums: {}, sampler: {}, box: {} };
 for (const s of SOUNDS) if (s !== 'clap') PITCH.drums[`${s}.pitch`] = bend(SOUND_NAMES[s]);
 for (let i = 1; i <= sampler.PADS; i++) PITCH.sampler[`pad${i}.pitch`] = bend(`Pad ${i}`);
 const LFO_SPEED = knob('Speed'), LFO_REACH = knob('Reach');
@@ -128,7 +137,7 @@ export const canWave = (type, name) => { const c = targetOf(type, name); return 
 export const canFollow = type => type !== 'box' && !TRACKS[type].rows;
 export const waveNames = type => [...Object.keys(PITCH[type]), ...Object.keys(type === 'box' ? EFFECTS : CONTROLS[type])].filter(k => canWave(type, k));
 /* The knobs that follow a wave so fast that it becomes a tone. All others are smoothed, and lose it above some 30 waves a second. */
-export const isQuick = (type, name) => type !== 'box' && (/(^|\.)pitch$/.test(name) || name === 'mix.level' || name === 'mix.pan' || name === { glod: 'cut', poly: 'cut', fold: 'tone' }[type] || (type === 'sampler' && name.endsWith('.tone')));
+export const isQuick = (type, name) => type !== 'box' && (/(^|\.)pitch$/.test(name) || name === 'mix.level' || name === 'mix.pan' || name === { glod: 'cut', poly: 'cut', fold: 'tone', veck: 'tone' }[type] || (type === 'sampler' && name.endsWith('.tone')));
 /* The knob that makes a single hit or note louder or softer */
 export const loudness = (type, sound) => TRACKS[type].rows ? `${groupOf(type, sound)}level` : 'vol';
 export const canMove = c => c.kind === 'knob' && c.label !== 'Note length';
