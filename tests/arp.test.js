@@ -30,12 +30,28 @@ for (const [way, want] of Object.entries({
 test('way: random stays among the notes and never repeats one at once', () => { const r = rig('poly', { way: 'random' }); r.hold(AM); r.run(200); const n = r.notes(); assert.ok(n.length >= 199); assert.ok(n.every((x, k) => AM.includes(x) && x !== n[k - 1])); assert.equal(new Set(n).size, 3); });
 test('way: all at once plays the chord, an octave higher each time', () => { const r = rig('poly', { way: 'chord', octaves: 2 }); r.hold(AM); r.run(2.9); assert.deepEqual(r.notes(), [...AM, ...AM.map(n => n + 12), ...AM]); });
 
-test('every speed is on the beat, starts afresh with each bar and ends its notes', () => {
+test('every speed is on the beat, runs on over the bar line and ends its notes', () => {
   ARP_SPEEDS.forEach((s, speed) => {
     const r = rig('poly', { speed }); r.e.message({ t: 'pattern', track: 0, slot: 0, pattern: chordAt(0, AM, 32, P.blank(2)) }); r.play(true); r.run(31.45);
-    const want = []; for (const bar of [0, 16]) for (let k = 0; k * s < 16 - 1e-6; k++) if (bar + k * s < 31.4) want.push(bar + k * s); const got = r.ons().map(x => x.at);
+    const want = []; for (let k = 0; k * s < 31.4; k++) want.push(k * s); const got = r.ons().map(x => x.at);
     assert.equal(got.length, want.length, ARP_TIMES[speed]); got.forEach((at, k) => assert.ok(Math.abs(at - want[k]) < .006, `${ARP_TIMES[speed]}: ${at} for ${want[k]}`)); r.play(false); assert.ok(silent(r.log));
   });
+});
+test('a note every three steps: the last one in the bar is as long as the others', () => {
+  const lengths = r => { const on = new Map(), out = []; for (const x of r.log) if (x.on !== undefined) on.set(x.on, x.at); else if (on.has(x.off)) { out.push(x.at - on.get(x.off)); on.delete(x.off); } return out; }, seq = (p, steps, more) => { const r = rig('poly', { speed: 5, ...more }); r.e.seq.tracks[0].gate = .95; r.e.message({ t: 'pattern', track: 0, slot: 0, pattern: p }); r.play(true); r.run(steps); return r; };
+  for (const p of [chordAt(0, AM, 16), chordAt(0, AM, 32, P.blank(2)), Array.from({ length: 16 }, (_, k) => k).reduce((q, k) => P.setChord(q, k, AM), P.blank())]) { // held, over two bars, and written in every step
+    const r = seq(p, 95); r.ons().forEach((x, k) => assert.ok(Math.abs(x.at - k * 3) < .01, `${x.at}`)); assert.equal(r.ons().length, 32); for (const l of lengths(r)) assert.ok(Math.abs(l - 2.85) < .02, `${l} long`);
+  }
+  const late = seq(chordAt(2, AM, 10), 12); assert.deepEqual(late.ons().map(x => Math.round(x.at)), [2, 5, 8, 11], 'counted from where the chord begins');
+  let p = chordAt(0, AM, 16, P.blank(2)); p = chordAt(16, [55, 59, 62], 16, p); assert.deepEqual(seq(p, 23).ons().map(x => [Math.round(x.at), x.on]).slice(5), [[15, 64], [16, 55], [19, 59], [22, 62]], 'another chord comes in on its step');
+});
+test('steps three apart: each is heard, also the first one of every round', () => {
+  let p = P.blank(); for (let k = 0; k < 16; k += 3) p = P.setChord(p, k, AM); for (const speed of [4, 5, 6]) { const r = rig('poly', { speed }); r.e.message({ t: 'pattern', track: 0, slot: 0, pattern: p }); r.play(true); r.run(47.5); const at = r.ons().map(x => Math.round(x.at)); for (let k = 0; k < 48; k++) if (k % 16 % 3 === 0 && (k % 16 === 0 || speed === 5)) assert.ok(at.includes(k), `${ARP_TIMES[speed]}: step ${k} in ${at}`); }
+});
+test('three steps apart by hand, on the nearest step, and changing the speed or pressing play under it', () => {
+  for (const [when, want] of [[4.3, [4.3, 7, 10]], [4.8, [4.8, 8, 11]]]) { const r = rig('poly', { speed: 5 }); r.play(true); r.run(when); r.hold(AM); r.run(7); r.ons().slice(0, 3).forEach((x, k) => assert.ok(Math.abs(x.at - want[k]) < .08, `${x.at} for ${want[k]}`)); }
+  const r = rig(); r.play(true); r.hold(AM); r.run(17.5); r.log.length = 0; r.set({ speed: 5 }); r.run(8); assert.deepEqual(r.ons().map(x => Math.round(x.at)), [19, 22, 25]);
+  const s = rig('poly', { speed: 5 }); s.run(1.3); s.hold(AM); s.run(4.4); const from = s.ons().length; s.play(true); s.run(7); s.ons().slice(from).forEach((x, k) => assert.ok(Math.abs(x.at - s.ons()[from].at - k * 3) < .02)); assert.equal(s.ons().length - from, 3);
 });
 test('steps swing and thirds stay even', () => {
   const at = speed => { const r = rig('poly', { speed }); r.e.message({ t: 'clock', swing: 1 }); r.e.message({ t: 'pattern', track: 0, slot: 0, pattern: chordAt(0, AM, 16) }); r.play(true); r.run(8.3); return r.ons().map(x => x.at); };

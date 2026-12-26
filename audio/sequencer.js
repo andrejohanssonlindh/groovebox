@@ -49,6 +49,12 @@ export class Sequencer {
   chance() { let x = this.seed; x ^= x << 13; x ^= x >>> 17; x ^= x << 5; this.seed = x; return (x >>> 0) / 4294967296; }
   place(t) { return ((this.heard() - t.origin) % t.length + t.length) % t.length; }
 
+  /* Do the notes of the step that plays go on for so many steps, in one long note or in step after step? */
+  reaches(i, steps) {
+    const t = this.tracks[i], p = t.pattern; if (!p) return false; const from = this.place(t), { notes } = p.steps[from]; if (t.overlap) for (let k = 0; k < notes.length; k++) if ((notes[k].l || 1) > steps) return true;
+    for (let k = 0; k <= steps + 1e-6; k++) if (!p.steps[(from + k) % t.length].notes.length) return false; return true;
+  }
+
   /* Step repeat: the clock runs on underneath while the last 4, 2 or 1 steps go round, or half a step.
      Letting go lands where the music would have been. */
   setRepeat(steps) { if (steps && !this.repeat) this.repeatFrom = this.step; this.repeat = this.playing && this.step >= 0 ? steps : 0; }

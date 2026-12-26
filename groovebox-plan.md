@@ -417,6 +417,7 @@ Song timeline, cloud sync, sharing between users, plugin formats, more than five
 | 2026-12-26 | A note lasts up to 16 bars. On the synths it goes on over the end of the variation into its start, up to a full lap, and notes in the way are replaced. The first time round, that part at the start is struck once |
 | 2026-12-26 | Choosing a note length that is longer than the variation makes the variation longer. What was there repeats, except the note itself |
 | 2026-12-26 | Beyond the first bar a step is called by its bar, as in "Bar 3, step 5" |
+| 2026-12-26 | The arp no longer begins afresh with each bar. A note every three steps counts from where the chord began and runs on over the bar line, so every note gets its full time. Another chord still comes in on its own step. The first step of a variation is always heard |
 
 ---
 

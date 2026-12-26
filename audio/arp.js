@@ -9,7 +9,7 @@ import { CHUNK } from './sequencer.js';
 export const ARPS = ['up', 'down', 'both', 'played', 'bass', 'outside', 'random', 'chord'];
 export const ARP_SPEEDS = [.5, 2 / 3, 1, 4 / 3, 2, 3, 4, 8]; // steps from note to note
 export const HAND = 1, STEPS = 2; // who holds a note
-const MOST = 32, OCTAVES = 4, LINE = MOST * OCTAVES, TOGETHER = 8, BAR = 16;
+const MOST = 32, OCTAVES = 4, LINE = MOST * OCTAVES, TOGETHER = 8, BAR = 16, NONE = -1e9;
 const GATHER = 12; // chunks to wait for the other notes of a chord played by hand, 4 ms, as they arrive one by one
 
 export class Arp {
@@ -18,13 +18,14 @@ export class Arp {
     this.note = new Int16Array(MOST); this.accent = new Float32Array(MOST); this.who = new Uint8Array(MOST); this.held = 0; // in the order they came
     this.line = new Int16Array(LINE); this.lineAccent = new Float32Array(LINE); this.length = 0;
     this.sounding = new Int16Array(TOGETHER); this.count = 0; this.left = 0; // and for how many more samples
-    this.running = false; this.wait = 0; this.byHand = false; this.idle = 99; this.turn = 0; this.low = -1; this.last = -1; this.skip = -1; this.origin = 0; this.spot = -1;
+    this.running = false; this.wait = 0; this.byHand = false; this.idle = 99; this.turn = 0; this.low = -1; this.last = -1; this.skip = NONE; this.origin = 0; this.spot = NONE; this.clock = 0;
   }
 
   /* On a sampler it is about one pad, so that a beat on the others stays as it is */
   takes(note) { return this.on && (!this.sampler || padOf(note) === this.pad); }
   set(engine, i, { on, way, speed, octaves, pad = -1 }) {
-    const was = this.on, before = this.pad; this.way = Math.max(0, ARPS.indexOf(way)); this.speed = ARP_SPEEDS[speed] || 1; this.octaves = Math.max(1, Math.min(OCTAVES, octaves | 0));
+    const was = this.on, before = this.pad, speed0 = this.speed; this.way = Math.max(0, ARPS.indexOf(way)); this.speed = ARP_SPEEDS[speed] || 1; this.octaves = Math.max(1, Math.min(OCTAVES, octaves | 0));
+    if (this.running && this.speed !== speed0) { if (engine.seq.playing) this.origin = this.fits() ? 0 : Math.floor(engine.now() / BAR) * BAR; this.spot = this.spotAt(this.place(engine)); this.skip = NONE; }
     if (was === !!on && before === pad) return;
     this.quiet(engine, i); this.running = false; this.wait = 0; this.idle = 99;
     for (let k = 0; k < this.held; k++) { // held notes change hands
@@ -53,20 +54,26 @@ export class Arp {
 
   lowest() { let low = 1e4; for (let k = 0; k < this.held; k++) if (this.takes(this.note[k])) low = Math.min(low, this.height(this.note[k])); return low; }
 
-  // Time. Each bar is divided afresh, so that a speed that does not fit in one still begins with it.
+  // Time. A speed that fits in a bar follows the beat. One that does not counts from where the arp began, over the bar lines, so that every note gets its full time.
+  fits() { return Math.abs(BAR / this.speed - Math.round(BAR / this.speed)) < 1e-6; }
   place(engine) {
     const q = engine.seq; if (!q.playing || q.step < 0) return engine.position - this.origin;
-    return Number.isInteger(this.speed * 2) ? engine.now() : q.straight(); // swing is for steps; thirds stay even
+    return (Number.isInteger(this.speed * 2) ? engine.now() : q.straight()) - this.origin; // swing is for steps; thirds stay even
   }
-  spotAt(at) { const bar = Math.floor(at / BAR + 1e-7); return bar * 1000 + Math.floor((at - bar * BAR) / this.speed + 1e-6); }
+  spotAt(at) { return Math.floor(at / this.speed + 1e-6); }
+  clockOf(engine) { return engine.seq.playing ? engine.seq.runs : 0; }
 
-  /* The first note sounds at once, except when the same chord comes again in the next step, which goes on at its speed. By hand, one that is played a little early stands for the note that would come next. */
+  /* The first note sounds at once, except when the same chord comes again in the next step, which goes on at its speed. By hand, one that is
+     played a little early stands for the note that would come next. */
   start(engine, i) {
-    const q = engine.seq; if (!q.playing) this.origin = engine.position;
-    this.running = true; this.wait = 0; this.skip = -1; if (this.idle > 1) this.turn = 0;
-    const at = this.place(engine), spot = this.spotAt(at); if (!this.byHand && this.idle <= 1 && spot === this.spot && this.lowest() === this.low) return; this.spot = spot;
-    const bar = Math.floor(spot / 1000), from = spot % 1000 * this.speed, to = Math.min(BAR, from + this.speed), left = bar * BAR + to - at;
-    if (this.byHand && left < (to - from) / 2) this.skip = to >= BAR - 1e-6 ? (bar + 1) * 1000 : spot + 1;
+    const q = engine.seq, clock = this.clockOf(engine); this.running = true; this.wait = 0;
+    if (!this.byHand && this.idle <= 1 && this.clock === clock && this.lowest() === this.low) {
+      const at = this.place(engine), spot = this.spotAt(at); // the first step of a variation is always heard: it only waits for a note that will come while it is held
+      if (spot === this.spot && (q.place(q.tracks[i]) || q.reaches(i, (spot + 1) * this.speed - at))) return;
+    }
+    this.clock = clock; this.origin = !q.playing ? engine.position : this.fits() ? 0 : Math.round(engine.now()); this.skip = NONE; if (this.idle > 1) this.turn = 0;
+    const at = this.place(engine), spot = this.spot = this.spotAt(at);
+    if (this.byHand && (spot + 1) * this.speed - at < this.speed / 2) this.skip = spot + 1;
     this.step(engine, i);
   }
   /* Once for every chunk, after the sequencer. steps: how long a chunk lasts, in steps */
@@ -75,8 +82,9 @@ export class Arp {
     if (!this.on) return;
     if (!this.any()) { this.running = false; this.wait = 0; this.idle += steps; return; }
     if (!this.running) { if (this.wait && --this.wait) return; this.start(engine, i); this.idle = 0; return; }
-    this.idle = 0; const spot = this.spotAt(this.place(engine)); if (spot === this.spot) return;
-    this.spot = spot; if (spot === this.skip) this.skip = -1; else { this.skip = -1; this.step(engine, i); }
+    this.idle = 0; const clock = this.clockOf(engine); if (clock !== this.clock) { this.clock = clock; this.origin = clock ? 0 : engine.position; this.spot = this.skip = NONE; } // the music was started under it
+    const spot = this.spotAt(this.place(engine)); if (spot === this.spot) return;
+    this.spot = spot; const skipped = spot === this.skip; this.skip = NONE; if (!skipped) this.step(engine, i);
   }
 
   /* The same note so many octaves up, or -1 where there is none */
