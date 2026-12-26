@@ -2,6 +2,7 @@
 import * as box from '../box.js';
 import { noteName, rowName, TRACKS } from '../controls.js';
 import { chordName } from '../harmony.js';
+import { padFrom } from '../midi.js';
 import * as P from '../patterns.js';
 import { buzz, h, icon, pressed } from './dom.js';
 import { noteFor, padOf, pitchOf, REACH } from '../../audio/instruments/sampler.js';
@@ -21,7 +22,8 @@ const START = { glod: 45, fold: 69, poly: 57, veck: 57 };
 export function makeSurface(i, chosen, openSheet, edit, choose, setKnobs) {
   const { type } = box.track(i), grid = TRACKS[type].rows > 0, sampler = type === 'sampler', variations = makeVariations(i, edit); let page = 0, last = null;
   const pattern = () => box.patternOf(i), bars = () => pattern()?.bars || 1;
-  const hands = (sampler ? makeBoth : grid ? makePads : makeKeys)(i, { openSheet, strike(n) { if (sampler) last = [n]; if (n !== chosen.sound) { const was = chosen.sound; chosen.sound = n; if (choose()) showSteps(); else chosen.sound = was; } return chosen.sound; }, played(notes) { last = notes; }, chosen });
+  const strike = n => { if (sampler) last = [n]; if (n !== chosen.sound) { const was = chosen.sound; chosen.sound = n; if (choose()) showSteps(); else chosen.sound = was; } return chosen.sound; };
+  const hands = (sampler ? makeBoth : grid ? makePads : makeKeys)(i, { openSheet, strike, played(notes) { last = notes; }, chosen });
 
   // Steps: tap to write or erase, drag to paint, hold for length, accent, chance and repeat
   const cells = Array.from({ length: 16 }, (_, c) => h('button', { class: `step${c % 4 === 0 ? ' beat' : ''}`, type: 'button', data: { col: c } }, h('b'), h('em'))), steps = h('div', { class: 'stepgrid', role: 'group', 'aria-label': 'Steps' }, cells);
@@ -71,10 +73,17 @@ export function makeSurface(i, chosen, openSheet, edit, choose, setKnobs) {
   const showBin = () => { bin.hidden = !box.canRemove(i); bin.setAttribute('aria-label', `Remove variation ${P.LETTERS[box.slotOf(i)]}`); };
   const show = () => { variations.show(); showBin(); showSteps(); hands.show(); };
   arrange();
-  return {
+  /* A note from other gear counts as played here: the steps take it, and pads and keys mean what they show */
+  const take = (n, held) => {
+    if (!grid) { last = [...new Set([...held, n])].slice(-TRACKS[type].most); return n; }
+    if (sampler && shown.keys) { last = [noteFor(chosen.sound, n - box.rootOf(i, chosen.sound))]; return last[0]; }
+    const pad = padFrom(type, n, box.track(i).midi?.way); strike(pad); hands.show(); return pad;
+  };
+  return { take,
     el, quiet: hands.quiet, show: arrange,
     update(what) {
       if (what === 'step') { variations.places(); showSteps(); hands.light(); }
+      else if (what === 'hands') hands.light();
       else if (['slot', 'variation', 'jump', 'pads', 'patch'].includes(what)) show();
       else if (what === 'clock' || what === 'mix') hands.changed?.();
     }
@@ -95,7 +104,7 @@ function makePads(i, { openSheet, strike, chosen }) {
     return pad;
   });
   const mark = () => pads.forEach((p, n) => pressed(p, n === chosen.sound));
-  const light = () => { const now = box.live.playing && box.saved().audible(i) ? box.patternOf(i)?.steps[box.live.steps[i]] : null; pads.forEach((p, n) => p.classList.toggle('sounding', !!now?.notes.some(x => padOf(x.n) === n))); };
+  const light = () => { const mine = box.hands.get(box.track(i).id), now = box.live.playing && box.saved().audible(i) ? box.patternOf(i)?.steps[box.live.steps[i]] : null; pads.forEach((p, n) => p.classList.toggle('sounding', !!now?.notes.some(x => padOf(x.n) === n) || !!mine?.has(n))); };
   const show = () => { const p = box.patternOf(i); pads.forEach((pad, n) => {
     const on = !sampler || box.track(i).samples[n]; pad.name_.textContent = on ? rowName(box.track(i), n) : '+'; pad.classList.toggle('empty', !on); if (!on) pad.setAttribute('aria-label', `Fill pad ${n + 1}`); else pad.removeAttribute('aria-label');
     pad.dots.forEach((d, s) => { let has = false; for (let k = s; p && k < p.steps.length; k += 16) if (p.steps[k].notes.some(x => padOf(x.n) === n)) has = true; d.classList.toggle('on', has); });
@@ -120,7 +129,7 @@ function makeKeys(i, { openSheet, played, chosen }) {
   const start = n => { if (chords.has(n)) return; const notes = notesOf(n); chords.set(n, notes); for (const x of notes) { const c = playing.get(x) || 0; playing.set(x, c + 1); if (!c) sound(x, notes.length > 1); } if (notes.length > 1) box.say(chordName(notes) || 'Chord', notes.map(noteName).join(' ')); };
   const stop = n => { for (const x of chords.get(n) || []) { const c = playing.get(x) - 1; if (c) playing.set(x, c); else { playing.delete(x); box.noteOff(i, sent.get(x) ?? x); sent.delete(x); } } chords.delete(n); };
   let octave = type === 'fold' ? 4 : type === 'poly' || type === 'veck' ? 3 : 2, signature = '', latch = false, board = null, room = false, flat = false, pad = null; const latched = new Set(), down = new Set();
-  const light = () => { const s = box.live.playing && box.saved().audible(i) ? box.patternOf(i)?.steps[box.live.steps[i]] : null; board.light(new Set([...playing.keys(), ...(!s ? [] : sampler ? s.notes.filter(x => padOf(x.n) === chosen.sound).map(x => root() + pitchOf(x.n)) : s.notes.map(x => x.n))])); };
+  const light = () => { const s = box.live.playing && box.saved().audible(i) ? box.patternOf(i)?.steps[box.live.steps[i]] : null; board.light(new Set([...playing.keys(), ...[...box.hands.get(box.track(i).id) || []].map(n => sampler ? root() + pitchOf(n) : n), ...(!s ? [] : sampler ? s.notes.filter(x => padOf(x.n) === chosen.sound).map(x => root() + pitchOf(x.n)) : s.notes.map(x => x.n))])); };
   const press = n => {
     if (latch && down.size === 0) { for (const m of latched) if (m !== n) stop(m); const again = latched.has(n); latched.clear(); if (again) { stop(n); light(); return; } }
     down.add(n); start(n); played([...playing.keys()].slice(-TRACKS[type].most).map(numberOf)); light();

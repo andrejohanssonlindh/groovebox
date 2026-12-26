@@ -6,8 +6,10 @@ import { PADS, Sampler } from './instruments/sampler.js';
 import { Fold } from './instruments/fold.js';
 import { Poly } from './instruments/poly.js';
 import { Veck } from './instruments/veck.js';
+import { Follower } from './follow.js';
 import { bendBy, DEPTH, nesting, parentOf, RATE, Wave } from './lfo.js';
 import { Limiter } from './limiter.js';
+import { MidiOut, Route } from './midi-out.js';
 import { CHUNK, Sequencer } from './sequencer.js';
 import { Recorder } from './recorder.js';
 import { StressRig } from './stress-rig.js';
@@ -52,7 +54,7 @@ class Track extends Knobs {
     // What the mix is told, and the same values gliding after it, once for the track or once for each of its sounds
     this.mix = { level: .8, pan: .5, drive: 0, duck: 0, delay: 0, reverb: 0, glitch: 0 }; this.peak = 0; this.own = new OwnEffects(sampleRate);
     this.strips = Array.from({ length: this.instrument.pipes?.length || 1 }, () => ({ now: { ...this.mix }, warm: 0, warmR: 0, left: new Shaper(), right: new Shaper() }));
-    this.groups = GROUPS[type] || null; this.quick = { level: null, pan: null };
+    this.route = new Route(type); this.groups = GROUPS[type] || null; this.quick = { level: null, pan: null };
   }
   /* Some knobs can be moved at every single sample, fast enough to be heard as a tone: pitch, filter, level and pan. Says where to put
      the values: { at, key, as }, as being 'pitch' for a factor on the speed, a number for a factor of so many octaves, or null for the values as they are. */
@@ -86,17 +88,18 @@ export class Engine {
     this.clickLevel = 0; this.clickPhase = 0; this.clickHz = 0;
     this.onevent = () => {};
     this.recorder = new Recorder(sampleRate); this.offset = 0;
+    this.time = 0; this.midi = new MidiOut(); this.follower = new Follower(); this.ownBpm = 104; this.toldBpm = 104; this.shownBpm = 0; // time: of the block being made, in seconds
     this.place = { t: 'step', rev: 0, playing: false, step: -1, slots: types.map(() => 0), queued: types.map(() => -1), scene: -1, steps: types.map(() => 0), borrowed: types.map(() => false) };
-    this.event = { t: 'recorded', rev: 0, kind: '', track: 0, slot: 0, note: 0, step: 0, length: 0 };
+    this.event = { t: 'recorded', rev: 0, kind: '', track: 0, slot: 0, note: 0, step: 0, length: 0, accent: 0 };
     this.seq = new Sequencer(sampleRate, types.length, {
       noteOn: (i, note, accent) => this.strike(i, note, accent),
       lock: (i, step, note) => this.lock(i, step, note),
-      noteOff: (i, note) => this.tracks[i].instrument.noteOff(note),
+      noteOff: (i, note) => this.lift(i, note),
       step: () => this.reportStep(),
       scene: index => this.onevent({ t: 'scene', index, rev: this.rev }),
       bar: () => this.recorder.markBar(this.offset),
       click: first => { this.clickLevel = .25; this.clickPhase = 0; this.clickHz = first ? 1900 : 1300; },
-      recorded: (kind, track, slot, note, step, length) => { Object.assign(this.event, { kind, track, slot, note, step, length }); this.onevent(this.event); }
+      recorded: (kind, track, slot, note, step, length, accent) => { Object.assign(this.event, { kind, track, slot, note, step, length, accent }); this.onevent(this.event); }
     });
     this.seq.tracks.forEach((t, k) => { t.overlap = types[k] === 'sampler'; });
   }
@@ -115,11 +118,11 @@ export class Engine {
     this.seq.arrange(from);
     this.tracks = list.map((x, k) => from[k] < 0 ? new Track(x.type, this.sr, x.id, this.designed) : old[from[k]]);
     this.tracks.forEach((t, k) => { this.seq.tracks[k].overlap = t.type === 'sampler'; });
-    for (const t of old) if (!this.tracks.includes(t)) { this.setLfos(t, []); this.leaving.push(t); }
+    for (const t of old) if (!this.tracks.includes(t)) { this.midi.allOff(t.route, this.moment()); this.setLfos(t, []); this.leaving.push(t); }
     const p = this.place; this.rev = rev; p.slots = list.map(() => 0); p.queued = list.map(() => -1); p.steps = list.map(() => 0); p.borrowed = list.map(() => false);
     this.setTempo(); this.forgetSamples(); this.reportStep();
   }
-  setTempo() { this.delay.setTempo(this.seq.bpm); for (const t of this.tracks) { t.instrument.setTempo?.(this.seq.bpm); t.own.setTempo(this.seq.bpm); } }
+  setTempo() { this.toldBpm = this.seq.bpm; this.delay.setTempo(this.seq.bpm); for (const t of this.tracks) { t.instrument.setTempo?.(this.seq.bpm); t.own.setTempo(this.seq.bpm); } }
   forgetSamples() { for (const id of this.samples.keys()) if (!this.tracks.some(t => t.samples.includes(id))) this.samples.delete(id); }
 
   message(m) {
@@ -127,8 +130,8 @@ export class Engine {
     if (!track && m.track !== undefined) return;
     switch (m.t) {
       case 'tracks': this.setTracks(m.list, m.rev); break;
-      case 'on': this.lock(i, null, m.note); this.strike(i, m.note, m.accent || 0); q.pressed(i, m.note); break;
-      case 'off': track.instrument.noteOff(m.note); q.lifted(i, m.note); break;
+      case 'on': this.lock(i, null, m.note); this.strike(i, m.note, m.accent || 0, 1); q.pressed(i, m.note, m.accent || 0); break;
+      case 'off': this.lift(i, m.note, 1); q.lifted(i, m.note); break;
       case 'set': this.setPatch(track, m.name, m.value); break;
       case 'patch': for (const k in m.values) this.setPatch(track, k, m.values[k]); break;
       case 'try': for (const n of m.notes) { this.lock(i, m.step, n); this.strike(i, n, m.accent || 0); } break; // one step, heard while the music stands still
@@ -154,8 +157,12 @@ export class Engine {
       case 'borrow': q.borrow(i, m.slot); break;
       case 'giveback': q.giveBack(i); break;
       case 'mute': q.mute(i, m.on); break;
-      case 'clock': for (const k of ['bpm', 'swing', 'when', 'click', 'recording']) if (k in m) q[k] = m[k]; this.setTempo(); if (Number.isFinite(m.age)) this.age = m.age; break;
-      case 'play': if (m.on) { this.recorder.clearBars(); q.play(); } else { q.stop(); this.allNotesOff(); } break;
+      case 'clock': for (const k of ['swing', 'when', 'click', 'recording']) if (k in m) q[k] = m[k]; if ('bpm' in m) { this.ownBpm = m.bpm; if (!this.follower.settled) q.bpm = m.bpm; }
+        if ('sync' in m) this.setSync(m.sync); this.setTempo(); if (Number.isFinite(m.age)) this.age = m.age; break;
+      case 'play': if (m.on) this.play(); else { q.stop(); this.allNotesOff(); } break;
+      case 'route': this.midi.route(track.route, m, this.moment()); if (!m.here) track.instrument.allNotesOff(); break;
+      case 'tick': { if (!this.follower.on) break; const from = this.follower.tick(m.at, q.bpm); if (from >= 0) this.begin(from); break; }
+      case 'other': this.other(m.does, m.step); break;
       case 'panic': this.allNotesOff(); break;
       case 'stress': // a count starts or changes the test, null ends it
         if (m.count === null) this.rig = null;
@@ -164,11 +171,37 @@ export class Engine {
     }
   }
 
-  strike(i, note, accent) {
+  moment() { return this.time + this.offset / this.sr; }
+  /* Another box leads, follows, or neither: 'lead', 'follow' or 'own' */
+  setSync(sync) {
+    const f = this.follower, on = sync === 'follow'; this.midi.setLead(sync === 'lead', this.seq.playing, this.moment());
+    if (on !== f.on) { f.on = on; f.forget(); this.seq.nudge = 1; if (!on) { this.seq.bpm = this.ownBpm; this.tellTempo(0); } }
+  }
+  tellTempo(bpm) { this.shownBpm = bpm; this.onevent({ t: 'tempo', bpm }); }
+  begin(step) { this.recorder.clearBars(); this.seq.begin(step); }
+  /* Pressed here while another box is running, it joins in where that one is */
+  play() {
+    const f = this.follower; if (this.seq.playing) return; if (!f.settled) { this.begin(0); return; }
+    if (f.rolling) this.begin(Math.max(0, Math.round(f.place(this.time)))); else { f.base = 0; f.base = f.place(this.time) * 6; this.begin(0); }
+  }
+  /* The other box was started, goes on, or stopped */
+  other(does, step) {
+    const f = this.follower; if (!f.on) return;
+    if (does === 'start') f.armed = 0; else if (does === 'continue') f.armed = step ?? f.stopped ?? 0; else { f.stopped = f.gone ? 0 : Math.max(0, Math.round(f.place(this.time))); f.rolling = false; f.armed = -1; }
+  }
+  follow() {
+    const f = this.follower, q = this.seq; if (!f.on) return; if (f.lost(this.time)) { q.nudge = 1; this.tellTempo(0); return; } // the music goes on by itself
+    if (f.gone) return;
+    if (f.settled) { q.bpm = f.bpm; if (Math.abs(q.bpm / this.toldBpm - 1) > .004) this.setTempo(); if (Math.abs(q.bpm - this.shownBpm) > .15) this.tellTempo(Math.round(q.bpm * 10) / 10); }
+    if (q.playing && q.step >= 0) q.nudge = 1 + Math.max(-.2, Math.min(.2, (f.place(this.time) - q.straight()) * .25));
+  }
+
+  lift(i, note, hand = 0) { const t = this.tracks[i]; t.instrument.noteOff(note); if (t.route.count) this.midi.noteOff(t.route, note, this.moment(), hand); }
+  strike(i, note, accent, hand = 0) {
     if (this.tracks[i].type === 'drums' && note === KICK) { this.ducker.drum(); for (const t of this.tracks) t.own.duck?.drum(); }
     const t = this.tracks[i];
     for (let k = 0; k < t.waves.length; k++) { const l = t.waves[k]; if (l.again && belongs(l.to, t.groupOf(note))) { l.restart(this.now()); this.wave(t, l, true); } }
-    t.instrument.noteOn(note, accent);
+    if (t.route.channel) this.midi.noteOn(t.route, note, accent, this.moment(), hand); if (t.route.here) t.instrument.noteOn(note, accent);
   }
 
   /* The knobs a step has of its own hold from its note until the next one of the same drum, pad or synth. A tied step has no note and adds to what is there. */
@@ -229,7 +262,7 @@ export class Engine {
     else if (name === 'drop') this.dropping = off ? 0 : 1;
   }
 
-  allNotesOff() { this.tryout.stop(); for (const t of this.tracks) t.instrument.allNotesOff(); }
+  allNotesOff() { this.tryout.stop(); for (const t of this.tracks) { t.instrument.allNotesOff(); this.midi.allOff(t.route, this.moment()); } }
 
   setPatch(track, name, value) {
     if (!Number.isFinite(value)) return;
@@ -267,18 +300,19 @@ export class Engine {
   }
 
   render(left, right, n) {
-    left.fill(0); right.fill(0);
+    left.fill(0); right.fill(0); this.follow();
     if (this.rig) this.rig.render(left, right, n);
     else this.renderTracks(left, right, n);
     this.limiter.process(left, right, n);
     if (!this.rig) this.recorder.write(left, right, n);
     if (this.hush || this.hushS > .001) for (let i = 0; i < n; i++) { this.hushS += (this.hush - this.hushS) * .002; left[i] *= 1 - this.hushS; right[i] *= 1 - this.hushS; } // quiet for the microphone, while everything runs on
+    this.time += n / this.sr; this.offset = 0;
   }
 
   renderTracks(left, right, n) {
     const { mixL, mixR, plainL, plainR, echoL, echoR, roomL, roomR, cutL, cutR } = this;
     for (let from = 0, c = 0; from < n; from += CHUNK, c++) {
-      this.offset = from; this.seq.advance(CHUNK); this.position = this.seq.playing ? this.now() : this.position + CHUNK * this.seq.bpm / (15 * this.sr);
+      this.offset = from; this.seq.advance(CHUNK); this.midi.run(this.seq, this.moment(), CHUNK / this.sr); this.position = this.seq.playing ? this.now() : this.position + CHUNK * this.seq.bpm / (15 * this.sr);
       mixL.fill(0); mixR.fill(0); plainL.fill(0); plainR.fill(0); echoL.fill(0); echoR.fill(0); roomL.fill(0); roomR.fill(0); cutL.fill(0); cutR.fill(0);
       if (this.seq.step !== this.beat) { this.beat = this.seq.step; if (this.seq.playing) { this.ducker.beat(this.beat); for (const t of this.tracks) t.own.duck?.beat(this.beat); } }
       this.ducker.run();

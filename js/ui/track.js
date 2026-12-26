@@ -30,7 +30,7 @@ export function makeTrackPage(i, openSheet, go) {
   const stillThere = () => { if (chosen.at && (chosen.at.slot !== box.slotOf(i) || !box.hitsAt(i, chosen.at).length)) setKnobs(null); };
   const showHead = () => { const t = box.track(i); patch.textContent = type === 'sampler' ? 'Your own sounds ▾' : `${t.patchName} ▾`; pressed(mute, t.muted); mute.textContent = t.solo ? 'Solo' : t.muted ? 'Muted' : 'Mute'; mute.classList.toggle('solo', t.solo); };
   return {
-    el, hide() { surface.quiet(); setKnobs(null); }, back() { const on = !!chosen.at; setKnobs(null); return on; }, wave: panel.wave, show() { showHead(); panel.show(); surface.show(); },
+    el, take: surface.take, hide() { surface.quiet(); setKnobs(null); }, back() { const on = !!chosen.at; setKnobs(null); return on; }, wave: panel.wave, show() { showHead(); panel.show(); surface.show(); },
     update(what) { if (what !== 'step') stillThere(); if (what === 'patch' || what === 'mix') showHead(); panel.update(what); surface.update(what); }
   };
 }

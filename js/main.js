@@ -6,6 +6,7 @@ import { backup, download, fileName, readBackup, wav } from './files.js';
 import { addSample, loadSamples, sampleOf } from './samples.js';
 import { loadSaved, startSaving } from './saving.js';
 import { look, setLook, startLook } from './look.js';
+import { midi, onMidi, playOn, resumeMidi } from './midi.js';
 import { newProject } from './patches.js';
 import { cleanWave } from './waves.js';
 import { Store } from './store.js';
@@ -14,6 +15,7 @@ import { buzz, choices, h, icon, pressed, tapOrHold } from './ui/dom.js';
 import { addSheet } from './ui/add.js';
 import { makeJam } from './ui/jam.js';
 import { keyName, keySheet } from './ui/key.js';
+import { midiSheet } from './ui/midi-sheet.js';
 import { makeSlider } from './ui/slider.js';
 import { makeMix } from './ui/mix.js';
 import { designer } from './ui/designer.js';
@@ -61,7 +63,7 @@ picker.onchange = async () => {
   box.openProject(read.project, read.userPatches, read.waves); closeSheet(); box.say(kept.includes(false) ? 'Opened, but not all sounds could be saved' : 'Opened', 'Undo brings the old jam back');
 };
 
-const setTempo = v => { v = Math.round(Math.max(40, Math.min(220, v))); if (v !== store.project.bpm) box.setClock({ bpm: v }); box.say('Tempo', `${v} bpm`); };
+const setTempo = v => { if (live.tempo) return box.say(`${live.tempo.toFixed(1)} bpm`, 'Set by your other gear'); v = Math.round(Math.max(40, Math.min(220, v))); if (v !== store.project.bpm) box.setClock({ bpm: v }); box.say('Tempo', `${v} bpm`); };
 
 // Readout: over the right half of the top row, for as long as there is something to say
 let sayUntil = 0;
@@ -84,7 +86,7 @@ function showPlaces() {
 function showPage() {
   const page = makers[place] ? place : store.project.tracks[place].id; shownId = page;
   current?.hide?.(); current = made[page] ||= (makers[place] || (() => makeTrackPage(place, openSheet, go)))();
-  $('stage').replaceChildren(current.el); $('box').className = makers[place] ? '' : `one hue${store.project.tracks[place].colour}`; current.show();
+  $('stage').replaceChildren(current.el); $('box').className = makers[place] ? '' : `one hue${store.project.tracks[place].colour}`; current.show(); playOn(makers[place] ? Math.max(0, ids.indexOf(playedId)) : place, current.take); if (!makers[place]) playedId = page;
   for (const id in wholes) wholes[id].setAttribute('aria-current', id === place ? 'page' : 'false');
   for (const b of chips) { const on = b.place === place; b.setAttribute('aria-current', on ? 'page' : 'false'); if (on) b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
 }
@@ -94,7 +96,7 @@ function showTracks() {
   if (!makers[place]) { const at = store.project.tracks.findIndex(t => t.id === shownId); if (at >= 0) place = at; else if (!store.project.tracks[place] || !swapped()) place = 'jam'; }
   ids = store.project.tracks.map(t => t.id); showPage();
 }
-let ids = store.project.tracks.map(t => t.id);
+let ids = store.project.tracks.map(t => t.id), playedId = null; // the track that keys on other gear play while Jam or Mix is open
 const swapped = () => ids.length === store.project.tracks.length && ids[place] === shownId; // another instrument in the same place
 addEventListener('resize', () => current?.show());
 
@@ -118,6 +120,7 @@ function menuSheet() {
   const swing = makeSlider({ label: 'Swing', read: v => `${Math.round(v * 100)}%`, get: () => p().swing, set: v => box.setClock({ swing: v }), reset: () => 0, say: box.say });
   const when = choices('When a variation takes over', [['now', 'Now'], ['beat', 'Next beat'], ['bar', 'Next bar'], ['end', 'Pattern end']], v => box.setClock({ when: v }));
   const click = h('button', { type: 'button', onclick: () => box.setClock({ click: !p().click }) }, 'Metronome'), key = b('', () => openSheet(keySheet()));
+  const gear = b('', () => openSheet(midiSheet()));
   const looks = choices('Look', [['auto', 'Like the phone'], ['light', 'Light'], ['dark', 'Dark']], v => { setLook(v); looks.show(v); });
   const line = h('p', { class: 'small', role: 'status' }), update = h('p', { hidden: !waiting }, 'A new version is ready. It takes over the next time you open Härd.');
   const el = h('div', { class: 'tools' }, update,
@@ -125,11 +128,12 @@ function menuSheet() {
     swing, h('div', { class: 'toolgrid two' }, click, key), h('h3', {}, 'Variations and scenes take over on'), when,
     h('h2', {}, 'Save what you just played'), h('div', { class: 'toolgrid' }, [1, 2, 4, 8, 16].map(n => b(n > 1 ? `Last ${n} bars` : 'Last bar', () => capture(n))), b('Last 4 minutes', () => capture())),
     h('h2', {}, 'Make a sound of your own'), h('button', { type: 'button', onclick: () => openSheet(designer(openSheet)) }, 'Wave designer'),
+    h('h2', {}, 'Other gear'), gear,
     h('h2', {}, 'Jam'), h('div', { class: 'toolgrid' }, b('New', close(() => { box.newJam(); box.say('New jam', 'Undo brings the old one back'); })), b('Example', close(() => { box.newJam(true); box.say('Example jam', 'Undo brings yours back'); })),
       b('Back up', () => { download(backup(store, sampleOf), fileName('backup', 'hard')).then(ok => box.say(ok ? 'Saved to Downloads' : 'Not saved', 'Backup')); }), b('Open a backup', () => picker.click()),
       b('Stress test', close(() => { box.play(false); $('box').hidden = true; openStress(version); })), installer ? b('Install', install) : null),
     h('h2', {}, 'Look'), looks, line);
-  const show = () => { bpm.querySelector('span').textContent = `${p().bpm} bpm`; bpm.show(); swing.show(); when.show(p().when); pressed(click, p().click); key.textContent = `Key: ${keyName()}`; looks.show(look()); line.textContent = `${offlineText}. Version ${version}.`; };
+  const show = () => { bpm.querySelector('span').textContent = live.tempo ? `${live.tempo.toFixed(1)} bpm, from your gear` : `${p().bpm} bpm`; bpm.show(); swing.show(); when.show(p().when); pressed(click, p().click); key.textContent = `Key: ${keyName()}`; looks.show(look()); gear.textContent = `MIDI: ${midi.state !== 'on' ? 'off' : midi.inputs.length || midi.outputs.length ? 'connected' : 'on, nothing connected'}`; line.textContent = `${offlineText}. Version ${version}.`; };
   show(); return { el, show };
 }
 $('menu').onclick = () => openSheet(menuSheet());
@@ -148,7 +152,7 @@ box.watch(what => {
   if (what === 'mix') showMutes();
   if (what === 'tracks' || what === 'project') showTracks();
   if (what === 'project' || what === 'patches') sheet?.show?.();
-  if (what === 'clock' || what === 'variation' || what === 'slot' || what === 'lfos' || what === 'waves') sheet?.show?.();
+  if (what === 'clock' || what === 'variation' || what === 'slot' || what === 'lfos' || what === 'waves' || what === 'tempo') sheet?.show?.();
   current?.update(what);
 });
 const animate = now => {
@@ -215,5 +219,6 @@ addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e
 addEventListener('appinstalled', () => { installer = null; $('install').hidden = true; });
 $('install').onclick = install;
 
+onMidi(what => sheet?.show?.(what)); resumeMidi();
 startLook(() => { made = {}; if (current) showPage(); }); showTransport(); showPlaces(); showPage(); showState(); offline(); requestAnimationFrame(animate);
 document.fonts.ready.then(() => current.show());

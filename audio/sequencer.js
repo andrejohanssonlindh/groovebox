@@ -33,7 +33,7 @@ export class Sequencer {
     this.sr = sampleRate; this.out = listener; this.seed = 5150;
     this.tracks = Array.from({ length: tracks }, () => new TrackSequence());
     this.bpm = 104; this.swing = 0; this.when = 'bar'; this.click = false; this.recording = false;
-    this.playing = false; this.step = -1; this.pos = 0;
+    this.playing = false; this.step = -1; this.pos = 0; this.runs = 0; this.nudge = 1; // runs: how often it was started. nudge: a little faster or slower, to catch up with another box
     this.repeat = 0; this.repeatFrom = 0;
     this.scene = -1; this.picks = new Array(tracks).fill(-1); this.mutes = new Array(tracks).fill(false); // the scene that is waiting
   }
@@ -57,9 +57,11 @@ export class Sequencer {
     const n = Math.max(1, this.repeat), start = Math.floor(this.repeatFrom / n) * n; return start + (this.step - start) % n;
   }
 
-  play() {
-    if (this.playing) return;
-    this.playing = true; this.step = -1; this.pos = 1; // the next chunk starts step 0
+  play() { if (!this.playing) this.begin(0); }
+  /* Starts at a step, also when it plays already */
+  begin(step) {
+    if (this.playing) for (let i = 0; i < this.tracks.length; i++) { this.release(i); this.tracks[i].pressed.fill(-1); this.tracks[i].skipStep = -1; if (this.tracks[i].borrowing) this.tracks[i].homeOrigin = 0; }
+    this.playing = true; this.runs++; this.repeat = 0; this.step = step - 1; this.pos = 1; // the next chunk starts the step
     for (const t of this.tracks) t.origin = 0;
   }
   stop() {
@@ -132,18 +134,18 @@ export class Sequencer {
   }
 
   // Playing by hand. While recording, each note is reported with the nearest step.
-  pressed(i, note) {
+  pressed(i, note, accent = 0) {
     if (!this.playing || !this.recording || this.step < 0) return;
     const t = this.tracks[i], late = this.pos > .5, step = this.step + (late ? 1 : 0);
     if (late) { t.skipStep = step; t.skipNote = note; } // it is sounding already, so the coming step must not play it twice
     const at = ((step - t.origin) % t.length + t.length) % t.length;
     t.pressed[note] = step; t.pressedSlot[note] = t.slot; t.pressedAt[note] = at;
-    this.out.recorded('note', i, t.slot, note, at, 0);
+    this.out.recorded('note', i, t.slot, note, at, 0, accent);
   }
   lifted(i, note) {
     const t = this.tracks[i]; if (t.pressed[note] < 0) return;
     const steps = Math.round(this.step + this.pos - t.pressed[note]);
-    if (steps > 1) this.out.recorded('length', i, t.pressedSlot[note], note, t.pressedAt[note], steps);
+    if (steps > 1) this.out.recorded('length', i, t.pressedSlot[note], note, t.pressedAt[note], steps, 0);
     t.pressed[note] = -1;
   }
 
@@ -192,9 +194,12 @@ export class Sequencer {
 
   stepSamples(step) { const sw = this.swing * .34; return this.sr * 15 / this.bpm * (step % 2 ? 1 - sw : 1 + sw); }
 
+  /* Where the music would be without swing, in steps */
+  straight() { const sw = this.swing * .34; return this.step < 0 ? 0 : this.step % 2 ? this.step + sw + this.pos * (1 - sw) : this.step + this.pos * (1 + sw); }
+
   advance(n) {
     if (!this.playing) return;
-    if (this.step >= 0) this.pos += n / this.stepSamples(this.step);
+    if (this.step >= 0) this.pos += n * this.nudge / this.stepSamples(this.step);
     if (this.pos >= 1) {
       const left = this.step < 0 ? 0 : (this.pos - 1) * this.stepSamples(this.step);
       this.step++; this.pos = left / this.stepSamples(this.step); this.startStep();

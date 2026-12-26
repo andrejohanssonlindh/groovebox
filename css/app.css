@@ -336,6 +336,14 @@ background:radial-gradient(circle,var(--tile) 0 55%,transparent 56%),conic-gradi
 .temporow .slider{flex:1;height:56px;font-size:20px}
 .temporow>button{min-width:64px;min-height:56px;font-size:20px}
 .tools h2:not(:first-child){margin-top:6px}
+/* Tracks that are sent to other gear */
+.sends{display:grid;gap:6px}
+.send{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1fr);gap:6px;align-items:center;padding:6px 0 6px 10px;border-left:4px solid var(--lit)}
+.send select{min-width:0;width:100%;height:48px;border:1.5px solid var(--line);border-radius:7px;background:var(--glaze);padding:0 6px}
+.send .flip{min-height:48px}
+.send select[aria-label$="sounds as"]{grid-column:2/4}
+.send select[aria-label$=device]{grid-column:2/4}
+.send p{grid-column:2/4}
 /* What a finger is on answers at once */
 button:active{filter:brightness(.93)}
 [data-theme=dark] button:active{filter:brightness(1.18)}

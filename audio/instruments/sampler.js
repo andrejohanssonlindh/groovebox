@@ -77,7 +77,7 @@ export class Sampler {
     const frames = s.data.length / s.channels, a = Math.min(p.start, p.end), b = Math.max(p.start, p.end);
     v.from = Math.floor(a * frames); v.to = Math.max(v.from + 32, Math.floor(b * frames)); if (v.to > frames) { v.to = frames; v.from = Math.max(0, Math.min(v.from, frames - 32)); }
     v.note = note; v.pad = pad; v.pitch = pitchOf(note); v.sample = s; v.way = p.way; v.age = ++this.clock; v.t = 0; v.env = 0; v.releasing = v.choked = false;
-    v.a1 = v.b1 = v.a2 = v.b2 = 0; v.gain = p.level * p.level * 1.5 * (accent ? 1.4 : 1);
+    v.a1 = v.b1 = v.a2 = v.b2 = 0; v.gain = p.level * p.level * 1.5 * (1 + .4 * accent);
     v.at = p.back ? v.to - 1 : v.from;
     v.head = v.old = v.now = 0; v.mix = 1; v.mixUp = 0; v.wait = this.sr * .003 * (this.clock % 8); // chords do not all look for their joins at once
     v.mark = this.nextMark(v, 1, p.back > .5);

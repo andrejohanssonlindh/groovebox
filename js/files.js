@@ -1,6 +1,7 @@
 /* Turning a capture or a jam into a file, and reading a jam back. */
 import { MOST_LFOS, parentOf, SHAPES, TIMES } from '../audio/lfo.js';
 import { canFollow, canLock, canWave, controlOf, CONTROLS, EFFECTS, settingsOf, TRACKS } from './controls.js';
+import { WAYS } from '../audio/midi-out.js';
 import { OWN } from '../audio/own.js';
 import { defaultsFor, FACTORY, makeTrack, MOST_TRACKS, newProject } from './patches.js';
 import { CHORDS, SCALES } from './harmony.js';
@@ -89,6 +90,7 @@ export function readBackup(buffer) {
       return { ...t, ...fields(s, { level, pan, drive, duck, delay, reverb, glitch }, () => null), colour: whole(s.colour, 0, MOST_TRACKS - 1, n), id: /^[a-z0-9]{8,40}$/.test(s.id) && given.findIndex(x => x.id === s.id) === n ? s.id : t.id,
         patch: patchOf(s.patch, t.type, ids), patchName: name(s.patchName), lfos: lfosOf(s.lfos, t.type, ids), muted: !!s.muted, solo: !!s.solo, slot: whole(s.slot, 0, SLOTS - 1, 0), variations: t.variations.map((_, i) => pattern(s.variations?.[i], t.type, ids)),
         ...ownOf(s, g.effects, base.effects),
+        ...(s.midi && { midi: { channel: whole(s.midi.channel, 0, 16, 0), way: WAYS.includes(s.midi.way) ? s.midi.way : 'standard', here: s.midi.here !== false, ...(s.midi.to && { to: String(s.midi.to).slice(0, 80) }) } }),
         ...(t.chord && { chord: Object.hasOwn(CHORDS, String(s.chord)) ? s.chord : t.chord }),
         ...(t.samples && { samples: t.samples.map((_, i) => { const x = s.samples?.[i]; return x && sounds.has(x.id) ? { id: x.id, name: name(x.name) } : null; }) }) };
     }),

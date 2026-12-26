@@ -397,6 +397,12 @@ Song timeline, cloud sync, sharing between users, plugin formats, more than five
 | 2026-12-26 | A track can have its own Echo, Reverb, Glitch, Drive and Duck, chosen on its page: "As on Mix" or "Its own". Its own starts as the one on Mix is at that moment, and keeps its settings while it is not used. Glue, Tape and Age stay shared, as they work on the whole mix at once |
 | 2026-12-26 | LFOs and single steps reach a track's own effect settings, but steps on a drum track do not. On Mix the amount of such a track says "its own" |
 | 2026-12-26 | An effect that has gone quiet is not worked out. Measured in Node, 8 tracks with all five effects of their own and spring reverbs cost about twice as much as 8 tracks sharing them, roughly 9 more Glöds. A removed track's echoes ring out |
+| 2026-12-26 | MIDI in and out, asked for by André for a K.O. II and Elektron boxes. It is off until turned on in the menu. What gear there is belongs to the phone; where a track is sent belongs to the jam |
+| 2026-12-26 | One box sets the tempo: Härd, the gear, or each its own. Following smooths the ticks and allows for the delay of the phone, so both are heard together. If the clock goes silent, the jam plays on at the tempo it had |
+| 2026-12-26 | Told to lead while it plays, Härd starts the gear at the next bar. Play pressed on Härd while the gear runs joins in where the gear is |
+| 2026-12-26 | Keys and pads on gear play the track opened last, or a track for each channel. They count as played by hand: steps take them and recording writes them. A hard hit is recorded as an accent; softer ones are heard softer but written as normal |
+| 2026-12-26 | A knob on gear never makes a sound jump: it moves on from where the knob on screen is, and both reach the end together |
+| 2026-12-26 | Drums and pads go out as usual drum notes, as K.O. II pads (36 and up on one channel) or as Elektron tracks (a channel each, note 60). Notes and clock go out; knob movements and pitch bend do not yet |
 
 ---
 

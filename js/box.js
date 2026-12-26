@@ -14,7 +14,7 @@ import { findNote, makeId, marksOf } from './sampling.js';
 
 let store = null;
 const watchers = [], grabs = new Map();
-export const live = { playing: false, step: -1, slots: [], queued: [], steps: [], scene: -1, borrowed: [], peaks: [], waves: null, mixWaves: null, recording: false, plain: false };
+export const live = { playing: false, step: -1, slots: [], queued: [], steps: [], scene: -1, borrowed: [], peaks: [], waves: null, mixWaves: null, recording: false, plain: false, tempo: 0 }; // tempo: that of the box that is being followed, or 0
 export const watch = fn => watchers.push(fn);
 const tell = what => watchers.forEach(fn => fn(what));
 
@@ -30,7 +30,17 @@ export const patternOf = i => track(i).variations[live.slots[i]];
 
 const send = (m, transfer) => audio.send(m, transfer);
 const sendMutes = () => store.project.tracks.forEach((_, i) => send({ t: 'mute', track: i, on: !store.audible(i) }));
-const sendMix = i => { const { level, pan, drive, duck, delay, reverb, glitch } = track(i); send({ t: 'mix', track: i, level, pan, drive, duck, delay, reverb, glitch }); sendOwn(i); };
+const sendMix = i => { const { level, pan, drive, duck, delay, reverb, glitch } = track(i); send({ t: 'mix', track: i, level, pan, drive, duck, delay, reverb, glitch }); sendRoute(i); sendOwn(i); };
+/* Other gear, as midi.js has it: who sets the tempo, and where a track is sent, or null for nowhere */
+let sync = 'own', routeOf = () => null, gear = () => {};
+const sendRoute = i => { const r = routeOf(track(i).midi); send({ t: 'route', track: i, channel: r ? r.channel : 0, way: r?.way || 'standard', here: r ? r.here !== false : true, port: r?.port || 0 }); };
+export function setGear(leads, route) { if (sync === 'follow' && leads !== sync) keepTempo(); sync = leads; routeOf = route; sendClock(); store.project.tracks.forEach((_, i) => sendRoute(i)); }
+export const onGear = fn => { gear = fn; };
+export const tick = at => send({ t: 'tick', at });
+export const other = (does, step = null) => send({ t: 'other', does, step });
+export const setRoute = (i, midi) => store.setMix(i, { midi });
+/* When the other box falls silent, the jam goes on at the tempo it had */
+function keepTempo() { if (live.tempo) { const bpm = Math.round(Math.max(40, Math.min(220, live.tempo))); live.tempo = 0; if (bpm !== store.project.bpm) store.setClock({ bpm }); } }
 /* The effects a track has to itself. The memory they need is made here and handed over, as making it would hold up the audio thread. */
 const sentOwn = new Set();
 function sendOwn(i) {
@@ -41,7 +51,7 @@ function sendOwn(i) {
 const sendEffects = () => send({ t: 'effects', values: store.project.effects });
 const sendClock = () => {
   const { bpm, swing, when, click, age } = store.project;
-  send({ t: 'clock', bpm, swing, when, click, age, recording: live.recording });
+  send({ t: 'clock', bpm, swing, when, click, age, sync, recording: live.recording });
   store.project.tracks.forEach((_, i) => send({ t: 'set', track: i, name: 'age', value: age }));
 };
 /* The engine gets its own copy of each sound, once, handed over without copying in the audio thread */
@@ -100,6 +110,8 @@ export function initBox(theStore) {
     if (m.rev !== undefined && m.rev !== rev) return; // from before a track was added or removed
     if (m.t === 'levels') { live.peaks = m.peaks; live.waves = m.waves; live.mixWaves = m.mixWaves; tell('levels'); }
     else if (m.t === 'recorded') recorded(m);
+    else if (m.t === 'midi') gear(m);
+    else if (m.t === 'tempo') { if (m.bpm) live.tempo = m.bpm; else keepTempo(); tell('tempo'); gear(m); }
     else if (m.t === 'scene') store.project.scenes[m.index]?.mutes.forEach((muted, i) => { if (track(i).muted !== muted || track(i).solo) store.setMix(i, { muted, solo: false }); });
     else if (m.t === 'capture') captureBegins(m);
     else if (m.t === 'heard') ear?.(m.block);
@@ -180,9 +192,9 @@ export function removeTrack(i) {
 /* Another instrument plays the same track. Notes move over between the synths; drum hits and pads mean something else, so they do not. */
 export function swapInstrument(i, type) {
   const was = track(i); if (was.type === type) return;
-  const fits = !TRACKS[was.type].rows && !TRACKS[type].rows, { most } = TRACKS[type], { level, pan, muted, solo, own = [], fx = {} } = was;
+  const fits = !TRACKS[was.type].rows && !TRACKS[type].rows, { most } = TRACKS[type], { level, pan, muted, solo, own = [], fx = {}, midi } = was;
   const variations = was.variations.map(p => p && fits ? { bars: p.bars, steps: p.steps.map(s => ({ tie: s.tie, notes: s.notes.slice(-most) })), motion: {} } : null);
-  setTracks(`Swap to ${TRACKS[type].name}`, store.project.tracks.map((t, k) => k === i ? { ...makeTrack(type, was.colour), level, pan, muted, solo, own, fx, slot: live.slots[i], variations, ...(fits && was.chord && hasChords(type) && { chord: was.chord }) } : t), s => s);
+  setTracks(`Swap to ${TRACKS[type].name}`, store.project.tracks.map((t, k) => k === i ? { ...makeTrack(type, was.colour), level, pan, muted, solo, own, fx, ...(midi && { midi }), slot: live.slots[i], variations, ...(fits && was.chord && hasChords(type) && { chord: was.chord }) } : t), s => s);
   say(TRACKS[type].name, fits ? 'Plays the same notes' : 'Undo brings the old one back');
 }
 
@@ -253,6 +265,8 @@ export const noteOn = (i, note, accent = 0, chord = false) => { inChord[chord ? 
 /* What one finger plays on this track */
 export const setChord = (i, chord) => store.setMix(i, { chord });
 export const noteOff = (i, note) => send({ t: 'off', track: i, note });
+/* Notes held on other gear, by track, to be shown on the keys */
+export const hands = new Map(), handsMoved = () => tell('hands');
 export const bend = (i, value) => send({ t: 'bend', track: i, value });
 
 let lastChord = {};
@@ -265,6 +279,7 @@ function recorded(m) {
   const now = performance.now(), chord = m.kind === 'note' && inChord.has(`${track(m.track).id} ${m.note}`), at = `${m.track} ${m.slot} ${m.step} ${type === 'sampler' ? padOf(m.note) : ''}`, first = chord && !(lastChord.at === at && now - lastChord.time < 60);
   if (chord) lastChord = { at, time: now };
   editPattern(m.track, 'Recording', p => m.kind === 'note' ? first ? type === 'sampler' ? inPlace(p, m.step, m.note, limit) : P.setChord(p, m.step, [m.note], false) : P.addNote(p, m.step, m.note, limit) : type === 'sampler' ? P.setLength(p, m.step, m.note, m.length) : P.holdNote(p, m.step, m.note, m.length), merge, m.slot);
+  if (m.kind === 'note' && m.accent > .5) editPattern(m.track, 'Recording', p => P.setHit(p, m.step, m.note, { a: 1 }), merge, m.slot); // struck hard
 }
 
 // Sound. While recording, moving a knob writes into the variation and leaves the patch alone.
@@ -284,6 +299,9 @@ export function valueNow(i, name) {
   const lane = live.playing && !g ? patternOf(i)?.motion[name] : null, v = lane?.[live.steps[i]];
   return v ?? track(i).patch[name];
 }
+/* Any knob by its full name, for knobs on other gear. i is null for the effects of the whole box. */
+export const knobValue = (i, name) => i === null ? store.project.effects[name] : /^(mix|fx)\./.test(name) ? base(i, name) : valueNow(i, name);
+export const turnKnob = (i, name, v) => i === null ? setEffect(name, v) : name.startsWith('mix.') ? setMix(i, { [name.slice(4)]: v }) : name.startsWith('fx.') ? setFx(i, name.slice(3), v) : setControl(i, name, v);
 /* The knobs with recorded movement in the variation that is playing, and taking it away again */
 export const movedKnobs = i => Object.keys(patternOf(i)?.motion || {});
 export function clearMovement(i, name = null) {

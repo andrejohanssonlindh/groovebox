@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { extname } from 'node:path';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const only = process.argv[2]; // a size such as 412x760, or "waves", "chords" or "app"; everything when left out. After a size: "dark"
+const only = process.argv[2]; // a size such as 412x760, or "waves", "chords", "gear" or "app"; everything when left out. After a size: "dark"
 const root = new URL('../', import.meta.url).pathname, shots = process.env.SHOTS;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 let swSuffix = '';
@@ -142,6 +142,52 @@ async function theWaves(width, height, colorScheme = 'light') {
   for (const [n, [name, key]] of [['Plåt', 'wav'], ['Veck', 'wav'], ['Kör', 'w1']].entries()) { await page.locator('.chips .more').click(); await page.locator('#sheet .picker section', { hasText: name }).getByText('With a groove').click(); await holdOn(pick(0)); await card.getByText('Copper').click(); assert.equal((await patch(n + 1))[key], w.id); await fits(page, `${size}-${key}-${n}`); }
   await page.click('#playing'); await waitLive(page, s => s.playing && s.peaks.length === 4 && s.peaks[2] > .005, 'the others are heard'); await page.waitForTimeout(2300);
   await page.reload(); await page.click('#power'); await page.waitForSelector('#start', { state: 'hidden' }); assert.deepEqual([(await library()).length, (await patch()).o1wav, (await patch(3)).w1], [5, w.id, w.id], 'still there'); await page.click('#playing'); await waitLive(page, s => s.peaks[0] > .01, 'and heard'); assert.deepEqual(errors, []); await context.close(); console.log(`${size}: fine`);
+}
+
+/* Other gear, played by the test: two devices that remember what they are sent */
+async function theGear(width, height, colorScheme = 'light') {
+  const size = `${width}x${height}-gear`, context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, colorScheme }), page = await context.newPage(), errors = [];
+  page.setDefaultTimeout(8000); page.on('pageerror', e => { errors.push(e.message); console.log('page error:', e.stack); }); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.addInitScript(() => {
+    const device = name => { const input = { name, state: 'connected', onmidimessage: null }, sent = [], output = { name, state: 'connected', send: (b, at) => sent.push({ b: [...b], at: at ?? performance.now(), now: performance.now() }) }; return { input, output, sent, play: (...b) => input.onmidimessage?.({ data: Uint8Array.from(b), timeStamp: performance.now() }) }; };
+    window.gear = [device('EP-133 pretend'), device('Digitakt pretend')]; const access = { inputs: new Map(), outputs: new Map(), onstatechange: null };
+    window.plug = n => { access.inputs.set(n, gear[n].input); access.outputs.set(n, gear[n].output); access.onstatechange?.(); }; window.pull = n => { access.inputs.delete(n); access.outputs.delete(n); access.onstatechange?.(); };
+    navigator.requestMIDIAccess = async () => access; navigator.permissions.query = async () => ({ state: 'granted' });
+    // A steady clock from the gear, and the times at which it ticked
+    window.runClock = (n, bpm, start) => { let next = performance.now(), first = start; const t = setInterval(() => { while (next <= performance.now()) { if (first) { gear[n].input.onmidimessage({ data: Uint8Array.of(0xFA), timeStamp: next }); first = false; } gear[n].input.onmidimessage({ data: Uint8Array.of(0xF8), timeStamp: next }); next += 2500 / bpm; } }, 4); return () => clearInterval(t); };
+  });
+  const play = (n, ...b) => page.evaluate(([n, b]) => gear[n].play(...b), [n, b]), sent = (n = 0) => page.evaluate(n => gear[n].sent.splice(0), n), jam = () => live(page), radio = name => page.locator('#sheet').getByRole('radio', { name, exact: true }).click();
+  const openMidi = async () => { await page.click('#menu'); await page.locator('#sheet button', { hasText: 'MIDI:' }).click(); };
+  await page.goto(url); await page.click('#power'); await page.waitForSelector('#start', { state: 'hidden' }); await page.locator('.picker section', { hasText: 'Drums' }).getByText('Empty').click(); await page.locator('.chips .more').click(); await page.locator('#sheet .picker section', { hasText: 'Glöd' }).getByText('Empty').click();
+  await openMidi(); await fits(page, `${size}-off`); await page.getByText('Use MIDI').click(); await fits(page, `${size}-nothing`); await page.evaluate(() => { plug(0); plug(1); }); await page.locator('#sheet').getByText('Connected: EP-133 pretend, Digitakt pretend').waitFor(); await fits(page, `${size}-on`);
+
+  // Keys play the open track, light up, and steps take them; how hard they are struck counts
+  await page.click('#sheet-close'); await play(0, 0x90, 45, 100); await page.locator('[data-note="45"].down').waitFor(); await waitLive(page, s => s.peaks[1] > .01, 'heard'); await play(0, 0x80, 45, 0); await page.waitForFunction(() => !document.querySelector('[data-note="45"].down'));
+  await page.locator('.step').nth(3).click(); assert.deepEqual((await jam()).project.tracks[1].variations[0].steps[3].notes.map(x => x.n), [45]); await track(page, 0).click(); await play(0, 0x90, 38, 100); await play(0, 0x80, 38, 0); await page.locator('.step').nth(4).click(); assert.deepEqual((await jam()).project.tracks[0].variations[0].steps[4].notes.map(x => x.n), [1], 'a snare');
+  // The pedal holds a key, and pulling out the cable lets it go
+  await track(page, 1).click(); await play(0, 0xB0, 64, 127); await play(0, 0x90, 48, 90); await play(0, 0x90, 48, 0); assert.ok(await page.locator('[data-note="48"].down').count()); await play(0, 0xB0, 64, 0); await page.waitForFunction(() => !document.querySelector('[data-note="48"].down')); await play(0, 0x90, 48, 90); await page.evaluate(() => pull(0)); await page.waitForFunction(() => !document.querySelector('[data-note="48"].down')); await page.evaluate(() => plug(0));
+
+  // Knobs: cutoff by itself, without a jump; then one that is tied by hand, and one on the effects of the whole box
+  const cut = async () => (await jam()).project.tracks[1].patch.cut, was = await cut(); await play(0, 0xB0, 74, 0); assert.equal(await cut(), was, 'no jump'); await play(0, 0xB0, 74, 40); const mid = await cut(); assert.ok(mid > was && mid < 1); await play(0, 0xB0, 74, 127); assert.ok(await cut() > .99); await page.waitForTimeout(500);
+  await knob(page, 'Emphasis').scrollIntoViewIfNeeded(); const b = await knob(page, 'Emphasis').boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await page.waitForTimeout(620); await page.mouse.up(); await fits(page, `${size}-tie`); await page.getByText('Move it with a knob on your gear').click(); await play(1, 0xB2, 21, 64); await page.getByText('Moved by knob 21, channel 3').waitFor(); await fits(page, `${size}-tied`); await page.click('#sheet-close');
+  const emp = async () => (await jam()).project.tracks[1].patch.emp; await play(1, 0xB2, 21, 60); await play(1, 0xB2, 21, 0); assert.ok(await emp() < .01, 'the tied knob moves it');
+
+  // Out: the drums as Elektron tracks to one box, Glöd to the other; notes come at the time they are heard
+  await openMidi(); const pick = (label, v) => page.getByLabel(label, { exact: true }).selectOption(v); await pick('Drums, sent to', '1'); await pick('Drums, sounds as', 'each'); await pick('Drums, device', 'Digitakt pretend'); await pick('Glöd, sent to', '2'); await pick('Glöd, device', 'EP-133 pretend'); await page.getByRole('button', { name: 'Glöd, heard here too' }).click(); await page.locator('.sends').scrollIntoViewIfNeeded(); await fits(page, `${size}-sends`);
+  await radio('Härd'); await page.click('#sheet-close'); await sent(0); await sent(1); await page.click('#playing'); await waitLive(page, s => s.step >= 9, 'plays'); await page.click('#playing'); await waitLive(page, s => !s.playing, 'stops'); await page.waitForTimeout(80);
+  const zero = await sent(0), one = await sent(1), only = (list, a) => list.filter(m => m.b[0] === a); assert.deepEqual(only(one, 0x91).map(m => m.b[1]), [60], 'the snare on channel 2'); assert.deepEqual(only(zero, 0x91).map(m => m.b[1]), [45]); assert.equal(only(zero, 0x81).length, 1);
+  for (const list of [zero, one]) { const a = only(list, 0xFA), z = only(list, 0xFC); assert.equal(a.length, 1); assert.equal(z.length, 1); const on = list.filter(m => m.b[0] === 0xF8 && m.at > a[0].at && m.at < z[0].at), wide = on.slice(1).map((m, k) => m.at - on[k].at); assert.ok(on.length >= 54, `${on.length} ticks`); const mean = wide.reduce((x, y) => x + y) / wide.length; assert.ok(Math.abs(mean - 2500 / 104) < .6, `${mean} ms a tick`); assert.ok(list.every((m, k) => !k || m.at >= list[k - 1].at), 'in order'); }
+  assert.equal((await jam()).peaks[1] > .01, false);
+  // Keys of a box do not come back to it, but do reach others
+  await pick2(); async function pick2() { await openMidi(); await pick('Glöd, device', ''); await page.click('#sheet-close'); } await sent(0); await sent(1); await play(0, 0x91, 50, 100); await play(0, 0x81, 50, 0); await page.waitForTimeout(150); assert.equal((await sent(0)).filter(m => m.b[0] < 0xF0).length, 0); assert.deepEqual((await sent(1)).filter(m => m.b[0] < 0xF0).map(m => m.b[0]), [0x91, 0x81]);
+
+  // Following: start, tempo and stop come from the gear. When it falls silent, the jam goes on.
+  await openMidi(); await radio('Your gear'); await page.evaluate(() => { window.halt = runClock(0, 126, true); }); await waitLive(page, s => s.playing && Math.abs(s.tempo - 126) < 1.5, 'follows'); await page.locator('#sheet').getByText(/Now at 12[4-8]/).waitFor(); await fits(page, `${size}-follow`); await page.click('#sheet-close');
+  const at = (await jam()).step; await page.evaluate(() => halt()); await waitLive(page, s => s.tempo === 0, 'noticed'); await waitLive(page, s => s.playing && s.step > at + 8 && Math.abs(s.project.bpm - 126) <= 2, 'plays on'); await play(0, 0xFC); await waitLive(page, s => !s.playing, 'stops with the gear');
+  // All of it is there the next time, and an unplugged box leaves the track to be heard here
+  await page.waitForTimeout(2300); await page.reload(); await page.click('#power'); await page.waitForSelector('#start', { state: 'hidden' }); await page.evaluate(() => plug(0)); await openMidi(); await page.locator('#sheet').getByText('Connected: EP-133 pretend').waitFor(); assert.equal(await page.getByRole('radio', { name: 'Your gear' }).getAttribute('aria-checked'), 'true'); assert.equal(await page.getByLabel('Drums, sounds as').inputValue(), 'each'); await page.locator('#sheet').getByText(/21: Glöd, emphasis/).waitFor(); await page.locator('#sheet').evaluate(e => { for (const x of [e, ...e.querySelectorAll('*')]) x.scrollTop = 9999; }); await fits(page, `${size}-again`); await page.click('#sheet-close');
+  await page.evaluate(() => pull(0)); await track(page, 1).click(); await press(page, page.locator('[data-note="41"]'), 50); await waitLive(page, s => s.peaks[1] > .005, 'heard here again'); await page.mouse.up();
+  assert.deepEqual(errors, []); await context.close(); console.log(`ok ${size}`);
 }
 
 async function theApp() {
@@ -343,6 +389,7 @@ try {
   await Promise.all([[412, 760], [412, 891], [891, 350]].filter(([w, height]) => !only || only === `${w}x${height}`).map(([w, height]) => atSize(w, height, process.argv[3])));
   if (!only || only === 'waves') await Promise.all([[360, 780], [412, 760], [412, 891], [891, 350]].map(([w, h]) => theWaves(w, h, process.argv[3])));
   if (!only || only === 'chords') await Promise.all([[412, 760], [412, 891], [891, 350]].map(([w, h]) => theChords(w, h, process.argv[3])));
+  if (!only || only === 'gear') await Promise.all([[360, 780], [412, 760], [412, 891], [891, 350]].map(([w, h]) => theGear(w, h, process.argv[3])));
   if (!only || only === 'app') await theApp();
   assert.deepEqual(problems, [], 'everything fits');
 } finally { await browser.close(); server.close(); }

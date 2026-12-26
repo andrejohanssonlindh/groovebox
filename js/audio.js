@@ -1,6 +1,7 @@
 /* The only file that talks to the audio engine. Everything else uses these functions. */
 const LATENCY = { fast: 'interactive', safe: .06 };
 
+let shift = null; // from the engine's clock to the page's, in milliseconds
 let ctx = null, node = null, analyser = null, reportedLoss = 0;
 let stateListener = () => {}, loadListener = () => {}, startListener = () => {}, eventListener = () => {};
 
@@ -12,6 +13,12 @@ export const audio = {
   get sampleRate() { return ctx?.sampleRate; },
   /* Seconds from the engine to the speaker, as the browser reports it */
   get delay() { return ctx ? (ctx.baseLatency || 0) + (ctx.outputLatency || 0) : 0; },
+  /* When something the engine makes is heard, on the page's clock, and the other way round. The reading is smoothed, as it trembles a little. */
+  toPage(seconds) {
+    const t = ctx.getOutputTimestamp?.(), fine = t?.contextTime > 0 && t.performanceTime > 0, now = fine ? t.performanceTime - t.contextTime * 1000 : performance.now() - (ctx.currentTime - this.delay) * 1000;
+    shift = shift === null || Math.abs(now - shift) > 40 ? now : shift + (now - shift) * .02; return seconds * 1000 + shift;
+  },
+  fromPage(ms) { return (ms - this.toPage(0)) / 1000; },
   get countsGaps() { return !!ctx?.playbackStats; },
   /* Gaps in the sound since switch-on. Older Chrome has no counter, so lost time is used instead. */
   get gaps() { return ctx?.playbackStats ? ctx.playbackStats.underrunEvents : reportedLoss; },
@@ -24,7 +31,7 @@ export const audio = {
 
   /* Must be called from a real tap */
   async start(setting = this.setting) {
-    if (ctx) return ctx.resume();
+    if (ctx) return ctx.resume(); shift = null;
     this.setting = setting; reportedLoss = 0;
     const mine = ctx = new AudioContext({ latencyHint: LATENCY[setting] });
     mine.onstatechange = () => { if (ctx === mine) stateListener(); };

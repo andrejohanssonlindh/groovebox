@@ -26,7 +26,8 @@ registerProcessor('groovebox', class extends AudioWorkletProcessor {
     const [left, right] = outputs[0], start = now();
     // How far the audio clock has fallen behind real time. It only jumps when sound was lost.
     this.lag = Math.min(this.lag, start - this.origin - currentTime * 1000);
-    this.engine.render(left, right, left.length);
+    this.engine.time = currentTime; this.engine.render(left, right, left.length);
+    const { midi } = this.engine; if (midi.count) { this.port.postMessage({ t: 'midi', at: midi.at.slice(0, midi.count), bytes: midi.bytes.slice(0, midi.count * 3), ports: midi.port.slice(0, midi.count), hand: midi.hand.slice(0, midi.count) }); midi.count = 0; }
     if (inputs[0]?.length) this.listen(inputs[0]); // the microphone is connected
     if (this.engine.recorder.reading) { const slice = this.engine.recorder.next(); this.port.postMessage({ t: 'slice', slice, last: !this.engine.recorder.reading }, [slice.buffer]); }
     this.busy += now() - start; this.frames += left.length;

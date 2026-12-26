@@ -6,7 +6,7 @@ Live: https://andrejohanssonlindh.github.io/groovebox/
 
 - `groovebox-plan.md`: the plan and its decision log
 - `audio/`: everything that makes sound, run by the single AudioWorklet in `audio/worklet.js`. It has no browser dependencies apart from that file, so it also runs in Node
-- `js/`: the screen. Only `js/audio.js` talks to the audio engine
+- `js/`: the screen. Only `js/audio.js` talks to the audio engine, and only `js/midi.js` to other gear
 - `sw.js`: the offline copy
 
 The screen has two kinds of pages. **Jam** and **Mix** are about the whole box. Every other page is one track, in that track's colour.

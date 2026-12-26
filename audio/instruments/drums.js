@@ -86,7 +86,7 @@ export class Drums {
     const len = 1 + this.rnd() * loose, own = p.own;
     v.residue += v.last; v.last = 0; // the cut-off tail of the previous hit fades instead of clicking
     v.on = true; v.t = 0; v.choke = 1; v.shape = tone; v.own = own;
-    v.gain = p.level * p.level * (accent ? 1.45 : 1) * (1 + this.rnd() * loose * .8);
+    v.gain = p.level * p.level * (1 + .45 * accent) * (1 + this.rnd() * loose * .8);
     v.amp = 1; v.amp2 = 1; v.sweep = 1; v.ph = 0; v.ph2 = 0;
     if (note === CLOSED) this.voices[OPEN].choke = this.chokeFall;
     v.wait = 0; const kind = Math.max(0, Math.min(CHARACTERS - 1, Math.round(p.kind))); v.code = note * CHARACTERS + kind;
