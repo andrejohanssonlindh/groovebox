@@ -28,10 +28,12 @@ export class Fold {
     const c = (TAPS - 1) / 2; let sum = 0; this.h = new Float64Array(TAPS); // half-band filter for the step down to the normal rate
     for (let i = 0; i < TAPS; i++) { const x = i - c, w = .42 - .5 * Math.cos(2 * Math.PI * (i + .5) / TAPS) + .08 * Math.cos(4 * Math.PI * (i + .5) / TAPS); this.h[i] = (x === 0 ? .5 : Math.sin(Math.PI * x / 2) / (Math.PI * x)) * w; sum += this.h[i]; }
     for (let i = 0; i < TAPS; i++) this.h[i] /= sum;
-    this.buf = new Float64Array(TAPS * 2); this.bi = 0;
+    this.buf = new Float64Array(TAPS * 2); this.bi = 0; this.quick = { pitch: null, tone: null };
   }
   rnd() { let x = this.seed; x ^= x << 13; x ^= x >>> 17; x ^= x << 5; this.seed = x; return x / 2147483648; }
   set(name, value) { if (!Number.isFinite(value)) return; if (name === 'bend') this.bend = value; else if (name in DEFAULTS) this.p[name] = value; }
+
+  quickFor(name) { return name === 'pitch' ? { at: this.quick, key: 'pitch', as: 'pitch' } : name === 'tone' ? { at: this.quick, key: 'tone', as: 10 } : null; } // knobs that can follow a wave at every sample
 
   drop(note) { let k = 0; for (let i = 0; i < this.count; i++) if (this.held[i] !== note) this.held[k++] = this.held[i]; this.count = k; }
   noteOn(note, accent = 0) {
@@ -62,21 +64,22 @@ export class Fold {
   }
 
   render(out, n) {
-    const m = this.sm, { h, buf } = this, TAU = 2 * Math.PI;
+    const m = this.sm, { h, buf } = this, { pitch, tone } = this.quick, TAU = 2 * Math.PI;
     for (let i = 0; i < n; i++) {
+      const bent = pitch ? pitch[i] : 1;
       if (--this.tick <= 0) { this.tick = CR; this.control(); }
       if (this.stage === ATTACK) { this.env += (1.25 - this.env) * this.a; if (this.env >= 1) { this.env = 1; this.stage = DECAY; } } else if (this.stage === DECAY) this.env += (m.sus - this.env) * this.d; else { this.env -= this.env * this.r; if (this.env < SILENT) this.env = 0; }
       if (this.rise) { this.fenv += (1.25 - this.fenv) * this.a; if (this.fenv >= 1) { this.fenv = 1; this.rise = false; } } else this.fenv -= this.fenv * this.f;
       if (this.env === 0 && this.stage === RELEASE) { buf[this.bi = (this.bi + TAPS - 1) % TAPS] = 0; buf[this.bi + TAPS] = 0; buf[this.bi = (this.bi + TAPS - 1) % TAPS] = 0; buf[this.bi + TAPS] = 0; }
       else for (let s = 0; s < 2; s++) {
         this.k += this.dk; this.fm += this.dfm; this.g += this.dg;
-        this.ph2 += this.inc2; if (this.ph2 >= 1) this.ph2 -= 1; this.ph1 += this.inc1; if (this.ph1 >= 1) this.ph1 -= 1;
+        this.ph2 += pitch ? Math.max(-.45, Math.min(.45, this.inc2 * bent)) : this.inc2; if (this.ph2 >= 1) this.ph2 -= 1; else if (this.ph2 < 0) this.ph2 += 1; this.ph1 += pitch ? Math.max(-.45, Math.min(.45, this.inc1 * bent)) : this.inc1; if (this.ph1 >= 1) this.ph1 -= 1; else if (this.ph1 < 0) this.ph1 += 1;
         const two = Math.sin(TAU * this.ph2); let t = this.ph1 + this.fm * two / TAU; t -= Math.floor(t);
         const sine = Math.sin(TAU * t), one = sine + ((1 - 4 * Math.abs(((t + .25) % 1) - .5)) * -1 - sine) * m.shape;
         let x = one * (1 - .5 * m.mix) + two * m.mix * .8; x += (one * two * 1.4 - x) * m.ring;
         const k = this.k, y = Math.sin(k * (x + this.lean)) / (k < 1.5708 ? Math.sin(k) : 1) + m.noise * m.noise * this.rnd() * .7;
         this.hy = this.hy * .9985 + y - this.hx; this.hx = y; // leaning to one side leaves an offset, which is taken away here
-        const g = this.g, D = 1 / (1 + g * (g + 1.25)), hp = (this.hy - (g + 1.25) * this.s1 - this.s2) * D, bp = g * hp + this.s1; this.s1 = g * hp + bp; const lp = g * bp + this.s2; this.s2 = g * bp + lp;
+        const g = tone ? Math.min(.8, this.g * tone[i]) : this.g, D = 1 / (1 + g * (g + 1.25)), hp = (this.hy - (g + 1.25) * this.s1 - this.s2) * D, bp = g * hp + this.s1; this.s1 = g * hp + bp; const lp = g * bp + this.s2; this.s2 = g * bp + lp;
         this.bi = (this.bi + TAPS - 1) % TAPS; buf[this.bi] = buf[this.bi + TAPS] = lp * this.env;
       }
       let y = 0; for (let j = 0, b = this.bi; j < TAPS; j++) y += buf[b + j] * h[j];

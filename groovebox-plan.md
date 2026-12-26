@@ -379,6 +379,10 @@ Song timeline, cloud sync, sharing between users, plugin formats, more than five
 | 2026-12-26 | More settings per effect. Echo: 12 times on the beat or a free time from 1 ms to 1.5 s, thin out, dirt, width, into reverb, make way. Reverb: starts after, thin out, width, make way. Drive: four kinds and tone. Duck: follows the kick or the beat, stays down, takes echo and reverb along. Glue: how fast, how much bass counts. Tape: softness, body, wow. At rest they change nothing: the example jam was compared sample by sample |
 | 2026-12-26 | Glitch has nine kinds: Stutter, Cut up, Backwards, Brake, Skip, Crumbs, Chop, Broken, Surprise. On Jam it is held and takes the whole mix; up is finer, sideways changes the kind. On Mix it goes off by chance on the beat, for the tracks sent there. A track's Glitch amount is one of its mix knobs, so a single synth or pad step can have it |
 | 2026-12-26 | A setting that is added later without changing the format starts where it does nothing, and older jams get it on opening |
+| 2026-12-26 | An LFO's speed can be multiplied by up to 128, which takes it to about 4 kHz. Pitch, filter (Cutoff on Glöd and Kör, Tone on Plåt and pads), level and pan follow it at every sample, so it works as FM and the like. Other knobs are smoothed and the sheet says when an LFO is too fast for them |
+| 2026-12-26 | Pitch is something only an LFO can move, up to two octaves each way; a clap has none. Slow, it moves evenly in semitones. Above 12 to 24 Hz it moves the frequency itself, through zero, so the note stays in tune |
+| 2026-12-26 | An LFO can move the speed or the reach of another one, two deep at most. LFOs are numbered in the order they came. Removing one also removes those on it, and undo brings all back |
+| 2026-12-26 | The effects on Mix have LFOs too, which belong to the whole jam. Holding a track's amount there opens the LFO of that track |
 
 ---
 

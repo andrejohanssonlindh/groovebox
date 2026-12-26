@@ -1,10 +1,11 @@
 /* Mix: everything that belongs to the whole jam. Levels first, then each effect. A part folds open on its name,
    and then shows what it does, its settings, and how much of each track goes in. What is open stays open. */
 import * as box from '../box.js';
-import { EFFECTS, percent } from '../controls.js';
+import { canWave, EFFECTS, percent } from '../controls.js';
 import { EFFECT_DEFAULTS, MIX_DEFAULTS } from '../patches.js';
 import { buzz, choices, h, pressed } from './dom.js';
 import { makeKnob } from './knob.js';
+import { lfoPicker, lfoSheet } from './lfo-sheet.js';
 import { makeSlider } from './slider.js';
 
 const read = (effects, k) => EFFECTS[k].read(effects[k]);
@@ -27,12 +28,13 @@ const KEY = 'hard.mix'; let opened = null;
 const open = () => { if (!opened) { try { opened = new Set(JSON.parse(localStorage.getItem(KEY)) || ['level']); } catch { opened = new Set(['level']); } } return opened; };
 const fold = (key, on) => { open()[on ? 'add' : 'delete'](key); try { localStorage.setItem(KEY, JSON.stringify([...opened])); } catch { /* it lasts until the app is closed */ } };
 
-export function makeMix() {
+export function makeMix(openSheet) {
+  const holdFor = (i, name) => () => openSheet(lfoSheet(i, name, openSheet)); // holding a knob or an amount leads to its LFO
   const parts = [], { tracks } = box.project(), add = el => { parts.push(el); return el; };
-  const slider = (i, key, what) => { const el = add(makeSlider({ label: box.titleOf(i) + (key === 'duck' && tracks[i].type === 'drums' ? ', not the kick' : ''), name: `${box.titleOf(i)} ${what.toLowerCase()}`, read: percent, get: () => box.track(i) ? box.amount(i, key) : 0, set: v => box.setAmount(i, key, v), reset: () => box.track(i).type === 'drums' && key !== 'level' && key !== 'glitch' ? box.amountDefault(key) : MIX_DEFAULTS[box.track(i).type][key], say: box.say })); el.classList.add(`hue${tracks[i].colour}`); return el; };
+  const slider = (i, key, what) => { const el = add(makeSlider({ label: box.titleOf(i) + (key === 'duck' && tracks[i].type === 'drums' ? ', not the kick' : ''), name: `${box.titleOf(i)} ${what.toLowerCase()}`, read: percent, get: () => box.track(i) ? box.amount(i, key) : 0, set: v => box.setAmount(i, key, v), reset: () => box.track(i).type === 'drums' && key !== 'level' && key !== 'glitch' ? box.amountDefault(key) : MIX_DEFAULTS[box.track(i).type][key], hold: canWave(tracks[i].type, `mix.${key}`) ? holdFor(i, `mix.${key}`) : null, say: box.say })); el.now = () => box.lfoOf(i, `mix.${key}`) && box.live.waves?.[i]?.[`mix.${key}`]; el.classList.add(`hue${tracks[i].colour}`); return el; };
   const control = k => {
     const c = EFFECTS[k], get = () => box.project().effects[k];
-    if (c.kind === 'knob') return add(makeKnob({ ...c, get, set: v => box.setEffect(k, v), reset: () => EFFECT_DEFAULTS[k], say: box.say }));
+    if (c.kind === 'knob') { const el = add(makeKnob({ ...c, get, set: v => box.setEffect(k, v), reset: () => EFFECT_DEFAULTS[k], hold: holdFor(null, k), say: box.say })); el.now = () => box.lfoOf(null, k) && box.live.mixWaves?.[k]; return el; }
     const order = c.order || c.options.map((_, n) => n), row = choices(c.label, order.map(n => [n, c.options[n]]), v => { box.setEffect(k, +v); box.say(c.label, c.read(+v)); }), about = k === 'glitch.mode' ? h('p', { class: 'small' }) : null;
     if (order.length > 4) row.classList.add('many', order.length % 4 ? 'by3' : 'by4');
     const el = h('div', { class: 'wide' }, h('span', { class: 'small' }, c.label), row, about); el.show = () => { row.show(get()); if (about) about.textContent = KINDS[get()]; }; return add(el);
@@ -56,11 +58,19 @@ export function makeMix() {
     small.show = () => { const text = state(); if (small.textContent !== text) small.textContent = text; }; small.show(); add(small); return el;
   };
   const unused = key => tracks.length && !tracks.some((_, i) => box.track(i) && box.amount(i, key) > .005);
-  const el = h('div', { class: 'view mixer' },
+  // The LFOs on the effects, as on a track
+  const list = h('div', { class: 'chips' }), waved = add(h('section', { class: 'moved' }, h('h3', {}, 'LFOs on the effects'), list)); let waves = null;
+  waved.show = () => {
+    const names = box.lfosAt(null).map(l => l.to), key = names.join(); if (key === waves) return; waves = key; waved.hidden = !names.length; const nameOf = k => box.lfoTarget(null, k);
+    list.replaceChildren(...names.map((k, n) => h('div', {}, h('button', { type: 'button', 'aria-label': `Change LFO on ${nameOf(k)}`, onclick: holdFor(null, k) }, `${n + 1} ${nameOf(k)}`), h('button', { type: 'button', class: 'drop', 'aria-label': `Remove LFO on ${nameOf(k)}`, onclick: () => { const was = nameOf(k); box.setLfo(null, k, null); box.say('LFO removed', was); } }, '×'))));
+  };
+  const wave = () => parts.forEach(p => p.wave?.(p.now?.() ?? null));
+  const el = h('div', { class: 'view mixer' }, waved,
     tracks.length ? card('level', 'Level', () => 'How loud each track is', null, h('div', { class: 'sliders' }, into('level', 'Level'))) : h('p', {}, 'Tracks you add show up here, with how loud each one is and which effects it goes through.'),
     UNITS.map(([key, title, about, knobs, amounts, state]) => card(key, title, () => amounts && unused(key) ? 'No track uses it' : state(box.project().effects), hear(key, title), h('p', {}, about), settings(knobs), amounts && tracks.length ? [h('p', { class: 'small' }, amounts), h('div', { class: 'sliders' }, into(key, title))] : null)),
-    h('section', { class: 'unit' }, h('header', {}, h('div', {}, h('h3', {}, 'Age'), h('p', {}, 'How worn the whole box is: drifting pitch, uneven hits, leaking sound.')), age)), compare);
+    h('section', { class: 'unit' }, h('header', {}, h('div', {}, h('h3', {}, 'Age'), h('p', {}, 'How worn the whole box is: drifting pitch, uneven hits, leaking sound.')), age)),
+    h('section', { class: 'unit' }, h('p', { class: 'small' }, 'Hold any knob or amount here to give it an LFO, or'), h('button', { type: 'button', onclick: () => openSheet(lfoPicker(null, 0, openSheet)) }, 'Choose an effect knob for an LFO')), compare);
   document.addEventListener('visibilitychange', () => { if (document.hidden) letGo.forEach(f => f()); });
-  const show = () => parts.forEach(p => p.show());
-  return { el, show, hide: () => letGo.forEach(f => f()), update(what) { if (['mix', 'effects', 'clock', 'patch'].includes(what)) show(); } };
+  const show = () => { parts.forEach(p => p.show()); wave(); };
+  return { el, show, wave, hide: () => letGo.forEach(f => f()), update(what) { if (['mix', 'effects', 'clock', 'patch', 'lfos'].includes(what)) show(); } };
 }

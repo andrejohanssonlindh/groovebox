@@ -57,7 +57,7 @@ export class Drums {
     this.sr = sampleRate; this.seed = seed; this.age = .4;
     this.p = {}; this.voices = SOUNDS.map(() => new Voice(sampleRate));
     for (const s of SOUNDS) this.p[s] = { tune: .5, decay: .5, tone: .5, level: .8, own: .5, ...SHAPE };
-    this.pipes = SOUNDS.map(() => ({ pan: .5, drive: 0, duck: 0, delay: 0, reverb: 0 })); // each sound's own way through the mix, which the engine follows
+    this.quick = SOUNDS.map(() => null); this.pipes = SOUNDS.map(() => ({ pan: .5, drive: 0, duck: 0, delay: 0, reverb: 0 })); // each sound's own way through the mix, which the engine follows
     this.where = {}; // control name to [sound, field], made once so set() never builds strings
     for (const s of SOUNDS) for (const f in this.p[s]) this.where[`${s}.${f}`] = [this.p[s], f];
     SOUNDS.forEach((s, k) => { for (const f in this.pipes[k]) this.where[`${s}.${f}`] = [this.pipes[k], f]; });
@@ -129,6 +129,9 @@ export class Drums {
     v.pass = filter === 0 ? 0 : filter < 0 ? -1 : 1; if (v.pass) { v.f3.a = v.f3.b = 0; v.f3.tune(filterHz(filter), .9); }
     v.every = crush > 0 ? 1 + 47 * crush * crush : 0; v.levels = Math.pow(2, 11 - 9 * crush); v.since = v.every; v.kept = 0;
   }
+
+  /* The pitch can follow a wave at every sample. A clap has none. */
+  quickFor(name) { const at = name.indexOf('.'), k = SOUNDS.indexOf(name.slice(0, at)); return name.slice(at + 1) === 'pitch' && k !== CLAP ? { at: this.quick, key: k, as: 'pitch' } : null; }
 
   /* 32 samples further along the slide */
   slideOn(v, k) {
@@ -202,13 +205,15 @@ export class Drums {
   renderPart(k, out, n) {
     const v = this.voices[k];
     if (!v.on && v.residue === 0 && Math.abs(v.dcy) < QUIET) { v.dcx = v.dcy = 0; return false; }
-    const shaped = v.soft || v.click || v.every || v.pass;
+    const shaped = v.soft || v.click || v.every || v.pass, bent = this.quick[k];
     for (let i = 0; i < n; i++) {
       let x = 0;
       if (v.on) {
         if (v.slide && (v.t & 31) === 0) this.slideOn(v, k);
+        const { hz } = v; if (bent) v.hz = hz * Math.max(0, Math.min(4, bent[i]));
         x = v.code % CHARACTERS ? tick(this, v) : k === KICK ? this.kick(v) : k === SNARE ? this.snare(v) : k === CLAP ? this.clap(v)
           : k === CLOSED || k === OPEN ? this.hat(v) : k === METAL ? this.metal(v) : this.tom(v);
+        v.hz = hz;
         if (shaped) x = this.shape(v, x);
         // Held sounds keep their body; the short knock at the start goes its own way
         if (v.wait > 0) { v.wait--; if (k === CLAP) v.amp *= v.fall; else if (k !== SNARE) v.amp2 *= v.fall2; } else { v.amp *= v.fall; v.amp2 *= v.fall2; }

@@ -1,35 +1,58 @@
-/* The LFO of one knob. It is there as soon as it moves the knob at all, and gone when the distance is back at zero. */
+/* The LFO of one knob. It is there as soon as it moves the knob at all, and gone when the distance is back at zero.
+   Where i is null, the knob belongs to an effect of the whole box. */
 import * as box from '../box.js';
-import { lfoHertz, reachOf, SHAPES, spanOf, SPANS } from '../../audio/lfo.js';
-import { canWave, controlOf, CONTROLS, fullName, groupOf, MIX_CONTROLS } from '../controls.js';
+import { DEEPEST, DEPTH, lfoHertz, nesting, parentOf, RATE, reachOf, SHAPES, spanOf, SPANS, TIMES } from '../../audio/lfo.js';
+import { groupOf, isQuick, MIX_CONTROLS, percent, targetOf, canWave, waveNames } from '../controls.js';
 import { choices, h, pressed } from './dom.js';
 import { makeSlider } from './slider.js';
 
-const LASTS = { 128: '8 bars', 64: '4 bars', 32: '2 bars', 16: '1 bar', 8: '2 beats', 6: '6 steps', 4: '1 beat', 3: '3 steps', 2: '2 steps', 1: '1 step' };
-const hertz = v => { const f = lfoHertz(v); return f < .2 ? `${(1 / f).toFixed(0)} s each` : `${f.toFixed(1)} Hz`; };
+const LASTS = { 128: '8 bars', 64: '4 bars', 32: '2 bars', 16: '1 bar', 8: '2 beats', 6: '6 steps', 4: '1 beat', 3: '3 steps', 2: '2 steps', 1: '1 step', .5: 'half a step' };
 const NEW = { shape: 0, rate: SPANS.indexOf(16) / (SPANS.length - 1), depth: 0, sync: true, again: false }; // one bar
+const SMOOTHED = 30; // waves a second that an ordinary knob can follow
+const hue = i => i === null ? '' : `hue${box.track(i).colour}`;
+const inSecond = l => (l.sync ? box.project().bpm / 15 / spanOf(l.rate) : lfoHertz(l.rate)) * (l.times || 1);
+function lasts(l) {
+  const f = inSecond(l), steps = spanOf(l.rate) / (l.times || 1); if (l.sync && f < 20) return LASTS[steps] || (steps > 1 ? `${steps} steps` : `${+(1 / steps).toFixed(1)} in a step`);
+  return f < .2 ? `${(1 / f).toFixed(0)} s` : f < 20 ? `${f.toFixed(1)} Hz` : f < 1000 ? `${Math.round(f)} Hz` : `${(f / 1000).toFixed(1)} kHz`;
+}
+const times = x => `${x < 9.95 ? +x.toFixed(x < 1 ? 2 : 1) : Math.round(x)}×`;
 
-export function lfoSheet(i, name) {
-  const { type, colour } = box.track(i), c = controlOf(type, name); let l = { ...NEW, ...box.lfoOf(i, name) };
-  const put = (values, merge) => { const was = l; l = { ...l, ...values }; if (!box.setLfo(i, name, l.depth > .01 ? l : null, merge)) l = was; show(); };
+export function lfoSheet(i, name, openSheet) {
+  const type = box.kindAt(i), c = targetOf(type, name), up = parentOf(name); let l = { ...NEW, ...box.lfoOf(i, name) }, others = [];
+  const put = (values, merge) => {
+    const was = l, on = box.lfoOf(i, name); l = { ...l, ...values }; if (on && l.depth <= .01) others = box.lfosOn(i, name); // back again if the finger goes on to the right
+    if (!box.setLfo(i, name, l.depth > .01 ? l : null, merge, on ? [] : others)) l = was; show();
+  };
   const far = makeSlider({ label: 'How far', read: v => v > .01 ? `±${Math.max(1, Math.round(reachOf(v) * 100))}%` : 'Off', get: () => l.depth, set: v => put({ depth: v }, 'depth'), reset: () => 0, say: box.say });
-  const fast = makeSlider({ label: 'How fast', read: v => l.sync ? LASTS[spanOf(v)] : hertz(v), get: () => l.rate, set: v => put({ rate: v }, 'rate'), reset: () => NEW.rate, say: box.say });
-  const shape = choices('Shape', SHAPES.map((s, k) => [k, s]), v => put({ shape: +v }));
+  const fast = makeSlider({ label: 'How fast', read: v => lasts({ ...l, rate: v }), get: () => l.rate, set: v => put({ rate: v }, 'rate'), reset: () => NEW.rate, say: box.say });
+  const shape = choices('Shape', SHAPES.map((s, k) => [k, s]), v => put({ shape: +v })), multiple = choices('Times faster', TIMES.map(n => [n, `×${n}`]), v => { put({ times: +v }); box.say('How fast', lasts(l)); }); multiple.classList.add('eight');
   const flip = (label, key) => { const b = h('button', { type: 'button', class: 'flip', onclick: () => put({ [key]: !l[key] }) }, label); b.show = () => pressed(b, l[key]); return b; };
-  const sync = flip('In time with the beat', 'sync'), again = flip('Start over at each note', 'again'), about = h('p', { class: 'about' });
+  const sync = flip('In time with the beat', 'sync'), again = i === null ? null : flip('Start over at each note', 'again'), title = h('h2'), about = h('p', { class: 'about' }), slow = h('p', { class: 'about' });
+  // An LFO on this one, and the way back from there
+  const lead = (label, to) => { const b = h('button', { type: 'button', onclick: () => openSheet(lfoSheet(i, to, openSheet)) }, label); b.show = () => pressed(b, box.lfoOf(i, to)); return b; };
+  const deeper = nesting(name) < DEEPEST ? [lead('LFO on its speed', name + RATE), lead('LFO on its reach', name + DEPTH)] : [], leads = h('div', { class: 'toolgrid two' }, deeper), back = up && h('button', { type: 'button', class: 'back', onclick: () => openSheet(lfoSheet(i, up, openSheet)) });
+  function moves() {
+    const by = reachOf(l.depth) * (c.high - c.low), parent = up && box.lfoOf(i, up);
+    if (up) { if (!parent) return ''; const n = box.lfoNumber(i, up); return name.endsWith(RATE) ? `LFO ${n} runs between ${times(2 ** (-10 * by))} and ${times(2 ** (10 * by))} its speed.` : `LFO ${n} reaches between ${percent(reachOf(Math.max(0, parent.depth - by)))} and ${percent(reachOf(Math.min(1, parent.depth + by)))}.`; }
+    const t = i !== null && box.track(i), at = (!t ? box.project().effects[name] : name.startsWith('mix.') ? t[name.slice(4)] : t.patch[name]) ?? 0, end = d => c.read(Math.max(c.low, Math.min(c.high, at + d)));
+    return `Moves between ${end(-by)} and ${end(by)}.`;
+  }
   function show() {
-    const t = box.track(i); if (!t || t.type !== type) return; const now = box.lfoOf(i, name); if (now) l = { ...now }; else if (l.depth > .01) l = { ...l, depth: 0 }; // undone meanwhile
-    far.show(); fast.show(); shape.show(l.shape); sync.show(); again.show();
-    const at = name.startsWith('mix.') ? t[name.slice(4)] : t.patch[name], by = reachOf(l.depth) * (c.high - c.low), end = d => c.read(Math.max(c.low, Math.min(c.high, at + d)));
-    about.textContent = now ? `Moves between ${end(-by)} and ${end(by)}. One wave: ${l.sync ? LASTS[spanOf(l.rate)] : hertz(l.rate).replace(' each', '')}.` : 'Drag “How far” to the right to start it.';
+    if (i !== null && box.track(i)?.type !== type) return; const now = box.lfoOf(i, name); if (now) l = { ...NEW, ...now }; else if (l.depth > .01) l = { ...l, depth: 0 }; // undone meanwhile
+    far.show(); fast.show(); shape.show(l.shape); multiple.show(l.times || 1); sync.show(); again?.show(); deeper.forEach(b => b.show()); leads.hidden = !now || !deeper.length;
+    title.textContent = `LFO ${now ? `${box.lfoNumber(i, name)} ` : ''}on ${box.lfoTarget(i, name)}`; if (back) back.textContent = `Back to LFO ${box.lfoNumber(i, up) || ''}`;
+    about.textContent = now ? `${moves()} One wave: ${lasts(l)}.` : 'Drag “How far” to the right to start it.';
+    slow.hidden = up || isQuick(type, name) || inSecond(l) <= SMOOTHED; slow.textContent = i === null ? 'Too fast for this knob to follow all the way.' : 'Too fast for this knob to follow all the way. Pitch, filter, level and pan can.';
   }
   show();
-  return { el: h('div', { class: `tools lfo hue${colour}` }, h('h2', {}, `LFO on ${fullName(c)}`), about, far, fast, shape, h('div', { class: 'toolgrid two' }, sync, again)), show };
+  return { el: h('div', { class: `tools lfo ${hue(i)}` }, title, about, far, fast, multiple, slow, shape, h('div', { class: 'toolgrid two' }, sync, again), leads, back), show };
 }
 
-/* Every knob that can have one, for those that are not a dial on the page, such as where a sound starts */
+/* Every knob that can have one, the pitch, and the LFOs that are there already */
 export function lfoPicker(i, sound, openSheet) {
-  const { type, colour } = box.track(i), group = groupOf(type, sound), names = [...Object.keys(CONTROLS[type]).filter(k => k.startsWith(group)), ...Object.keys(MIX_CONTROLS)].filter(k => canWave(type, k));
-  const button = k => { const b = h('button', { type: 'button', onclick: () => openSheet(lfoSheet(i, k)) }, controlOf(type, k).label); pressed(b, box.lfoOf(i, k)); return b; }, grid = list => h('div', { class: 'toolgrid' }, list.map(button));
-  return { el: h('div', { class: `tools hue${colour}` }, h('h2', {}, 'LFO on which knob?'), grid(names.filter(k => !k.startsWith('mix.'))), h('h3', {}, 'The whole track'), grid(names.filter(k => k.startsWith('mix.')))) };
+  const type = box.kindAt(i), group = groupOf(type, sound), button = (k, label) => { const b = h('button', { type: 'button', onclick: () => openSheet(lfoSheet(i, k, openSheet)) }, label); pressed(b, box.lfoOf(i, k)); return b; };
+  const knobs = waveNames(type).filter(k => k.startsWith(group)), whole = i === null ? [] : Object.keys(MIX_CONTROLS).filter(k => canWave(type, k)), others = box.lfosAt(i).filter(l => nesting(l.to) < DEEPEST);
+  const part = (title, buttons, more = '') => buttons.length ? [title && h('h3', {}, title), h('div', { class: `toolgrid ${more}` }, buttons)] : [];
+  return { el: h('div', { class: `tools ${hue(i)}` }, h('h2', {}, 'LFO on what?'), ...part('Another LFO', others.flatMap(l => { const n = box.lfoNumber(i, l.to), on = box.lfoTarget(i, l.to); return [button(l.to + RATE, `Speed of LFO ${n}, ${on}`), button(l.to + DEPTH, `Reach of LFO ${n}, ${on}`)]; }), 'two'),
+    ...(others.length ? [h('h3', {}, 'A knob')] : []), ...part('', knobs.map(k => button(k, i === null ? box.lfoTarget(i, k) : targetOf(type, k).label))), ...part('The whole track', whole.map(k => button(k, MIX_CONTROLS[k].label)))) };
 }

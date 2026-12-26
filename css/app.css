@@ -240,6 +240,8 @@ output,dd,#tempo b{font-variant-numeric:tabular-nums}
 .pairs{display:flex;gap:6px}
 .pairs button{flex:1;min-height:56px}
 .lfo .choices button{font-size:15px;padding:0}
+.lfo .choices.eight{display:grid;grid-template-columns:repeat(8,minmax(0,1fr))}
+.slider u{position:absolute;bottom:0;width:10px;height:11px;margin-left:-5px;border-radius:5px;background:var(--ember);pointer-events:none}
 .knob.moves span::before{content:"";display:inline-block;width:8px;height:8px;margin-right:4px;border-radius:50%;background:var(--ember)}
 .dial{--turn:0;position:relative;width:min(50px,100%);aspect-ratio:1;border-radius:50%;touch-action:none;cursor:grab;
 background:radial-gradient(circle,var(--tile) 0 55%,transparent 56%),conic-gradient(from 225deg,var(--cobalt) calc(var(--turn)*270deg),var(--line) 0 270deg,transparent 0)}

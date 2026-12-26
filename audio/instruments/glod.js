@@ -63,7 +63,7 @@ export class Glod {
     this.res = 0; this.pre = 0; this.post = 0; this.vol = 0;
     this.hpx = this.hpy = 0; this.dcx = this.dcy = 0; this.tone = 0;
     this.pk0 = this.pk1 = this.pk2 = 0; this.hum = 0;
-    this.tick = 0; this.t = 0;
+    this.tick = 0; this.t = 0; this.quick = { pitch: null, cut: null }; this.bent = 1;
 
     const c = (TAPS - 1) / 2; let sum = 0;
     this.h = new Float64Array(TAPS);
@@ -83,6 +83,8 @@ export class Glod {
     if (name === 'bend') this.bend = value;
     else if (name in DEFAULTS && Number.isFinite(value)) this.p[name] = value;
   }
+
+  quickFor(name) { return name === 'pitch' ? { at: this.quick, key: 'pitch', as: 'pitch' } : name === 'cut' ? { at: this.quick, key: 'cut', as: 10 } : null; } // knobs that can follow a wave at every sample
 
   // Held notes, oldest first
   dropHeld(note) {
@@ -200,8 +202,8 @@ export class Glod {
     this.vol = m.vol * m.vol * 2.1 * (1 + .4 * this.accentS);
   }
 
-  wave(o, w, bend) {
-    const t = o.ph, d = o.inc;
+  wave(o, w, bend, d) {
+    const t = o.ph;
     if (w < 3) {
       const u = 2 * t - 1, tri = 1 - 2 * Math.abs(u), saw = u - blep(t, d) + bend * (1 - u * u); // capacitor charge is slightly curved
       return w === 0 ? tri * 1.05 + (t < 2 * d ? .05 * bend * 8 : 0) : w === 1 ? .55 * tri + .5 * saw : saw * .92;
@@ -212,16 +214,17 @@ export class Glod {
 
   // One oscillator, one oversampled step
   voice(o, bend, age) {
-    o.ph += o.inc * o.jit;
+    const inc = this.bent === 1 ? o.inc : Math.max(-.45, Math.min(.45, o.inc * this.bent)); o.ph += inc * o.jit;
     if (o.ph >= 1) { o.ph -= 1; o.jit = 1 + this.rnd() * .0011 * age; } // each cycle is a hair longer or shorter
-    return o.amp > .0002 ? this.wave(o, this.p[o.wav], bend) * o.amp : 0;
+    else if (o.ph < 0) o.ph += 1; // bent so far that it runs backwards
+    return o.amp > .0002 ? this.wave(o, this.p[o.wav], bend, Math.abs(inc)) * o.amp : 0;
   }
 
   render(out, n) {
-    const p = this.p, h = this.h, buf = this.buf, o1 = this.osc[0], o2 = this.osc[1], o3 = this.osc[2];
+    const { pitch, cut } = this.quick, p = this.p, h = this.h, buf = this.buf, o1 = this.osc[0], o2 = this.osc[1], o3 = this.osc[2];
     for (let i = 0; i < n; i++) {
       if (--this.tick <= 0) { this.tick = CR; this.control(); }
-      const age = p.age, bend = .015 + .1 * age, ring = p.mode >= RING;
+      const age = p.age, bend = .015 + .1 * age, ring = p.mode >= RING, open = cut ? cut[i] : 1; this.bent = pitch ? pitch[i] : 1;
 
       if (this.stage === ATTACK) { this.env += (1.25 - this.env) * this.ca; if (this.env >= 1) { this.env = 1; this.stage = DECAY; } }
       else if (this.stage === DECAY) this.env += (this.sm.sus - this.env) * this.cd;
@@ -242,7 +245,7 @@ export class Glod {
         // Mixer overdrive, a little lopsided so even harmonics appear
         const v = sat(this.hpy * this.pre + .14 * this.pre * .4) * 1.5 - sat(.14 * this.pre * .4) * 1.5 + nz * .00004;
         // Ladder: four one-pole stages with tanh pairs and a feedback loop solved without a unit delay
-        this.g += this.dg * .5; const g = this.g, r = this.res;
+        this.g += this.dg * .5; const g = cut ? Math.min(.8, this.g * open) : this.g, r = this.res;
         const a0 = satGain(this.ul), a1 = satGain(this.s1), a2 = satGain(this.s2), a3 = satGain(this.s3), a4 = satGain(this.s4);
         const d1 = 1 / (1 + g * a1), d2 = 1 / (1 + g * a2), d3 = 1 / (1 + g * a3), d4 = 1 / (1 + g * a4);
         const b1 = g * a0 * d1, c1 = this.s1 * d1, b2 = g * a1 * d2, c2 = this.s2 * d2, b3 = g * a2 * d3, c3 = this.s3 * d3, b4 = g * a3 * d4, c4 = this.s4 * d4;

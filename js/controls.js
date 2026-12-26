@@ -11,6 +11,7 @@ import { chanceOf, GLITCHES, lastsOf, sizeOf } from '../audio/effects/glitch.js'
 import { thinRoom, waitTime } from '../audio/effects/reverb.js';
 import * as poly from '../audio/instruments/poly.js';
 import * as sampler from '../audio/instruments/sampler.js';
+import { DEEPEST, nesting, RATE, rootOf } from '../audio/lfo.js';
 import { KEYS } from './harmony.js';
 
 export const percent = v => `${Math.round(v * 100)}%`;
@@ -55,8 +56,8 @@ const of = (unit, control) => ({ ...control, unit });
 export const EFFECTS = {
   // The order of delay.time is that of DELAY_STEPS; `order` is how the choices are shown
   'delay.way': pick('Time goes', ['With the beat', 'Free']), 'delay.time': { ...pick('Time', ['1 step', '2 steps', '3 steps', '1 beat', '6 steps', '2 beats', '½ step', '⅓ beat', '⅔ beat', '5 steps', '7 steps', '1 bar']), order: [6, 0, 7, 1, 8, 2, 3, 9, 4, 10, 5, 11] },
-  'delay.free': of('Delay', knob('Time', v => seconds(freeTime(v)))), 'delay.repeats': of('Delay', knob('Repeats')), 'delay.tone': of('Delay', knob('Tone')), 'delay.wobble': of('Delay', knob('Wobble')),
-  'delay.thin': of('Delay', knob('Thin out', v => around(thinHertz(v)))), 'delay.width': of('Delay', knob('Width')), 'delay.dirt': of('Delay', knob('Dirt')), 'delay.room': of('Delay', knob('Into reverb')), 'delay.duck': of('Delay', knob('Make way')),
+  'delay.free': of('Echo', knob('Time', v => seconds(freeTime(v)))), 'delay.repeats': of('Echo', knob('Repeats')), 'delay.tone': of('Echo', knob('Tone')), 'delay.wobble': of('Echo', knob('Wobble')),
+  'delay.thin': of('Echo', knob('Thin out', v => around(thinHertz(v)))), 'delay.width': of('Echo', knob('Width')), 'delay.dirt': of('Echo', knob('Dirt')), 'delay.room': of('Echo', knob('Into reverb')), 'delay.duck': of('Echo', knob('Make way')),
   'reverb.type': pick('Kind', ['Plate', 'Spring']), 'reverb.decay': of('Reverb', knob('Length')), 'reverb.tone': of('Reverb', knob('Tone')),
   'reverb.wait': of('Reverb', knob('Starts after', v => v < .02 ? 'At once' : seconds(waitTime(v)))), 'reverb.thin': of('Reverb', knob('Thin out', v => v < .01 ? 'Off' : around(thinRoom(v)))), 'reverb.width': of('Reverb', knob('Width')), 'reverb.duck': of('Reverb', knob('Make way')),
   'glitch.mode': pick('Kind', GLITCHES), 'glitch.often': of('Glitch', knob('How often', v => v < .02 ? 'Never' : v > .99 ? 'All the time' : `${Math.max(1, Math.round(chanceOf(v) * 100))}% of steps`)), 'glitch.lasts': of('Glitch', knob('Lasts', v => { const n = lastsOf(v); return n === 16 ? '1 bar' : n === 4 ? '1 beat' : n === 8 ? '2 beats' : n === 1 ? '1 step' : `${n} steps`; })),
@@ -106,13 +107,26 @@ export const CONTROLS = { fold: FOLD, poly: POLY, glod: GLOD, drums: DRUMS, samp
 export const TRACKS = { drums: { name: 'Drums', rows: SOUNDS.length, most: 8 }, glod: { name: 'Glöd', rows: 0, most: 3 }, fold: { name: 'Plåt', rows: 0, most: 1 }, poly: { name: 'Kör', rows: 0, most: 4 }, sampler: { name: 'Sampler', rows: sampler.PADS, notes: sampler.NOTES, most: 8 } };
 export const SOUND_KEYS = SOUNDS;
 /* What the readout calls a control, with its sound where the label alone is not enough */
-export const fullName = c => c.sound ? `${c.sound} ${c.label.toLowerCase()}` : c.label;
+export const fullName = c => c.unit ? `${c.unit} ${c.label.toLowerCase()}` : c.sound ? `${c.sound} ${c.label.toLowerCase()}` : c.label;
 export const controlOf = (type, name) => Object.hasOwn(CONTROLS[type], name) ? CONTROLS[type][name] : Object.hasOwn(MIX_CONTROLS, name) && (type !== 'drums' || ['mix.level', 'mix.pan', 'mix.glitch'].includes(name)) ? MIX_CONTROLS[name] : null;
 /* The beginning of the names of all knobs that belong to one drum or pad; empty on a synth */
 export const groupOf = (type, sound) => type === 'drums' ? `${SOUND_KEYS[sound]}.` : type === 'sampler' ? `pad${sound + 1}.` : '';
 /* What can be set for one step: everything about its sound and, unless it is a drum, the track's way through the mix */
 export const canLock = (type, name) => { const c = controlOf(type, name); return !!c && c.kind !== 'note' && !(type === 'drums' && name.startsWith('mix.')); };
-export const canWave = (type, name) => controlOf(type, name)?.kind === 'knob';
+/* What an LFO can move: every knob, the pitch, which has no knob of its own, and the speed and reach of another LFO. The effects of the whole box go by the type 'box'. */
+const bend = sound => ({ ...knob('Pitch', v => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(Math.abs(v) < 9.95 ? 1 : 0)} st`, -24, 24), sound });
+const PITCH = { glod: { pitch: bend() }, fold: { pitch: bend() }, poly: { pitch: bend() }, drums: {}, sampler: {}, box: {} };
+for (const s of SOUNDS) if (s !== 'clap') PITCH.drums[`${s}.pitch`] = bend(SOUND_NAMES[s]);
+for (let i = 1; i <= sampler.PADS; i++) PITCH.sampler[`pad${i}.pitch`] = bend(`Pad ${i}`);
+const LFO_SPEED = knob('Speed'), LFO_REACH = knob('Reach');
+export function targetOf(type, name) {
+  const root = rootOf(name), c = Object.hasOwn(PITCH[type], root) ? PITCH[type][root] : type !== 'box' ? controlOf(type, root) : Object.hasOwn(EFFECTS, root) ? EFFECTS[root] : null;
+  if (root === name) return c; return c && nesting(name) <= DEEPEST && /^[^@]+(@(rate|depth))+$/.test(name) ? name.endsWith(RATE) ? LFO_SPEED : LFO_REACH : null;
+}
+export const canWave = (type, name) => { const c = targetOf(type, name); return !!c && (c === LFO_SPEED || c === LFO_REACH ? canWave(type, rootOf(name)) : c.kind === 'knob'); };
+export const waveNames = type => [...Object.keys(PITCH[type]), ...Object.keys(type === 'box' ? EFFECTS : CONTROLS[type])].filter(k => canWave(type, k));
+/* The knobs that follow a wave so fast that it becomes a tone. All others are smoothed, and lose it above some 30 waves a second. */
+export const isQuick = (type, name) => type !== 'box' && (/(^|\.)pitch$/.test(name) || name === 'mix.level' || name === 'mix.pan' || name === { glod: 'cut', poly: 'cut', fold: 'tone' }[type] || (type === 'sampler' && name.endsWith('.tone')));
 /* The knob that makes a single hit or note louder or softer */
 export const loudness = (type, sound) => TRACKS[type].rows ? `${groupOf(type, sound)}level` : 'vol';
 export const canMove = c => c.kind === 'knob' && c.label !== 'Note length';
