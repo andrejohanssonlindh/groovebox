@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Engine } from '../audio/engine.js';
 import { voicesOf } from '../js/controls.js';
-import { backup, readBackup } from '../js/files.js';
+import { throughFile } from './through-file.js';
 import { CHORDS, chordName, chordOn } from '../js/harmony.js';
 import { FACTORY, makeTrack, newProject } from '../js/patches.js';
 import { upgrade } from '../js/upgrade.js';
@@ -26,7 +26,7 @@ test('older jams play as they did: Kör has the chord of the jam, the others not
 });
 test('a backup keeps what one finger plays, and a strange one is put right', () => {
   const project = newProject(true); project.tracks[1].chord = 'sus'; project.tracks[3].chord = 'toString';
-  const file = backup({ project, userPatches: [], waves: [] }, () => null); return Promise.resolve(file.arrayBuffer()).then(b => assert.deepEqual(readBackup(b).project.tracks.map(t => t.chord), [undefined, 'sus', 'single', 'triad', 'single']));
+  return throughFile({ project, userPatches: [], waves: [] }).then(b => assert.deepEqual(b.project.tracks.map(t => t.chord), [undefined, 'sus', 'single', 'triad', 'single']));
 });
 test('a chord sounds whole on Glöd and Veck, and lets go', () => {
   const power = (x, note) => { const hz = 440 * 2 ** ((note - 69) / 12); let a = 0, b = 0; for (let i = 0; i < x.length; i++) { const w = .5 - .5 * Math.cos(2 * Math.PI * i / x.length), p = 2 * Math.PI * hz * i / SR; a += x[i] * w * Math.cos(p); b += x[i] * w * Math.sin(p); } return Math.hypot(a, b) / x.length * 4; };

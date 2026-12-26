@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Engine } from '../audio/engine.js';
-import { backup, readBackup } from '../js/files.js';
+import { throughFile } from './through-file.js';
 import { makeTrack, newProject } from '../js/patches.js';
 import * as P from '../js/patterns.js';
 
@@ -42,5 +42,5 @@ test('names of steps and lengths', () => { assert.deepEqual([0, 15, 16, 47].map(
 test('a backup keeps long variations and notes', async () => {
   const project = { ...newProject(), tracks: [makeTrack('glod', 0), makeTrack('sampler', 1)] }; project.scenes = project.scenes.map(() => null);
   project.tracks[0].variations[0] = P.setMotion(P.setSpan(P.addNote(P.blank(12), 100, 50), 100, 90), 'cut', 191, .5); project.tracks[1].variations[0] = P.setLength(P.addNote(P.blank(16), 200, 3), 200, 3, 256);
-  const back = readBackup(await backup({ project, userPatches: [], waves: [] }, () => null).arrayBuffer()).project; for (const k of [0, 1]) assert.deepEqual(back.tracks[k].variations[0], project.tracks[k].variations[0]);
+  const back = (await throughFile({ project, userPatches: [], waves: [] })).project; for (const k of [0, 1]) assert.deepEqual(back.tracks[k].variations[0], project.tracks[k].variations[0]);
 });

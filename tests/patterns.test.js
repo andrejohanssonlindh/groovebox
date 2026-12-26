@@ -35,14 +35,14 @@ test('a drum moves alone, with its own knobs, and takes the place of the same dr
 });
 
 test('undo and redo walk through every change', () => {
-  const s = new Store(), states = [JSON.stringify(s.project)];
+  const s = new Store(), all = () => JSON.stringify({ ...s.project, at: 0 }), states = [all()];
   const fn = [P.shift, (p) => P.addNote(p, 1, 60), () => null, p => P.addNote(p, 2, 61)];
-  fn.forEach((f, i) => { s.change(`c${i}`, [{ kind: 'variation', track: 1, slot: 0, value: f(s.project.tracks[1].variations[0], 1) }]); states.push(JSON.stringify(s.project)); });
-  s.change('patch', [{ kind: 'patch', track: 1, value: { values: { ...s.project.tracks[1].patch, cut: 1 }, name: 'x' } }]); states.push(JSON.stringify(s.project));
-  s.change('new', [{ kind: 'project', value: newProject() }]); states.push(JSON.stringify(s.project));
-  for (let i = states.length - 2; i >= 0; i--) { assert.ok(s.undo()); assert.equal(JSON.stringify(s.project), states[i]); }
+  fn.forEach((f, i) => { s.change(`c${i}`, [{ kind: 'variation', track: 1, slot: 0, value: f(s.project.tracks[1].variations[0], 1) }]); states.push(all()); });
+  s.change('patch', [{ kind: 'patch', track: 1, value: { values: { ...s.project.tracks[1].patch, cut: 1 }, name: 'x' } }]); states.push(all());
+  s.change('new', [{ kind: 'project', value: newProject() }]); states.push(all());
+  for (let i = states.length - 2; i >= 0; i--) { assert.ok(s.undo()); assert.equal(all(), states[i]); }
   assert.equal(s.undo(), null);
-  for (let i = 1; i < states.length; i++) { s.redo(); assert.equal(JSON.stringify(s.project), states[i]); }
+  for (let i = 1; i < states.length; i++) { s.redo(); assert.equal(all(), states[i]); }
 });
 test('one gesture is one undo', () => {
   const s = new Store(), was = s.project.tracks[1].patch.cut;

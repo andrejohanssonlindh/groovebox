@@ -133,7 +133,7 @@ export function makeSurface(i, chosen, openSheet, edit, choose, setKnobs) {
     const pad = padFrom(type, n, box.track(i).midi?.way); strike(pad); hands.show(); return pad;
   };
   return { take,
-    el, quiet() { if (move) { held = true; putBack(); } hands.quiet(); }, show: arrange,
+    el, quiet() { if (move) { held = true; page = endMove().home; } hands.quiet(); }, show: arrange,
     update(what) {
       if (what === 'step') { variations.places(); showSteps(); hands.light(); }
       else if (what === 'hands') hands.light();

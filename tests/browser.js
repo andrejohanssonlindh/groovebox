@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { extname } from 'node:path';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const only = process.argv[2]; // a size such as 412x760, or "waves", "chords", "long", "moves", "gear" or "app"; everything when left out. After a size: "dark"
+const only = process.argv[2]; // a size such as 412x760, or "waves", "chords", "long", "moves", "gear", "jams" or "app"; everything when left out. After a size: "dark"
 const root = new URL('../', import.meta.url).pathname, shots = process.env.SHOTS;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 let swSuffix = '';
@@ -59,7 +59,8 @@ const waitLive = async (page, check, what) => { for (let i = 0; i < 80; i++) { i
 const jamPage = page => page.locator('.whole').first().click(), mixPage = page => page.locator('.whole').last().click();
 const track = (page, i) => page.locator('.chip').nth(i);
 const knob = (page, label) => page.getByRole('slider', { name: label, exact: true });
-const example = async page => { await page.click('#menu'); await page.locator('#sheet').getByText('Example', { exact: true }).click(); };
+const openJams = async page => { await page.click('#menu'); await page.locator('#sheet').getByText('Open now:').click(); await page.locator('.jamrow').first().waitFor(); };
+const example = async page => { await openJams(page); await page.locator('#sheet').getByText('Example', { exact: true }).click(); };
 
 // Two seconds with four taps in it, as a WAV file
 function tapping() {
@@ -188,6 +189,39 @@ async function theGear(width, height, colorScheme = 'light') {
   await page.waitForTimeout(2300); await page.reload(); await page.click('#power'); await page.waitForSelector('#start', { state: 'hidden' }); await page.evaluate(() => plug(0)); await openMidi(); await page.locator('#sheet').getByText('Connected: EP-133 pretend').waitFor(); assert.equal(await page.getByRole('radio', { name: 'Your gear' }).getAttribute('aria-checked'), 'true'); assert.equal(await page.getByLabel('Drums, sounds as').inputValue(), 'each'); await page.locator('#sheet').getByText(/21: Glöd, emphasis/).waitFor(); await page.locator('#sheet').evaluate(e => { for (const x of [e, ...e.querySelectorAll('*')]) x.scrollTop = 9999; }); await fits(page, `${size}-again`); await page.click('#sheet-close');
   await page.evaluate(() => pull(0)); await track(page, 1).click(); await press(page, page.locator('[data-note="41"]'), 50); await waitLive(page, s => s.peaks[1] > .005, 'heard here again'); await page.mouse.up();
   assert.deepEqual(errors, []); await context.close(); console.log(`ok ${size}`);
+}
+
+/* Several jams: each keeps to itself, opens while the music plays, and goes in and out as a file */
+async function theJams(width, height, colorScheme = 'light') {
+  const size = `${width}x${height}-jams`, errors = [], fresh = async () => {
+    const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, colorScheme }), page = await context.newPage(); page.setDefaultTimeout(8000);
+    page.on('pageerror', e => { errors.push(e.message); console.log('page error:', e.stack); }); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); await page.goto(url); return page;
+  };
+  const switchOn = async page => { await page.click('#power'); await page.waitForSelector('#start', { state: 'hidden' }); }, page = await fresh(), jam = () => live(page), sheet = page.locator('#sheet'), press1 = text => sheet.getByText(text, { exact: true }).click();
+  const rows = () => page.locator('.jams').first().locator('.jamname b').allTextContents(), row = name => page.locator('.jamrow', { has: page.getByText(name, { exact: true }) }), more = name => row(name).locator('.dots3').click(), until = async (check, what) => { for (let i = 0; i < 100; i++) { if (await check()) return; await page.waitForTimeout(50); } assert.fail(`${what}: ${await rows()}`); };
+  const rename = async name => { await sheet.locator('input').fill(name); await press1('Rename'); await row(name).waitFor(); }, bringFile = (p, name, buffer) => p.locator('input[aria-label="Härd file"]').setInputFiles({ name, mimeType: 'application/octet-stream', buffer });
+  await switchOn(page); await example(page); await page.click('#playing'); await waitLive(page, s => s.playing && s.project.tracks.length === 4, 'plays');
+  await page.evaluate(async () => { const { live, watch } = await import('./js/box.js'); let last = live.step; window.broken = []; watch(what => { if (what !== 'step') return; if (!live.playing || (live.step !== last && live.step !== last + 1)) window.broken.push([last, live.step]); last = live.step; }); });
+  // One jam with a recorded sound in it, then a second
+  await page.locator('.blocks .more').last().click(); await page.locator('#sheet .picker section', { hasText: 'Sampler' }).getByText('Add', { exact: true }).click(); await page.locator('.pad').nth(0).click(); await page.locator('#sheet input[type=file]').setInputFiles({ name: 'Teaspoon.wav', mimeType: 'audio/wav', buffer: tapping() }); await waitLive(page, s => s.project.tracks[4].samples[0], 'file on a pad');
+  await openJams(page); await fits(page, `${size}-one`); await more('Example'); await fits(page, `${size}-name`); await rename('Copper kettle on the stove'); const first = (await jam()).project; assert.equal(first.name, 'Copper kettle on the stove');
+  await press1('New'); await waitLive(page, s => !s.project.tracks.length, 'a new one'); await page.locator('.picker section', { hasText: 'Drums' }).getByText('With a groove').click(); await waitLive(page, s => s.project.tracks.length === 1, 'drums'); await page.evaluate(async () => { const b = await import('./js/box.js'); b.setClock({ bpm: 140 }); b.setEffect('delay.repeats', .11); });
+  await openJams(page); await page.locator('.jamname[aria-current=true]').click(); await rename('Iron tram'); await until(async () => (await rows()).join() === `Iron tram,${first.name}`, 'both are listed'); await fits(page, `${size}-two`);
+  // Back to the first: just as it was, while the music goes on. Undo leads back
+  await row(first.name).locator('.jamname').click(); await waitLive(page, s => s.project.name === first.name && s.slots.length === 5, 'opened'); assert.deepEqual((await jam()).project, first, 'just as it was left'); await waitLive(page, s => s.playing && s.peaks[0] > .02, 'and heard'); await page.click('#undo'); await waitLive(page, s => s.project.name === 'Iron tram' && s.project.bpm === 140 && s.project.effects['delay.repeats'] === .11, 'undo leads back');
+  // Copy, remove, put back
+  await openJams(page); await more(first.name); await press1('Copy'); await row('Copper kettle on the stove 2').waitFor(); await more('Copper kettle on the stove 2'); await press1('Remove'); await until(async () => (await rows()).length === 2 && await sheet.getByText('Put back').count() === 1, 'removed'); await fits(page, `${size}-removed`); await press1('Put back'); await until(async () => (await rows()).length === 3, 'back again');
+  await more('Iron tram'); await press1('Remove'); await until(async () => !(await rows()).includes('Iron tram'), 'the open one can be removed too'); assert.equal((await jam()).project.tracks.length, 0); await press1('Put back'); await row('Iron tram').waitFor();
+  // Out as a file and in again: nothing is doubled, and one that was changed since comes in beside it
+  await more(first.name); let [file] = await Promise.all([page.waitForEvent('download'), press1('Export')]); assert.match(file.suggestedFilename(), /^Hard Copper kettle on the stove .*\.hard$/); const one = await readFile(await file.path()); await press1('Open'); await waitLive(page, s => s.project.name === first.name, 'opened');
+  await openJams(page); await bringFile(page, 'x.hard', one); await page.waitForTimeout(400); assert.equal((await rows()).filter(n => n.startsWith('Copper')).length, 2, 'it was here already'); await page.evaluate(async () => (await import('./js/box.js')).setClock({ bpm: 77 })); await bringFile(page, 'x.hard', one); await waitLive(page, s => s.project.name === 'Copper kettle on the stove 3' && s.project.bpm === first.bpm, 'beside it'); await openJams(page); assert.match(await row(first.name).locator('small').textContent(), /77 bpm/);
+  await bringFile(page, 'x.txt', Buffer.from('no')); await page.locator('#readout', { hasText: 'Not a Härd file' }).waitFor(); await bringFile(page, 'x.hard', Buffer.from('{"app":"hard","kind":"backup","project":{"version":99}}')); await page.locator('#readout', { hasText: 'newer Härd' }).waitFor();
+  [file] = await Promise.all([page.waitForEvent('download'), press1('Export all jams in one file')]); const all = await readFile(await file.path()), names = (await rows()).sort(); assert.equal(names.length, 4); assert.ok((await jam()).playing); assert.deepEqual(await page.evaluate(() => window.broken), [], 'the clock never stopped, started over or skipped');
+  // Everything is still there the next time, the recorded sound of a jam that is not open too
+  await page.waitForTimeout(2300); for (let k = 0; k < 2; k++) { await page.reload(); await switchOn(page); } await openJams(page); assert.deepEqual((await rows()).sort(), names); await row(first.name).locator('.jamname').click(); await waitLive(page, s => s.project.name === first.name, 'opened'); assert.ok(await page.evaluate(async id => !!(await import('./js/samples.js')).sampleOf(id), first.tracks[4].samples[0].id), 'its sound is there');
+  // And on another phone
+  const other = await fresh(); await switchOn(other); await openJams(other); await bringFile(other, 'all.hard', all); await other.locator('#readout', { hasText: '4 jams added' }).waitFor(); await other.locator('.jamrow').nth(4).waitFor(); await other.locator('.jamrow', { has: other.getByText('Copper kettle on the stove 3', { exact: true }) }).locator('.jamname').click(); await waitLive(other, s => s.project.tracks.length === 5, 'opened there'); assert.ok(await other.evaluate(async id => !!(await import('./js/samples.js')).sampleOf(id), first.tracks[4].samples[0].id), 'with its sound');
+  assert.deepEqual(errors, []); await other.context().close(); await page.context().close(); console.log(`ok ${size}`);
 }
 
 async function theApp() {
@@ -329,8 +363,8 @@ async function theApp() {
   await page.evaluate(() => document.querySelector('.wave').dispatchEvent(new PointerEvent('pointercancel', { bubbles: true }))); await page.goBack(); await page.waitForTimeout(200); assert.ok(await page.locator('.wave').isVisible(), 'still trimming'); await page.locator('.padtitle h3').click(); await page.waitForTimeout(1300);
   await page.goBack(); await page.locator('.jam').waitFor(); assert.ok((await jam()).playing); await track(page, 4).click();
 
-  const full = (await jam()).project; await page.click('#menu'); [file] = await Promise.all([page.waitForEvent('download'), page.getByText('Back up', { exact: true }).click()]); const whole = await readFile(await file.path()); assert.match(file.suggestedFilename(), /\.hard$/);
-  await page.locator('#sheet').getByText('New', { exact: true }).click(); await waitLive(page, s => s.project.tracks.length === 0, 'an empty jam'); assert.ok(await page.locator('.picker').isVisible()); await page.locator('input[type=file]').setInputFiles({ name: 'b.hard', mimeType: 'application/octet-stream', buffer: whole });
+  const full = (await jam()).project; await openJams(page); await page.locator('.jamname[aria-current=true]').click(); [file] = await Promise.all([page.waitForEvent('download'), page.locator('#sheet').getByText('Export', { exact: true }).click()]); await page.locator('#sheet').getByText('All jams', { exact: true }).click(); const whole = await readFile(await file.path()); assert.match(file.suggestedFilename(), /\.hard$/);
+  await page.locator('#sheet').getByText('New', { exact: true }).click(); await waitLive(page, s => s.project.tracks.length === 0, 'an empty jam'); assert.ok(await page.locator('.picker').isVisible()); await page.locator('input[aria-label="Härd file"]').setInputFiles({ name: 'b.hard', mimeType: 'application/octet-stream', buffer: whole });
   await waitLive(page, s => s.project.tracks.length === 5, 'opened'); assert.deepEqual((await jam()).project.tracks, full.tracks); await waitLive(page, s => s.peaks[4] > .02, 'and heard');
   assert.deepEqual(await page.evaluate(() => window.broken), [], 'the clock never stopped, started over or skipped');
 
@@ -453,6 +487,8 @@ async function theMoves(width, height, colorScheme = 'light') {
   await page.locator('.chips .more').click(); await page.locator('#sheet .picker section', { hasText: 'Drums' }).getByText('Empty', { exact: true }).or(page.locator('#sheet .picker section', { hasText: 'Drums' }).getByText('Add', { exact: true })).first().click(); await waitLive(page, s => s.project.tracks.length === 2, 'drums');
   await page.evaluate(async () => { const box = await import('./js/box.js'), P = await import('./js/patterns.js'); box.editPattern(1, 'Test', () => [[0, 0], [0, 3], [20, 1]].reduce((p, [s, n]) => P.addNote(p, s, n), P.setLock(P.addNote(P.blank(2), 0, 0), 0, 'kick.level', .3))); });
   await down(steps.nth(0)); await to(steps.nth(1)); await to(page.locator('.drop').nth(1)); await to(steps.nth(4)); await fits(page, `${size}-moving-drum`); await up(); const drums = await now(1); assert.deepEqual(drums.steps[0].notes.map(x => x.n), [3]); assert.equal(drums.steps[0].k, undefined); assert.deepEqual(drums.steps[20].notes.map(x => x.n), [1, 0]); assert.equal(drums.steps[20].k['kick.level'], .3);
+  // The track goes while its note is under the finger
+  await steps.nth(8).click(); await down(steps.nth(8)); await to(steps.nth(10)); await page.evaluate(async () => (await import('./js/box.js')).removeTrack(1)); await page.waitForTimeout(150); await up(); assert.equal((await live(page)).project.tracks.length, 1);
   const after = await live(page); assert.ok(after.playing); assert.ok(after.step > step + 8, 'it never started over');
   assert.deepEqual(errors, []); await context.close(); console.log(`ok moves ${size}`);
 }
@@ -465,6 +501,7 @@ try {
   if (!only || only === 'long') await Promise.all([[360, 780], [412, 760], [412, 891], [891, 350]].map(([w, h]) => theLong(w, h, process.argv[3])));
   if (!only || only === 'moves') await Promise.all([[360, 780], [412, 760], [412, 891], [891, 350]].map(([w, h]) => theMoves(w, h, process.argv[3])));
   if (!only || only === 'gear') await Promise.all([[360, 780], [412, 760], [412, 891], [891, 350]].map(([w, h]) => theGear(w, h, process.argv[3])));
+  if (!only || only === 'jams') await Promise.all([[360, 780], [412, 760], [412, 891], [891, 350]].map(([w, h]) => theJams(w, h, process.argv[3])));
   if (!only || only === 'app') await theApp();
   assert.deepEqual(problems, [], 'everything fits');
 } finally { await browser.close(); server.close(); }

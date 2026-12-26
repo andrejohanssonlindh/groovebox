@@ -2,13 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Recorder } from '../audio/recorder.js';
 import { Engine } from '../audio/engine.js';
-import { backup, fileName, readBackup, wav } from '../js/files.js';
+import { backup, backupAll, fileName, plain, readBackup, wav } from '../js/files.js';
+import { nextName } from '../js/names.js';
+import { firstOf } from './through-file.js';
 import { newProject } from '../js/patches.js';
 import * as P from '../js/patterns.js';
 import { makeSample } from '../js/sampling.js';
 import { Store } from '../js/store.js';
 
-const SR = 48000, B = 128, text = t => new TextEncoder().encode(t).buffer;
+const SR = 48000, B = 128, text = t => new Blob([t]);
 const drain = r => { const out = []; while (r.reading) out.push(...r.next()); return out; };
 
 test('the recorder keeps the newest sound, in order, across its seam', () => {
@@ -39,14 +41,27 @@ test('a backup comes back exactly as it was', async () => {
   const s = new Store(); s.savePatch(1, 'Mine'); s.setMix(0, { muted: true, drive: .7 }); s.project.tracks[1].variations[5] = P.nextRepeat(P.nextChance(P.toggleAccent(P.setBars(s.project.tracks[1].variations[0], 4), 2), 3), 6);
   const sounds = new Map([['aaaaaaaa1', makeSample([Float32Array.of(0, .5, -1, .2)], SR)], ['bbbbbbbb2', makeSample([Float32Array.of(0, .5, 1), Float32Array.of(1, 0, 0)], 44100)]]);
   Object.assign(s.project.tracks[4].samples, { 0: { id: 'aaaaaaaa1', name: 'Room' }, 1: { id: 'aaaaaaaa1', name: 'Room 2' }, 7: { id: 'bbbbbbbb2', name: 'Lid' } }); s.project.tracks[4].variations[0] = P.setLength(P.addNote(null, 3, 7), 3, 7, 5);
-  const file = await backup(s, id => sounds.get(id)).arrayBuffer(), read = readBackup(file); assert.deepEqual({ project: read.project, userPatches: read.userPatches }, JSON.parse(JSON.stringify({ project: s.project, userPatches: s.userPatches }))); assert.deepEqual(read.sounds, sounds);
-  const cut = readBackup(file.slice(0, file.byteLength - 4)); assert.equal(cut.sounds.size, 1); assert.equal(cut.project.tracks[4].samples[7], null, 'a missing sound leaves its pad empty');
-  const old = structuredClone(s.project); old.version = 3; old.tracks.length = 2; old.scenes = [{ pick: [1, 2], mutes: [true, false] }]; const back = readBackup(text(JSON.stringify({ app: 'hard', kind: 'backup', project: old, userPatches: [] }))).project; assert.deepEqual(back.scenes[0], { pick: [1, 2], mutes: [true, false] }); assert.deepEqual(back.tracks[1].variations, old.tracks[1].variations);
+  const file = await backup(s, id => sounds.get(id)), read = firstOf(await readBackup(file)); assert.deepEqual({ project: read.project, userPatches: read.userPatches }, JSON.parse(JSON.stringify({ project: s.project, userPatches: s.userPatches }))); for (const [id, sound] of sounds) assert.deepEqual(await read.sounds.get(id)(), sound);
+  const cut = firstOf(await readBackup(file.slice(0, file.size - 4))); assert.equal(cut.sounds.size, 1); assert.equal(cut.project.tracks[4].samples[7], null, 'a missing sound leaves its pad empty');
+  const old = structuredClone(s.project); old.version = 3; delete old.name; old.tracks.length = 2; old.scenes = [{ pick: [1, 2], mutes: [true, false] }]; const back = firstOf(await readBackup(text(JSON.stringify({ app: 'hard', kind: 'backup', project: old, userPatches: [] })), 'backup 2025-12-25')).project; assert.equal(back.name, 'backup 2025-12-25'); assert.deepEqual(back.scenes[0], { pick: [1, 2], mutes: [true, false] }); assert.deepEqual(back.tracks[1].variations, old.tracks[1].variations);
 });
-test('damaged or strange files are refused or cleaned, never trusted', () => {
-  for (const t of ['', '{', 'null', '[]', '{"app":"hard"}', '{"app":"hard","kind":"backup"}', '{"app":"hard","kind":"backup","project":{"version":99}}', '{"app":"hard","kind":"backup","project":{"version":1}}']) assert.equal(readBackup(text(t)), null, t);
+test('damaged or strange files are refused or cleaned, never trusted', async () => {
+  for (const t of ['', '{', 'null', '[]', '{"app":"hard"}', '{"app":"hard","kind":"backup"}', '{"app":"hard","kind":"jams","jams":[5,null]}', '{"app":"hard","kind":"jams"}', '{"app":"hard","kind":"backup","project":{"version":1}}']) assert.equal(await readBackup(text(t)), null, t);
+  assert.deepEqual(await readBackup(text('{"app":"hard","kind":"backup","project":{"version":99}}')), { newer: true });
   const p = newProject(true); Object.assign(p, { bpm: 1e9, swing: 'x', scenes: [{ pick: [99, 'a'] }, 5], effects: { 'delay.time': 77, glue: null } });
   p.tracks[0].variations[0].steps[0].notes = [{ n: 99 }, { n: 0, c: 'no', r: 1e6 }, null]; p.tracks[0].variations[1] = { bars: 1e9, steps: 'x' }; p.tracks[1].patch.cut = '<img>'; p.tracks[1].patch.mode = 3.4; p.tracks[1].variations[0].motion = { __proto__: [1], constructor: [1], cut: [5] }; p.tracks[1].patchName = { a: 1 };
-  const { project } = readBackup(text(JSON.stringify({ app: 'hard', kind: 'backup', project: p, userPatches: [{ type: 'constructor' }, 3] })));
+  Object.assign(p, { id: 'NO', name: '  ', at: 'x' }); const { project } = firstOf(await readBackup(text(JSON.stringify({ app: 'hard', kind: 'backup', project: p, userPatches: [{ type: 'constructor' }, 3] })))); assert.ok(project.id.length > 8 && project.name && project.at > 0);
   assert.equal(project.bpm, 220); assert.deepEqual(project.tracks[0].variations[0].steps[0].notes, [{ n: 0, a: 0, c: 1, r: 4 }]); assert.equal(project.tracks[0].variations[1].steps.length, 16); assert.ok(Number.isFinite(project.tracks[1].patch.cut)); assert.equal(project.tracks[1].patch.mode, 3); assert.deepEqual(Object.keys(project.tracks[1].variations[0].motion), ['cut']); assert.equal(project.effects['delay.time'], 11); assert.deepEqual(project.scenes[0].pick, [7, 0, 0, 0, 0]);
+});
+test('all jams fit in one file, each with its own sounds and waves; one from a newer version is left out', async () => {
+  const a = newProject(true), b = newProject(), sound = makeSample([Float32Array.of(0, .5, -1, .2)], SR), wave = { id: 5000, name: 'Mine', layers: [{ src: 0, op: 0, much: 1, times: 1, shift: 0 }], fold: 0, steps: 0, smooth: 0 }; a.tracks[4].samples[0] = { id: 'aaaaaaaa1', name: 'Room' }; a.tracks[1].patch.o1wav = 5000;
+  const file = await backupAll({ jams: [{ project: a, waves: [wave] }, { project: b, waves: [] }, { project: { ...b, version: 99 }, waves: [] }], userPatches: [], waves: [wave] }, () => sound), read = await readBackup(file);
+  assert.deepEqual(read.jams, JSON.parse(JSON.stringify([{ project: a, waves: [wave] }, { project: b, waves: [] }]))); assert.ok(read.some); assert.deepEqual(read.waves, [wave]); assert.deepEqual(await read.sounds.get('aaaaaaaa1')(), sound);
+});
+test('names: a copy gets the next number, and file names keep to plain letters', () => {
+  assert.equal(nextName('Iron tram', ['Iron tram']), 'Iron tram 2'); assert.equal(nextName('Iron tram 2', ['Iron tram', 'Iron tram 2', 'Iron tram 3']), 'Iron tram 4'); assert.ok(nextName('x'.repeat(28), []).length <= 28);
+  assert.equal(plain('Snö / på "hög"'), 'Sno  pa hog'); assert.equal(plain('...'), 'jam');
+});
+test('a new jam shares nothing with the one before it that could change behind its back, and being opened is no change', () => {
+  const s = new Store(newProject(true)), { project } = s; project.at = 5; s.change('Open', [{ kind: 'project', value: newProject() }]); s.undo(); assert.equal(s.project, project); s.setName('Other'); assert.equal(project.at, 5); s.setClock({ bpm: 90 }); assert.ok(project.at > 5);
 });
