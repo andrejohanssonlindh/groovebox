@@ -6,6 +6,7 @@ import { PADS, Sampler } from './instruments/sampler.js';
 import { Fold } from './instruments/fold.js';
 import { Poly } from './instruments/poly.js';
 import { Veck } from './instruments/veck.js';
+import { Arp, HAND, STEPS } from './arp.js';
 import { Follower } from './follow.js';
 import { bendBy, DEPTH, nesting, parentOf, RATE, Wave } from './lfo.js';
 import { Limiter } from './limiter.js';
@@ -57,7 +58,7 @@ class Track extends Knobs {
     // What the mix is told, and the same values gliding after it, once for the track or once for each of its sounds
     this.mix = { level: .8, pan: .5, drive: 0, duck: 0, delay: 0, reverb: 0, glitch: 0, filter: 0, chorus: 0 }; this.peak = 0; this.own = new OwnEffects(sampleRate);
     this.strips = Array.from({ length: this.instrument.pipes?.length || 1 }, () => ({ now: { ...this.mix }, warm: 0, warmR: 0, left: new Shaper(), right: new Shaper(), filter: new Filter(sampleRate), chorus: new Chorus(sampleRate), quiet: 0 }));
-    this.route = new Route(type); this.groups = GROUPS[type] || null; this.quick = { level: null, pan: null, filter: null };
+    this.arp = type === 'drums' ? null : new Arp(type); this.route = new Route(type); this.groups = GROUPS[type] || null; this.quick = { level: null, pan: null, filter: null };
   }
   /* Some knobs can be moved at every single sample, fast enough to be heard as a tone: pitch, filter, level and pan. Says where to put
      the values: { at, key, as }, as being 'pitch' for a factor on the speed, a number for a factor of so many octaves, or null for the values as they are. */
@@ -96,9 +97,9 @@ export class Engine {
     this.place = { t: 'step', rev: 0, playing: false, step: -1, slots: types.map(() => 0), queued: types.map(() => -1), scene: -1, steps: types.map(() => 0), borrowed: types.map(() => false) };
     this.event = { t: 'recorded', rev: 0, kind: '', track: 0, slot: 0, note: 0, step: 0, length: 0, accent: 0 };
     this.seq = new Sequencer(sampleRate, types.length, {
-      noteOn: (i, note, accent) => this.strike(i, note, accent),
+      noteOn: (i, note, accent) => this.press(i, note, accent, STEPS),
       lock: (i, step, note) => this.lock(i, step, note),
-      noteOff: (i, note) => this.lift(i, note),
+      noteOff: (i, note) => this.letGo(i, note, STEPS),
       step: () => this.reportStep(),
       scene: index => this.onevent({ t: 'scene', index, rev: this.rev }),
       bar: () => this.recorder.markBar(this.offset),
@@ -134,13 +135,14 @@ export class Engine {
     if (!track && m.track !== undefined) return;
     switch (m.t) {
       case 'tracks': this.setTracks(m.list, m.rev); break;
-      case 'on': this.lock(i, null, m.note); this.strike(i, m.note, m.accent || 0, 1); q.pressed(i, m.note, m.accent || 0); break;
-      case 'off': this.lift(i, m.note, 1); q.lifted(i, m.note); break;
+      case 'on': this.lock(i, null, m.note); this.press(i, m.note, m.accent || 0, HAND); q.pressed(i, m.note, m.accent || 0); break;
+      case 'off': this.letGo(i, m.note, HAND); q.lifted(i, m.note); break;
       case 'set': this.setPatch(track, m.name, m.value); break;
       case 'patch': for (const k in m.values) this.setPatch(track, k, m.values[k]); break;
-      case 'try': for (const n of m.notes) { this.lock(i, m.step, n); this.strike(i, n, m.accent || 0); } break; // one step, heard while the music stands still
+      case 'try': for (const n of m.notes) { this.lock(i, m.step, n); this.press(i, n, m.accent || 0, HAND); } break; // one step, heard while the music stands still
       case 'lfos': this.setLfos(m.track === undefined ? this.box : track, m.list); break;
       case 'touch': if (Number.isFinite(m.value)) { track.touched.set(m.name, m.value); this.refresh(track, m.name); } break; // heard now, without changing the patch
+      case 'arp': track.arp?.set(this, i, m); break;
       case 'bend': track.instrument.set('bend', m.value); break;
       case 'grab': if (m.on) track.grabbed.add(m.name); else track.grabbed.delete(m.name); track.touched.delete(m.name); this.refresh(track, m.name); break;
       case 'mix': for (const k of MIX) this.setPatch(track, MIX_NAMES[k], m[k]); break;
@@ -200,6 +202,9 @@ export class Engine {
     if (q.playing && q.step >= 0) q.nudge = 1 + Math.max(-.2, Math.min(.2, (f.place(this.time) - q.straight()) * .25));
   }
 
+  /* Notes that are held, by a hand or by a step. They go to the instrument, or to the arp, which plays them one by one. */
+  press(i, note, accent, who) { const { arp } = this.tracks[i]; arp?.press(note, accent, who); if (!arp?.takes(note)) this.strike(i, note, accent, who === HAND ? 1 : 0); }
+  letGo(i, note, who) { const { arp } = this.tracks[i]; arp?.release(this, i, note, who); if (!arp?.takes(note)) this.lift(i, note, who === HAND ? 1 : 0); }
   lift(i, note, hand = 0) { const t = this.tracks[i]; t.instrument.noteOff(note); if (t.route.count) this.midi.noteOff(t.route, note, this.moment(), hand); }
   strike(i, note, accent, hand = 0) {
     if (this.tracks[i].type === 'drums' && note === KICK) { this.ducker.drum(); for (const t of this.tracks) t.own.duck?.drum(); }
@@ -266,7 +271,7 @@ export class Engine {
     else if (name === 'drop') this.dropping = off ? 0 : 1;
   }
 
-  allNotesOff() { this.tryout.stop(); for (const t of this.tracks) { t.instrument.allNotesOff(); this.midi.allOff(t.route, this.moment()); } }
+  allNotesOff() { this.tryout.stop(); for (const t of this.tracks) { t.instrument.allNotesOff(); t.arp?.clear(); this.midi.allOff(t.route, this.moment()); } }
 
   setPatch(track, name, value) {
     if (!Number.isFinite(value)) return;
@@ -317,6 +322,7 @@ export class Engine {
     const { mixL, mixR, plainL, plainR, echoL, echoR, roomL, roomR, cutL, cutR } = this;
     for (let from = 0, c = 0; from < n; from += CHUNK, c++) {
       this.offset = from; this.seq.advance(CHUNK); this.midi.run(this.seq, this.moment(), CHUNK / this.sr); this.position = this.seq.playing ? this.now() : this.position + CHUNK * this.seq.bpm / (15 * this.sr);
+      for (let i = 0; i < this.tracks.length; i++) this.tracks[i].arp?.run(this, i, CHUNK * this.seq.bpm / (15 * this.sr));
       mixL.fill(0); mixR.fill(0); plainL.fill(0); plainR.fill(0); echoL.fill(0); echoR.fill(0); roomL.fill(0); roomR.fill(0); cutL.fill(0); cutR.fill(0);
       if (this.seq.step !== this.beat) { this.beat = this.seq.step; if (this.seq.playing) { this.ducker.beat(this.beat); for (const t of this.tracks) t.own.duck?.beat(this.beat); } }
       this.ducker.run();

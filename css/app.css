@@ -148,10 +148,10 @@ output,dd,#tempo b{font-variant-numeric:tabular-nums}
 .dots{display:grid;grid-template-columns:repeat(16,1fr);gap:1px;height:6px}
 .dots i{border-radius:1px;background:var(--line)}
 .dots .on{background:var(--lit)}
-.keys{display:flex;flex-direction:column;gap:6px;height:clamp(150px,25dvh,230px)}
-.roomy .keys{height:clamp(240px,40dvh,350px)}
-.keys.two{height:clamp(214px,33dvh,300px)}
-.roomy .keys.two{height:clamp(240px,40dvh,350px)}
+/* --both is the height with two rows. A single row has keys just as long, and leaves the rest of the place to the knobs: half of both, and half of what is not keys (44 and 6) less half the gap between the rows. */
+.keys{--both:clamp(214px,33dvh,300px);display:flex;flex-direction:column;gap:6px;height:calc(var(--both)/2 + 25px - var(--gap)/2)}
+.roomy .keys{--both:clamp(240px,40dvh,350px)}
+.keys.two{height:var(--both)}
 .keys .row button{min-width:44px;padding:0 9px}
 .bend{flex:1;container-type:inline-size;position:relative;height:44px;border-radius:7px;background:var(--line);display:flex;align-items:center;padding-left:10px;touch-action:none;font-size:14px;min-width:60px}
 .bend i{position:absolute;left:calc(50% - 5px);width:10px;height:100%;border-radius:5px;background:var(--iron)}
@@ -399,6 +399,7 @@ dd{margin:0;font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
   .over{height:44px;flex:none}
   .stepgrid{flex:none;grid-template-rows:repeat(2,44px)}
   .surface .keys.keys,.roomy .keys.keys{flex:1;height:auto;min-height:0}
+  .roomy .keys.keys:not(.two){flex:none;height:162px;margin-top:auto} /* as long as with two rows, close to the thumbs */
   .both{flex:1;min-height:0;display:flex;flex-direction:column}
   .surface .pads{flex:1;min-height:0;grid-auto-rows:minmax(44px,1fr)}
   .surface .twelve{grid-template-columns:repeat(6,minmax(0,1fr))}

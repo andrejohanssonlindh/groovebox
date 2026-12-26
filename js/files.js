@@ -3,7 +3,8 @@ import { MOST_LFOS, parentOf, SHAPES, TIMES } from '../audio/lfo.js';
 import { canFollow, canLock, canWave, controlOf, CONTROLS, EFFECTS, settingsOf, TRACKS } from './controls.js';
 import { WAYS } from '../audio/midi-out.js';
 import { OWN } from '../audio/own.js';
-import { defaultsFor, FACTORY, makeTrack, MOST_TRACKS, newProject } from './patches.js';
+import { ARP_AT_FIRST, defaultsFor, FACTORY, makeTrack, MOST_TRACKS, newProject } from './patches.js';
+import { ARP_SPEEDS, ARPS } from '../audio/arp.js';
 import { CHORDS, SCALES } from './harmony.js';
 import { SLOTS } from './patterns.js';
 import { LONGEST } from './sampling.js';
@@ -92,6 +93,7 @@ export function readBackup(buffer) {
         ...ownOf(s, g.effects, base.effects),
         ...(s.midi && { midi: { channel: whole(s.midi.channel, 0, 16, 0), way: WAYS.includes(s.midi.way) ? s.midi.way : 'standard', here: s.midi.here !== false, ...(s.midi.to && { to: String(s.midi.to).slice(0, 80) }) } }),
         ...(t.chord && { chord: Object.hasOwn(CHORDS, String(s.chord)) ? s.chord : t.chord }),
+        ...(t.chord && s.arp && { arp: { on: !!s.arp.on, way: ARPS.includes(s.arp.way) ? s.arp.way : ARP_AT_FIRST.way, speed: whole(s.arp.speed, 0, ARP_SPEEDS.length - 1, ARP_AT_FIRST.speed), octaves: whole(s.arp.octaves, 1, 4, ARP_AT_FIRST.octaves), ...(t.samples && { pad: whole(s.arp.pad, 0, t.samples.length - 1, 0) }) } }),
         ...(t.samples && { samples: t.samples.map((_, i) => { const x = s.samples?.[i]; return x && sounds.has(x.id) ? { id: x.id, name: name(x.name) } : null; }) }) };
     }),
     scenes: base.scenes.map((_, i) => { const s = g.scenes?.[i]; return s && Array.isArray(s.pick) ? { pick: places.map(k => whole(s.pick[k], 0, SLOTS - 1, 0)), mutes: places.map(k => !!s.mutes?.[k]) } : null; })

@@ -2,12 +2,12 @@
    the engine's own account of where it is. The screens call these functions and read `live`. */
 import { audio } from './audio.js';
 import { MOST_LFOS, parentOf, RATE } from '../audio/lfo.js';
-import { canMove, controlOf, CONTROLS, fullName, groupOf, hasChords, isWave, settingsOf, TRACKS, targetOf } from './controls.js';
+import { canMove, controlOf, CONTROLS, fullName, groupOf, hasChords, isWave, mostOf, settingsOf, TRACKS, targetOf } from './controls.js';
 import { memoryOf } from '../audio/own.js';
 import * as P from './patterns.js';
 import { tablesOf } from '../audio/waves.js';
 import { eachInPatch, eachWave, MOST_WAVES, newId, sameSound, setKnown, waveOf } from './waves.js';
-import { FACTORY, hasGroove, makeTrack, MOST_TRACKS, newProject, pipesOf, unshaped } from './patches.js';
+import { ARP_AT_FIRST, FACTORY, hasGroove, makeTrack, MOST_TRACKS, newProject, pipesOf, unshaped } from './patches.js';
 import { PAD_FIELDS, padOf } from '../audio/instruments/sampler.js';
 import { addSample, sampleOf } from './samples.js';
 import { findNote, makeId, marksOf } from './sampling.js';
@@ -30,7 +30,8 @@ export const patternOf = i => track(i).variations[live.slots[i]];
 
 const send = (m, transfer) => audio.send(m, transfer);
 const sendMutes = () => store.project.tracks.forEach((_, i) => send({ t: 'mute', track: i, on: !store.audible(i) }));
-const sendMix = i => { const { level, pan, drive, duck, delay, reverb, glitch, filter, chorus } = track(i); send({ t: 'mix', track: i, level, pan, drive, duck, delay, reverb, glitch, filter, chorus }); sendRoute(i); sendOwn(i); };
+const sendMix = i => { const { level, pan, drive, duck, delay, reverb, glitch, filter, chorus } = track(i); send({ t: 'mix', track: i, level, pan, drive, duck, delay, reverb, glitch, filter, chorus }); sendRoute(i); sendOwn(i); sendArp(i); };
+const sendArp = i => { if (hasChords(track(i).type)) send({ t: 'arp', track: i, ...arpOf(i) }); };
 /* Other gear, as midi.js has it: who sets the tempo, and where a track is sent, or null for nowhere */
 let sync = 'own', routeOf = () => null, gear = () => {};
 const sendRoute = i => { const r = routeOf(track(i).midi); send({ t: 'route', track: i, channel: r ? r.channel : 0, way: r?.way || 'standard', here: r ? r.here !== false : true, port: r?.port || 0 }); };
@@ -192,9 +193,9 @@ export function removeTrack(i) {
 /* Another instrument plays the same track. Notes move over between the synths; drum hits and pads mean something else, so they do not. */
 export function swapInstrument(i, type) {
   const was = track(i); if (was.type === type) return;
-  const fits = !TRACKS[was.type].rows && !TRACKS[type].rows, { most } = TRACKS[type], { level, pan, muted, solo, own = [], fx = {}, midi } = was;
+  const fits = !TRACKS[was.type].rows && !TRACKS[type].rows, arp = fits && was.arp, most = mostOf({ type, arp }), { level, pan, muted, solo, own = [], fx = {}, midi } = was;
   const variations = was.variations.map(p => p && fits ? { bars: p.bars, steps: p.steps.map(s => ({ tie: s.tie, notes: s.notes.slice(-most) })), motion: {} } : null);
-  setTracks(`Swap to ${TRACKS[type].name}`, store.project.tracks.map((t, k) => k === i ? { ...makeTrack(type, was.colour), level, pan, muted, solo, own, fx, ...(midi && { midi }), slot: live.slots[i], variations, ...(fits && was.chord && hasChords(type) && { chord: was.chord }) } : t), s => s);
+  setTracks(`Swap to ${TRACKS[type].name}`, store.project.tracks.map((t, k) => k === i ? { ...makeTrack(type, was.colour), level, pan, muted, solo, own, fx, ...(midi && { midi }), slot: live.slots[i], variations, ...(fits && was.chord && hasChords(type) && { chord: was.chord }), ...(arp && { arp }) } : t), s => s);
   say(TRACKS[type].name, fits ? 'Plays the same notes' : 'Undo brings the old one back');
 }
 
@@ -266,6 +267,11 @@ const inChord = new Set(); // the notes that were last started by a one-finger c
 export const noteOn = (i, note, accent = 0, chord = false) => { inChord[chord ? 'add' : 'delete'](`${track(i).id} ${note}`); send({ t: 'on', track: i, note, accent }); };
 /* What one finger plays on this track */
 export const setChord = (i, chord) => store.setMix(i, { chord });
+/* What the arp of this track does with the notes that are held */
+export const arpOf = i => track(i).arp || ARP_AT_FIRST;
+export const setArp = (i, values) => store.setMix(i, { arp: { ...arpOf(i), ...values } });
+/* Does it play these keys? On a sampler it is for one pad. */
+export const hasArp = (i, pad) => arpOf(i).on && (track(i).type !== 'sampler' || arpOf(i).pad === pad);
 export const noteOff = (i, note) => send({ t: 'off', track: i, note });
 /* Notes held on other gear, by track, to be shown on the keys */
 export const hands = new Map(), handsMoved = () => tell('hands');
@@ -276,7 +282,7 @@ let lastChord = {};
 function inPlace(p, step, note, limit) { const others = (p?.steps[step].notes || []).map(x => x.n).filter(n => n !== note && padOf(n) === padOf(note)), q = P.addNote(p, step, note, limit + others.length); return others.length ? P.removeNote(q, step, others) : q; }
 function recorded(m) {
   const lap = Math.floor(live.step / ((track(m.track).variations[m.slot]?.bars || 1) * 16)), merge = `record ${m.track} ${m.slot} ${lap}`;
-  const { type } = track(m.track), limit = TRACKS[type].most; if (m.kind === 'length' && type === 'drums') return;
+  const { type } = track(m.track), limit = mostOf(track(m.track)); if (m.kind === 'length' && type === 'drums') return;
   // A one-finger chord replaces what is in the step, or on a sampler what its pad has there. Its notes arrive together, so only the first one clears it.
   const now = performance.now(), chord = m.kind === 'note' && inChord.has(`${track(m.track).id} ${m.note}`), at = `${m.track} ${m.slot} ${m.step} ${type === 'sampler' ? padOf(m.note) : ''}`, first = chord && !(lastChord.at === at && now - lastChord.time < 60);
   if (chord) lastChord = { at, time: now };

@@ -1,6 +1,6 @@
 /* One step up close: what plays there, how long, how hard and how often. */
 import * as box from '../box.js';
-import { loudness, noteName, rowName, TRACKS } from '../controls.js';
+import { loudness, mostOf, noteName, rowName } from '../controls.js';
 import * as P from '../patterns.js';
 import { noteFor, padOf, pitchOf } from '../../audio/instruments/sampler.js';
 import { choices, h, pressed } from './dom.js';
@@ -30,7 +30,7 @@ export function stepSheet(i, step, sound, setKnobs) {
     const only = box.project().lock ? n => allowed(n) || notes().some(x => x.n === n) : null;
     board = makeKeyboard(rowsFor(these()), { slide: false, only, press(n) {
       const has = notes().some(x => x.n === n), span = P.spanAt(pattern(), step); if (has && notes().length === 1) return box.say('The last note', 'Remove takes it away');
-      edit(has ? 'Remove note' : 'Note', p => P.setSpan(has ? P.removeNote(p, step, n) : P.addNote(p, step, n, TRACKS[type].most), step, span)); if (!has && !box.live.playing) { box.noteOn(i, n); setTimeout(() => box.noteOff(i, n), 200); }
+      edit(has ? 'Remove note' : 'Note', p => P.setSpan(has ? P.removeNote(p, step, n) : P.addNote(p, step, n, mostOf(box.track(i))), step, span)); if (!has && !box.live.playing) { box.noteOn(i, n); setTimeout(() => box.noteOff(i, n), 200); }
     } });
   }
   const sampler = type === 'sampler', root = sampler ? box.rootOf(i, sound) : 0, keyOf = x => root + pitchOf(x.n);
@@ -38,7 +38,7 @@ export function stepSheet(i, step, sound, setKnobs) {
     const only = box.project().lock ? n => allowed(n) || n === root || notes().some(x => keyOf(x) === n) : null;
     board = makeKeyboard(rowsFor(notes().map(keyOf)), { slide: false, only, press(k) {
       const n = noteFor(sound, k - root), has = these().includes(n), like = notes()[0]; if (has && notes().length === 1) return box.say('The last note', 'Remove takes it away');
-      edit(has ? 'Remove note' : 'Note', p => has ? P.removeNote(p, step, n) : P.setHit(P.addNote(p, step, n, TRACKS[type].most), step, n, { a: like.a, c: like.c, r: like.r, ...(like.l && { l: like.l }) })); if (!has && !box.live.playing) { box.noteOn(i, n); setTimeout(() => box.noteOff(i, n), 300); }
+      edit(has ? 'Remove note' : 'Note', p => has ? P.removeNote(p, step, n) : P.setHit(P.addNote(p, step, n, mostOf(box.track(i))), step, n, { a: like.a, c: like.c, r: like.r, ...(like.l && { l: like.l }) })); if (!has && !box.live.playing) { box.noteOn(i, n); setTimeout(() => box.noteOff(i, n), 300); }
     } });
   }
   const show = () => {

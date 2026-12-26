@@ -172,9 +172,11 @@ export function makeTrack(type, colour = 0, written = 0, first = 0) {
   return { id: makeId(), type, colour, patch: defaultsFor(type), patchName: FACTORY[type][0].name, lfos: [], ...MIX_DEFAULTS[type], muted: false, solo: false, slot: 0, variations: fill(all.slice(from, from + written)), ...(chordAtFirst(type) && { chord: chordAtFirst(type) }), ...(type === 'sampler' && { samples: noSamples() }) };
 }
 
-/* What one finger plays on a new track, on the instruments that can play chords. Kör is made for them; the others start with notes. */
-const FIRST_CHORD = { poly: 'triad', veck: 'single', glod: 'single', sampler: 'single' };
+/* What one finger plays on a new track, on the instruments that can play chords, Plåt only through the arp. Kör is made for them; the others start with notes. */
+const FIRST_CHORD = { poly: 'triad', veck: 'single', glod: 'single', fold: 'single', sampler: 'single' };
 export const chordAtFirst = type => FIRST_CHORD[type];
+/* The arp of a track, which has none of its own until it is first used. pad: the one it is for, on a sampler */
+export const ARP_AT_FIRST = { on: false, way: 'up', speed: 2, octaves: 2 };
 
 /* An empty jam, or the example with one of each instrument */
 export function newProject(starter = false) {

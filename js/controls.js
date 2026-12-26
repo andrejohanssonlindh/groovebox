@@ -127,10 +127,12 @@ export const settingsOf = unit => Object.keys(EFFECTS).filter(k => k.startsWith(
 export const CONTROLS = { fold: FOLD, poly: POLY, glod: GLOD, drums: DRUMS, sampler: SAMPLER, veck: VECK };
 /* What each kind of track is called, how many rows its steps have (none means notes on a keyboard), how many notes there are when each row has several, and how many notes fit in a step */
 export const TRACKS = { drums: { name: 'Drums', rows: SOUNDS.length, most: 8 }, glod: { name: 'Glöd', rows: 0, most: 3 }, fold: { name: 'Plåt', rows: 0, most: 1 }, poly: { name: 'Kör', rows: 0, most: 4 }, sampler: { name: 'Sampler', rows: sampler.PADS, notes: sampler.NOTES, most: 8 }, veck: { name: 'Veck', rows: 0, most: 4 } };
-/* How many notes one finger can play on each instrument that sounds several at once. It depends on the sound: one with a single voice plays single notes. */
-const VOICES = { poly: () => 4, veck: p => p.one > .5 ? 1 : 4, sampler: () => 4, glod: p => [0, 5].includes(p.mode) ? p.o1on + p.o2on + p.o3on || 3 : 1 }; // Glöd: each oscillator takes a note
+/* How many notes one finger can play on each instrument. It depends on the sound: one with a single voice plays single notes, unless the arp takes a chord apart. */
+const VOICES = { poly: () => 4, veck: p => p.one > .5 ? 1 : 4, fold: () => 1, sampler: () => 4, glod: p => [0, 5].includes(p.mode) ? p.o1on + p.o2on + p.o3on || 3 : 1 }, BY_ARP = 4; // Glöd: each oscillator takes a note
 export const hasChords = type => type in VOICES;
-export const voicesOf = ({ type, patch }) => hasChords(type) ? VOICES[type](patch) : 1;
+export const voicesOf = ({ type, patch, arp }) => !hasChords(type) ? 1 : arp?.on ? BY_ARP : VOICES[type](patch);
+/* How many notes fit in a step of this track. With the arp there is room for a chord on every synth. */
+export const mostOf = ({ type, arp }) => arp?.on ? Math.max(BY_ARP, TRACKS[type].most) : TRACKS[type].most;
 export const SOUND_KEYS = SOUNDS;
 /* What the readout calls a control, with its sound where the label alone is not enough */
 export const fullName = c => c.unit ? `${c.unit} ${c.label.toLowerCase()}` : c.sound ? `${c.sound} ${c.label.toLowerCase()}` : c.label;

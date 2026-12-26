@@ -11,6 +11,10 @@ export const SCALES = {
 /* What one finger plays, as steps up the scale */
 export const CHORDS = { single: { name: 'Notes', steps: [0] }, triad: { name: 'Triad', steps: [0, 2, 4] }, seventh: { name: '7th', steps: [0, 2, 4, 6] }, ninth: { name: '9th', steps: [0, 2, 6, 8] }, sus: { name: 'Sus', steps: [0, 3, 4] }, open: { name: 'Open', steps: [0, 4, 9] } };
 
+/* How the arp goes through the notes, in the order they are shown, and how fast: the order of ARP_SPEEDS */
+export const ARP_NAMES = { up: 'Up', down: 'Down', both: 'Up and down', played: 'As played', bass: 'Bass between', outside: 'Outside in', random: 'Random', chord: 'All at once' };
+export const ARP_TIMES = ['½ step', '⅙ beat', '1 step', '⅓ beat', '2 steps', '3 steps', '1 beat', '2 beats'];
+
 export const inScale = (n, key, scale) => SCALES[scale].notes.includes(((n - key) % 12 + 12) % 12);
 /* The chord on a note, built from the notes of the key. On a note outside the key it is built upwards from there.
    With fewer voices than notes, the third note goes first: the root, the note above it and the top one say the most. */

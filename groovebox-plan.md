@@ -407,6 +407,12 @@ Song timeline, cloud sync, sharing between users, plugin formats, more than five
 | 2026-12-26 | The filter has nine kinds: Low 24 (Glöd's ladder, stopped just short of singing on its own), Low 12, High 24, High 12, Band, Notch, Comb, Hollow and Vowel. It has a contour that starts at each note, for each drum on its own, and Key track, which lets the comb play the notes. A track's own cutoff follows LFOs at every sample |
 | 2026-12-26 | The chorus has four kinds: Soft, Ensemble, Flanger and Vibrato |
 | 2026-12-26 | Choosing "Its own" for a filter or chorus that is turned down also turns it up, so that it is heard at once |
+| 2026-12-26 | An arp for each track, in the same menu as the one-finger chords: Up, Down, Up and down, As played, Bass between, Outside in, Random and All at once, eight speeds and 1 to 4 octaves. It starts with two octaves, so that a single note is an arp too. Its notes are as long as the Note length knob says |
+| 2026-12-26 | The arp sits between the held notes and the instrument. Steps and recordings keep the chord, not the notes the arp makes of it, so it can be changed or switched off at any time, also under a held chord |
+| 2026-12-26 | With the arp on, every synth takes one-finger chords, also Plåt and sounds with one voice, and a step has room for four notes |
+| 2026-12-26 | By hand the first note sounds at once and the next ones fall in with the beat. The arp starts over when the lowest note changes or after a pause of more than a step, so the same chord in step after step is gone through. Speeds in steps swing, those in thirds stay even, and each bar begins afresh |
+| 2026-12-26 | On a sampler the arp is for one pad, the one on the keys when it was chosen, so that a beat on the others stays as it is. Drums have none |
+| 2026-12-26 | With one row, the keys are exactly as long as with two. The place that is left goes to the knobs |
 
 ---
 
