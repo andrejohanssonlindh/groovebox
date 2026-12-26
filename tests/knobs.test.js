@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { lfoHertz, reachOf, SHAPES, spanOf, SPANS, waveAt } from '../audio/lfo.js';
 import { Engine } from '../audio/engine.js';
+import { bendBy } from '../audio/lfo.js';
 import * as box from '../js/box.js';
 import { backup, readBackup } from '../js/files.js';
 import { makeTrack, newProject } from '../js/patches.js';
@@ -55,7 +56,7 @@ test('an LFO moves the grain size around where the knob is, in time, and gives i
 test('an LFO reaches every kind of track, its mix and its note length, and runs while the music stands still', () => {
   for (const [type, name] of [['drums', 'snare.tune'], ['drums', 'mix.pan'], ['glod', 'cut'], ['fold', 'fold'], ['poly', 'cut'], ['sampler', 'pad3.tone'], ['glod', 'mix.reverb'], ['poly', 'gate']]) {
     const e = make([type]), t = e.tracks[0], { level, pan, drive, duck, delay, reverb } = makeTrack(type); load(e, type, null); e.message({ t: 'mix', track: 0, level, pan, drive, duck, delay, reverb }); e.message({ t: 'lfos', track: 0, list: [lfo(name, { sync: false, rate: .6 })] });
-    const read = () => name === 'gate' ? e.seq.tracks[0].gate : name.startsWith('mix.') ? t.mix[name.slice(4)] : t.instrument.where ? t.instrument.where[name][0][name.split('.')[1]] : t.instrument.p[name];
+    const read = () => ['mix.pan', 'cut', 'pad3.tone'].includes(name) ? t.lfos.get(name).value : name === 'gate' ? e.seq.tracks[0].gate : name.startsWith('mix.') ? t.mix[name.slice(4)] : t.instrument.where ? t.instrument.where[name][0][name.split('.')[1]] : t.instrument.p[name];
     let low = 9, high = -9; run(e, 1.2, () => { const v = read(); low = Math.min(low, v); high = Math.max(high, v); }); assert.ok(high - low > .48 && low >= 0 && high <= 1, `${type} ${name}: ${low} to ${high}`);
   }
 });
@@ -68,6 +69,49 @@ test('LFOs on a held sound make no clicks', () => {
     const jump = list => { const e = make(['glod']); load(e, 'glod', null); e.message({ t: 'mix', track: 0, level: .5, delay: 0, reverb: 0 }); e.message({ t: 'lfos', track: 0, list }); e.message({ t: 'on', track: 0, note: 33 }); run(e, .4); let top = 0, last = L[B - 1]; run(e, 1.5, l => { for (const x of l) { top = Math.max(top, Math.abs(x - last)); last = x; } }); return top; };
     assert.ok(jump([lfo(name, { shape, rate: .7, sync: false })]) < Math.max(.12, jump([]) * 4), name);
   }
+});
+
+/* The strength of one frequency in a sound */
+const tone = (x, hz) => { let a = 0, b = 0; for (let i = 0; i < x.length; i++) { const w = .5 - .5 * Math.cos(6.283185 * i / x.length), p = 6.283185 * hz * i / SR; a += x[i] * w * Math.cos(p); b += x[i] * w * Math.sin(p); } return Math.hypot(a, b) * 4 / x.length; };
+const plain = { o1on: 1, o2on: 0, o3on: 0, o1wav: 0, o1lvl: .7, noise: 0, drv: 0, emp: 0, cut: .95, cont: 0, sus: 1, atk: 0, lpit: 0, lflt: 0, depth: 0 };
+const held = (type, values, list, note = 57, seconds = 1) => { const e = make([type]); load(e, type, null); e.message({ t: 'patch', track: 0, values }); e.message({ t: 'set', track: 0, name: 'age', value: 0 }); e.message({ t: 'mix', track: 0, level: .6, pan: .5, drive: 0, duck: 0, delay: 0, reverb: 0 }); e.message({ t: 'effects', values: { glue: 0, tape: 0 } }); e.message({ t: 'lfos', track: 0, list }); e.message({ t: 'on', track: 0, note }); run(e, .3); const out = []; run(e, seconds, l => out.push(...l)); return out; };
+const RATE_500 = Math.log2(500 / 64 / .03) / 10; // 64 times this is 500 Hz
+
+test('a pitch bend is even in semitones when slow, and leaves the note in tune when fast', () => {
+  assert.ok(Math.abs(bendBy(1, 12, 1) - 2) < 1e-9 && Math.abs(bendBy(-1, 12, 1) - .5) < 1e-9); assert.ok(Math.abs(bendBy(1, 12, 200) + bendBy(-1, 12, 200) - 2) < 1e-9); assert.ok(bendBy(-1, 24, 200) < 0, 'through zero');
+});
+test('an LFO on the pitch at 500 Hz is FM: new tones at the note plus and minus 500 Hz, and the note stays where it was', () => {
+  const fast = { shape: 0, rate: RATE_500, times: 64, sync: false, depth: .7, low: -24, high: 24 }, was = held('glod', plain, []), fm = held('glod', plain, [lfo('pitch', fast)]);
+  const hz = [218, 219, 220, 221, 222].reduce((best, f) => tone(was, f) > tone(was, best) ? f : best, 220); assert.ok(tone(fm, hz) > .02, 'the note'); assert.ok(tone(fm, hz + 500) > tone(was, hz + 500) * 5 && tone(fm, hz + 500) > .02, `${tone(fm, hz + 500)} was ${tone(was, hz + 500)}`);
+});
+test('level at 500 Hz is ring-like, and every quick knob changes its sound without breaking it', () => {
+  const fast = { shape: 0, rate: RATE_500, times: 64, sync: false, depth: 1 }, am = held('glod', plain, [lfo('mix.level', fast)]), was = held('glod', plain, []); assert.ok(tone(am, 720) + tone(am, 719) + tone(am, 721) > 5 * (tone(was, 720) + tone(was, 719) + tone(was, 721)));
+  for (const type of ['glod', 'fold', 'poly']) for (const name of ['pitch', type === 'fold' ? 'tone' : 'cut', 'mix.pan']) for (const times of [1, 16, 128]) {
+    const bend = name === 'pitch' ? { low: -24, high: 24 } : {}, values = name === 'pitch' || name === 'mix.pan' ? {} : { [name]: .5 }, x = held(type, values, [lfo(name, { rate: 1, times, sync: false, ...bend })], 57, .3), y = held(type, values, [], 57, .3); let d = 0; for (let i = 0; i < x.length; i++) { assert.ok(Math.abs(x[i]) < 1.01, `${type} ${name} ×${times}: ${x[i]}`); d = Math.max(d, Math.abs(x[i] - y[i])); } assert.ok(d > .002, `${type} ${name} ×${times}`);
+  }
+});
+test('drums and pads bend too, and are as before when the LFO goes', () => {
+  const hit = list => { const e = make(['drums']); load(e, 'drums', null); e.message({ t: 'lfos', track: 0, list }); e.message({ t: 'lfos', track: 0, list: list.filter(l => !l.gone) }); e.message({ t: 'on', track: 0, note: SNARE }); const out = []; run(e, .3, l => out.push(...l)); return out; }, was = hit([]), bent = { low: -24, high: 24, rate: 1, times: 16, sync: false };
+  assert.notDeepEqual(hit([lfo('snare.pitch', bent)]), was); assert.deepEqual(hit([lfo('kick.pitch', bent)]), was); assert.deepEqual(hit([lfo('snare.pitch', { ...bent, gone: true })]), was);
+  const e = make(['sampler']), quick = e.tracks[0].instrument.quick[2]; e.message({ t: 'lfos', track: 0, list: [lfo('pad3.pitch', bent), lfo('pad3.tone')] }); run(e, .1); assert.ok(quick.pitch && quick.tone); e.message({ t: 'lfos', track: 0, list: [] }); assert.ok(!quick.pitch && !quick.tone);
+});
+test('the multiplier keeps an LFO in time, and one LFO moves the speed and the reach of another', () => {
+  const turns = (list, seconds = 4) => { const e = make(['glod']); load(e, 'glod', null); e.message({ t: 'lfos', track: 0, list }); run(e, seconds); return e.tracks[0].lfos.get('cut'); };
+  const free = { sync: false, rate: .5 }; assert.ok(Math.abs(turns([lfo('cut', { ...free, times: 8 })]).turns / turns([lfo('cut', free)]).turns - 8) < .01); assert.ok(Math.abs(turns([lfo('cut', { times: 4 })]).turns - 8) < .05, 'two bars, four waves in each');
+  const up = turns([lfo('cut', free), lfo('cut@rate', { shape: 3, rate: 0, depth: .7, sync: false })], 2).turns, was = turns([lfo('cut', free)], 2).turns; assert.ok(up > was * 3, `${up} from ${was}`);
+  const e = make(['glod']); load(e, 'glod', null); e.message({ t: 'lfos', track: 0, list: [lfo('cut', { ...free, depth: .5, rate: .8 }), lfo('cut@depth', { shape: 3, rate: 1 / 3, depth: 1 })] }); e.message({ t: 'play', on: true }); const reach = []; for (const s of [6, 14]) { until(e, s); reach.push(e.tracks[0].lfos.get('cut').reach); } assert.ok(reach[0] > .45 && reach[1] < .02, `${reach}`);
+});
+test('an LFO on an effect moves it and gives it back', () => {
+  const e = make(['glod']), name = 'delay.repeats', seen = []; e.message({ t: 'effects', values: { [name]: .5 } }); const set = e.setEffect.bind(e); e.setEffect = (k, v) => { if (k === name) seen.push(v); set(k, v); };
+  e.message({ t: 'lfos', list: [lfo(name, { sync: false, rate: .6 })] }); run(e, 1); assert.ok(Math.max(...seen) > .9 && Math.min(...seen) < .1); e.message({ t: 'effects', values: { [name]: .3 } }); e.message({ t: 'lfos', list: [] }); assert.equal(seen.at(-1), .3);
+});
+test('LFOs on LFOs and on the effects: names, removal, undo and backup', async () => {
+  const store = new Store(newProject(true)); box.initBox(store); const one = { shape: 0, rate: .3, times: 32, depth: .5, sync: true, again: false };
+  box.setLfo(1, 'cut', one); box.setLfo(1, 'cut@rate', one); box.setLfo(1, 'cut@rate@depth', one); box.setLfo(null, 'delay.repeats', one); assert.equal(box.lfoTarget(1, 'cut@rate'), 'LFO 1 speed'); assert.equal(box.lfoTarget(1, 'cut@rate@depth'), 'LFO 2 reach');
+  const file = await backup({ project: { ...store.project }, userPatches: [] }, () => null).arrayBuffer(), read = readBackup(file).project; assert.deepEqual(read.tracks[1].lfos, store.project.tracks[1].lfos); assert.deepEqual(read.lfos, store.project.lfos);
+  box.setLfo(1, 'cut', null); assert.equal(box.lfosAt(1).length, 0); box.undo(); assert.equal(box.lfosAt(1).length, 3); box.setLfo(null, 'delay.repeats', null); assert.equal(box.lfosAt(null).length, 0); box.undo(); assert.equal(box.lfosAt(null).length, 1);
+  const odd = structuredClone(store.project); odd.tracks[1].lfos = [{ ...one, to: 'cut@rate' }, { ...one, to: 'emp', times: 7 }, { ...one, to: 'emp@rate@rate@rate' }, { ...one, to: 'emp@speed' }, { ...one, to: 'pitch' }]; odd.lfos = [{ ...one, to: 'cut' }, { ...one, to: 'delay.time' }];
+  const kept = readBackup(await backup({ project: odd, userPatches: [] }, () => null).arrayBuffer()).project; assert.deepEqual(kept.tracks[1].lfos.map(l => [l.to, l.times]), [['emp', undefined], ['pitch', 32]]); assert.deepEqual(kept.lfos, []);
 });
 
 test('patterns carry step knobs along and let go of them with the notes', () => {

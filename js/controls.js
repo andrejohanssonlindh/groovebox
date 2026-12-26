@@ -6,6 +6,7 @@ import * as fold from '../audio/instruments/fold.js';
 import { duckTime } from '../audio/effects/duck.js';
 import * as poly from '../audio/instruments/poly.js';
 import * as sampler from '../audio/instruments/sampler.js';
+import { DEEPEST, nesting, RATE, rootOf } from '../audio/lfo.js';
 import { KEYS } from './harmony.js';
 
 export const percent = v => `${Math.round(v * 100)}%`;
@@ -92,13 +93,26 @@ export const CONTROLS = { fold: FOLD, poly: POLY, glod: GLOD, drums: DRUMS, samp
 export const TRACKS = { drums: { name: 'Drums', rows: SOUNDS.length, most: 8 }, glod: { name: 'Glöd', rows: 0, most: 3 }, fold: { name: 'Plåt', rows: 0, most: 1 }, poly: { name: 'Kör', rows: 0, most: 4 }, sampler: { name: 'Sampler', rows: sampler.PADS, notes: sampler.NOTES, most: 8 } };
 export const SOUND_KEYS = SOUNDS;
 /* What the readout calls a control, with its sound where the label alone is not enough */
-export const fullName = c => c.sound ? `${c.sound} ${c.label.toLowerCase()}` : c.label;
+export const fullName = c => c.unit ? `${c.unit} ${c.label.toLowerCase()}` : c.sound ? `${c.sound} ${c.label.toLowerCase()}` : c.label;
 export const controlOf = (type, name) => Object.hasOwn(CONTROLS[type], name) ? CONTROLS[type][name] : Object.hasOwn(MIX_CONTROLS, name) && (type !== 'drums' || name === 'mix.level' || name === 'mix.pan') ? MIX_CONTROLS[name] : null;
 /* The beginning of the names of all knobs that belong to one drum or pad; empty on a synth */
 export const groupOf = (type, sound) => type === 'drums' ? `${SOUND_KEYS[sound]}.` : type === 'sampler' ? `pad${sound + 1}.` : '';
 /* What can be set for one step: everything about its sound and, unless it is a drum, the track's way through the mix */
 export const canLock = (type, name) => { const c = controlOf(type, name); return !!c && c.kind !== 'note' && !(type === 'drums' && name.startsWith('mix.')); };
-export const canWave = (type, name) => controlOf(type, name)?.kind === 'knob';
+/* What an LFO can move: every knob, the pitch, which has no knob of its own, and the speed and reach of another LFO. The effects of the whole box go by the type 'box'. */
+const bend = sound => ({ ...knob('Pitch', v => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(Math.abs(v) < 9.95 ? 1 : 0)} st`, -24, 24), sound });
+const PITCH = { glod: { pitch: bend() }, fold: { pitch: bend() }, poly: { pitch: bend() }, drums: {}, sampler: {}, box: {} };
+for (const s of SOUNDS) if (s !== 'clap') PITCH.drums[`${s}.pitch`] = bend(SOUND_NAMES[s]);
+for (let i = 1; i <= sampler.PADS; i++) PITCH.sampler[`pad${i}.pitch`] = bend(`Pad ${i}`);
+const LFO_SPEED = knob('Speed'), LFO_REACH = knob('Reach');
+export function targetOf(type, name) {
+  const root = rootOf(name), c = Object.hasOwn(PITCH[type], root) ? PITCH[type][root] : type !== 'box' ? controlOf(type, root) : Object.hasOwn(EFFECTS, root) ? EFFECTS[root] : null;
+  if (root === name) return c; return c && nesting(name) <= DEEPEST && /^[^@]+(@(rate|depth))+$/.test(name) ? name.endsWith(RATE) ? LFO_SPEED : LFO_REACH : null;
+}
+export const canWave = (type, name) => { const c = targetOf(type, name); return !!c && (c === LFO_SPEED || c === LFO_REACH ? canWave(type, rootOf(name)) : c.kind === 'knob'); };
+export const waveNames = type => [...Object.keys(PITCH[type]), ...Object.keys(type === 'box' ? EFFECTS : CONTROLS[type])].filter(k => canWave(type, k));
+/* The knobs that follow a wave so fast that it becomes a tone. All others are smoothed, and lose it above some 30 waves a second. */
+export const isQuick = (type, name) => type !== 'box' && (/(^|\.)pitch$/.test(name) || name === 'mix.level' || name === 'mix.pan' || name === { glod: 'cut', poly: 'cut', fold: 'tone' }[type] || (type === 'sampler' && name.endsWith('.tone')));
 /* The knob that makes a single hit or note louder or softer */
 export const loudness = (type, sound) => TRACKS[type].rows ? `${groupOf(type, sound)}level` : 'vol';
 export const canMove = c => c.kind === 'knob' && c.label !== 'Note length';

@@ -19,7 +19,7 @@ const short = label => SHORT.reduce((s, [a, b]) => s.replace(a, b), label);
 export function makePanel(i, chosen, openSheet) {
   const { type } = box.track(i), controls = CONTROLS[type]; let parts = [], moves = '', waves = '', way = 0;
   const plain = k => { const { patchName } = box.track(i); return [...box.saved().userPatches, ...FACTORY[type]].find(p => (p.type || type) === type && p.name === patchName)?.values[k] ?? defaultsFor(type)[k]; };
-  const holdFor = k => () => openSheet(lfoSheet(i, k)); // holding a knob leads to its LFO
+  const holdFor = k => () => openSheet(lfoSheet(i, k, openSheet)); // holding a knob leads to its LFO
   function control(k) {
     if (chosen.at) return stepControl(k);
     const c = controls[k], value = () => box.track(i).patch[k]; let el;
@@ -64,10 +64,10 @@ export function makePanel(i, chosen, openSheet) {
   const stale = () => !!chosen.at && type === 'sampler' && Math.round(box.stepValue(i, chosen.at, `pad${chosen.sound + 1}.way`)) !== way; // another way of playing has other knobs
 
   // The LFOs on this track, in the same manner as recorded movement below
-  const lfoList = h('div', { class: 'chips' }), waved = h('section', { class: 'moved' }, h('h3', {}, 'LFOs'), lfoList), nameOf = k => fullName(controlOf(type, k));
+  const lfoList = h('div', { class: 'chips' }), waved = h('section', { class: 'moved' }, h('h3', {}, 'LFOs'), lfoList), nameOf = k => box.lfoTarget(i, k);
   const showLfos = () => {
     const names = box.track(i).lfos.map(l => l.to), key = names.join(); if (key === waves) return; waves = key; waved.hidden = !names.length || !!chosen.at;
-    lfoList.replaceChildren(...names.map(k => h('div', {}, h('button', { type: 'button', 'aria-label': `Change LFO on ${nameOf(k)}`, onclick: () => openSheet(lfoSheet(i, k)) }, nameOf(k)), h('button', { type: 'button', class: 'drop', 'aria-label': `Remove LFO on ${nameOf(k)}`, onclick: () => { box.setLfo(i, k, null); box.say('LFO removed', nameOf(k)); } }, '×'))));
+    lfoList.replaceChildren(...names.map((k, n) => h('div', {}, h('button', { type: 'button', 'aria-label': `Change LFO on ${nameOf(k)}`, onclick: () => openSheet(lfoSheet(i, k, openSheet)) }, `${n + 1} ${nameOf(k)}`), h('button', { type: 'button', class: 'drop', 'aria-label': `Remove LFO on ${nameOf(k)}`, onclick: () => { const was = nameOf(k); box.setLfo(i, k, null); box.say('LFO removed', was); } }, '×'))));
   };
   const addLfo = h('section', {}, h('h3', {}, 'Hold any knob to give it an LFO, or'), h('button', { type: 'button', onclick: () => openSheet(lfoPicker(i, chosen.sound, openSheet)) }, 'Choose a knob for an LFO'));
   /* A dot beside a knob shows where its LFO has it */

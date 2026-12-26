@@ -67,7 +67,7 @@ box.onReadout((label, value) => { $('say-label').textContent = label; $('say-val
 // Pages. Jam and Mix are the whole box; every other page is one track, in that track's colour.
 let place = 'jam', shownId = null, current = null, made = {}, chips = [];
 const wholes = { jam: $('jam'), mix: $('mix') }, places = $('places');
-const makers = { jam: () => makeJam(openSheet, go), mix: makeMix };
+const makers = { jam: () => makeJam(openSheet, go), mix: () => makeMix(openSheet) };
 function go(where) {
   if (where === 'add') return openSheet(addSheet(go));
   if (sheet) closeSheet(); place = where; if (sayUntil) sayUntil = 1; showPage(); // the readout steps aside, so that the way back is in sight

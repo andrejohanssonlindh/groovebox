@@ -35,10 +35,12 @@ export class Poly {
       g: .1, dg: 0, pw: .5, s1: 0, s2: 0, s3: 0, s4: 0, hp: 0, a: 0, d: 0, r: 0, f: 0, gl: .5, gr: .5, idle: true
     }));
     this.clock = 0; this.bend = this.bendS = 0; this.tick = 0; this.since = 1e9; this.order = 0;
-    this.line = [new Float32Array(LINE), new Float32Array(LINE)]; this.at = 0; this.cph1 = 0; this.cph2 = .3; this.wet = 0; this.deep1 = this.deep2 = 0; this.wl = this.wr = 0;
+    this.line = [new Float32Array(LINE), new Float32Array(LINE)]; this.at = 0; this.cph1 = 0; this.cph2 = .3; this.wet = 0; this.deep1 = this.deep2 = 0; this.wl = this.wr = 0; this.quick = { pitch: null, cut: null };
   }
   rnd() { let x = this.seed; x ^= x << 13; x ^= x >>> 17; x ^= x << 5; this.seed = x; return x / 2147483648; }
   set(name, value) { if (!Number.isFinite(value)) return; if (name === 'bend') this.bend = value; else if (name in DEFAULTS) this.p[name] = value; }
+
+  quickFor(name) { return name === 'pitch' ? { at: this.quick, key: 'pitch', as: 'pitch' } : name === 'cut' ? { at: this.quick, key: 'cut', as: 10 } : null; } // knobs that can follow a wave at every sample
 
   noteOn(note, accent = 0) {
     let v = null, best = Infinity;
@@ -83,7 +85,7 @@ export class Poly {
 
   render(left, n, right) {
     left.fill(0); right.fill(0);
-    const p = this.p, m = this.sm;
+    const p = this.p, m = this.sm, { pitch, cut } = this.quick, within = x => Math.max(-.45, Math.min(.45, x));
     for (let from = 0; from < n;) {
       if (this.tick <= 0) { this.tick = CR; this.control(); }
       const to = Math.min(n, from + this.tick), w1 = p.w1, w2 = p.w2, { k, lift, hpc, o1, o2, level } = this, sub = m.sub * .7, noise = m.noise * m.noise * .8;
@@ -95,12 +97,14 @@ export class Poly {
           if (v.off > 0 && --v.off === 0) { v.off = -1; v.stage = RELEASE; }
           if (v.stage === ATTACK) { env += (1.25 - env) * v.a; if (env >= 1) { env = 1; v.stage = DECAY; } } else if (v.stage === DECAY) env += (sus - env) * v.d; else if (v.stage === RELEASE) env -= env * v.r;
           if (v.fenvUp) { fenv += (1.25 - fenv) * v.a; if (fenv >= 1) { fenv = 1; v.fenvUp = false; } } else fenv -= fenv * v.f;
-          ph1 += v.inc1; if (ph1 >= 1) ph1 -= 1; ph2 += v.inc2; if (ph2 >= 1) ph2 -= 1; phs += v.incs; if (phs >= 1) phs -= 1;
-          let x = o1 * this.wave(w1, ph1, v.inc1, v.pw) + o2 * this.wave(w2, ph2, v.inc2, v.pw);
-          if (sub > .001) { let q = phs + .5; if (q >= 1) q -= 1; x += sub * ((phs < .5 ? 1 : -1) + blep(phs, v.incs) - blep(q, v.incs)) * .6; }
+          let d1 = v.inc1, d2 = v.inc2, ds = v.incs; if (pitch) { d1 = within(d1 * pitch[j]); d2 = within(d2 * pitch[j]); ds = within(ds * pitch[j]); }
+          ph1 += d1; if (ph1 >= 1) ph1 -= 1; ph2 += d2; if (ph2 >= 1) ph2 -= 1; phs += ds; if (phs >= 1) phs -= 1;
+          if (pitch) { if (ph1 < 0) ph1 += 1; if (ph2 < 0) ph2 += 1; if (phs < 0) phs += 1; d1 = Math.abs(d1); d2 = Math.abs(d2); ds = Math.abs(ds); }
+          let x = o1 * this.wave(w1, ph1, d1, v.pw) + o2 * this.wave(w2, ph2, d2, v.pw);
+          if (sub > .001) { let q = phs + .5; if (q >= 1) q -= 1; x += sub * ((phs < .5 ? 1 : -1) + blep(phs, ds) - blep(q, ds)) * .6; }
           if (noise > .0005) x += noise * this.rnd();
           hp += (x - hp) * hpc; x = (x - hp) * .55;
-          g += v.dg; const G = g / (1 + g), D = 1 / (1 + g), G2 = G * G, S = (G2 * G * s1 + G2 * s2 + G * s3 + s4) * D, u = sat((x * lift - k * S) / (1 + k * G2 * G2)); // the whole loop solved at once, so resonance stays in tune
+          g += v.dg; const gq = cut ? Math.min(3.9, g * cut[j]) : g, G = gq / (1 + gq), D = 1 / (1 + gq), G2 = G * G, S = (G2 * G * s1 + G2 * s2 + G * s3 + s4) * D, u = sat((x * lift - k * S) / (1 + k * G2 * G2)); // the whole loop solved at once, so resonance stays in tune
           let a = (u - s1) * G, y = a + s1; s1 = y + a; a = (y - s2) * G; y = a + s2; s2 = y + a; a = (y - s3) * G; y = a + s3; s3 = y + a; a = (y - s4) * G; y = a + s4; s4 = y + a;
           const z = y * env * loud; left[j] += z * v.gl; right[j] += z * v.gr;
         }

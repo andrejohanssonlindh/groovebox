@@ -1,5 +1,5 @@
 /* Turning a capture or a jam into a file, and reading a jam back. */
-import { MOST_LFOS, SHAPES } from '../audio/lfo.js';
+import { MOST_LFOS, parentOf, SHAPES, TIMES } from '../audio/lfo.js';
 import { canLock, canWave, controlOf, CONTROLS, EFFECTS, TRACKS } from './controls.js';
 import { defaultsFor, FACTORY, makeTrack, MOST_TRACKS, newProject } from './patches.js';
 import { CHORDS, SCALES } from './harmony.js';
@@ -55,8 +55,9 @@ function pattern(p, type) {
   return { bars, steps, motion };
 }
 const patchOf = (given, type) => fields(given, defaultsFor(type), k => CONTROLS[type][k]);
-const lfosOf = (given, type) => (Array.isArray(given) ? given : []).filter((l, i, all) => canWave(type, String(l?.to)) && all.findIndex(x => x?.to === l.to) === i).slice(0, MOST_LFOS)
-  .map(l => ({ to: l.to, shape: whole(l.shape, 0, SHAPES.length - 1, 0), rate: number(l.rate, 0, 1, .5), depth: number(l.depth, 0, 1, 0), sync: !!l.sync, again: !!l.again }));
+const lfosOf = (given, type) => (Array.isArray(given) ? given : []).filter((l, i, all) => typeof l?.to === 'string' && canWave(type, l.to) && all.findIndex(x => x?.to === l.to) === i).slice(0, MOST_LFOS)
+  .filter((l, i, all) => { for (let up = parentOf(l.to); up; up = parentOf(up)) if (!all.some(x => x.to === up)) return false; return true; }) // one that moves an LFO goes with it
+  .map(l => ({ to: l.to, shape: whole(l.shape, 0, SHAPES.length - 1, 0), rate: number(l.rate, 0, 1, .5), ...(TIMES.includes(l.times) && { times: l.times }), depth: number(l.depth, 0, 1, 0), sync: !!l.sync, again: !!l.again }));
 const name = v => String(v ?? 'Sound').slice(0, 24);
 
 /* Reads a backup and rebuilds it from known parts only, so a damaged or strange file can never upset the box.
@@ -71,7 +72,7 @@ export function readBackup(buffer) {
   const project = {
     ...base, bpm: whole(g.bpm, 40, 220, base.bpm), swing: number(g.swing, 0, 1, 0), age: number(g.age, 0, 1, .4), when: ['now', 'beat', 'bar', 'end'].includes(g.when) ? g.when : 'bar', click: !!g.click,
     key: whole(g.key, 0, 11, 9), scale: Object.hasOwn(SCALES, String(g.scale)) ? g.scale : 'minor', lock: !!g.lock, chord: Object.hasOwn(CHORDS, String(g.chord)) ? g.chord : 'triad',
-    effects: fields(g.effects, base.effects, k => EFFECTS[k]),
+    effects: fields(g.effects, base.effects, k => EFFECTS[k]), ...(Array.isArray(g.lfos) && g.lfos.length && { lfos: lfosOf(g.lfos, 'box') }),
     tracks: given.map((s, n) => {
       const t = makeTrack(s.type, n), { level, pan, drive, duck, delay, reverb } = t;
       return { ...t, ...fields(s, { level, pan, drive, duck, delay, reverb }, () => null), colour: whole(s.colour, 0, MOST_TRACKS - 1, n), id: /^[a-z0-9]{8,40}$/.test(s.id) && given.findIndex(x => x.id === s.id) === n ? s.id : t.id,

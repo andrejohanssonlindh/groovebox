@@ -48,7 +48,7 @@ class Voice {
 export class Sampler {
   constructor(sampleRate, seed = 70913) {
     this.sr = sampleRate; this.stereo = true; this.seed = seed; this.bpm = 104; this.bend = this.bendS = 0;
-    this.pads = Array.from({ length: PADS }, () => ({ ...PAD_FIELDS })); this.sounds = new Array(PADS).fill(null);
+    this.pads = Array.from({ length: PADS }, () => ({ ...PAD_FIELDS })); this.sounds = new Array(PADS).fill(null); this.quick = this.pads.map(() => ({ pitch: null, tone: null }));
     this.where = {}; for (let i = 0; i < PADS; i++) for (const f in PAD_FIELDS) this.where[`pad${i + 1}.${f}`] = [this.pads[i], f];
     this.voices = Array.from({ length: VOICES }, () => new Voice()); this.clock = 0;
     this.l = new Float32Array(BLOCK); this.r = new Float32Array(BLOCK); this.want = new Float32Array(POINTS);
@@ -57,6 +57,8 @@ export class Sampler {
   rnd() { let x = this.seed; x ^= x << 13; x ^= x >>> 17; x ^= x << 5; this.seed = x; return x / 2147483648; } // -1 to 1
 
   set(name, value) { if (!Number.isFinite(value)) return; if (name === 'bend') { this.bend = value; return; } const w = this.where[name]; if (w) w[0][w[1]] = value; }
+  /* Knobs that can follow a wave at every sample */
+  quickFor(name) { const at = name.indexOf('.'), q = this.quick[+name.slice(3, at) - 1], key = name.slice(at + 1); return !q ? null : key === 'pitch' ? { at: q, key, as: 'pitch' } : key === 'tone' ? { at: q, key, as: 6.8 } : null; }
   setTempo(bpm) { this.bpm = bpm; }
   /* Which sample each pad plays. Voices already sounding finish with the one they started with. */
   assign(sounds) { for (let i = 0; i < PADS; i++) this.sounds[i] = sounds[i] || null; }
@@ -92,12 +94,12 @@ export class Sampler {
 
   // Each way fills this.l and this.r with up to n samples and says how many it made. Fewer than n means the sound has ended.
   tape(v, p, n, ratio) {
-    const { l, r } = this, s = v.sample, two = s.channels === 2, back = p.back > .5, loop = p.mode === LOOP, speed = s.rate / this.sr * ratio, step = back ? -speed : speed;
+    const { l, r } = this, q = this.quick[v.pad].pitch, s = v.sample, two = s.channels === 2, back = p.back > .5, loop = p.mode === LOOP, speed = s.rate / this.sr * ratio, step = back ? -speed : speed;
     for (let i = 0; i < n; i++) {
       if (back ? v.at < v.from : v.at >= v.to) { if (loop && !v.releasing) v.at += back ? v.to - v.from : v.from - v.to; else return i; }
       // Ease out over the last moment, so a cut in the middle of a sound does not click. Loops cross their seam at full level.
       const rest = (back ? v.at - v.from : v.to - v.at) / speed, ease = !loop && rest < this.edge ? rest / this.edge : 1;
-      l[i] = this.read(s, v.at, 0) * ease; r[i] = two ? this.read(s, v.at, 1) * ease : l[i]; v.at += step;
+      l[i] = this.read(s, v.at, 0) * ease; r[i] = two ? this.read(s, v.at, 1) * ease : l[i]; v.at += q ? step * q[i] : step;
     }
     return n;
   }
@@ -112,7 +114,7 @@ export class Sampler {
   /* Time is v.now, counted from the start of the part. v.head reads at the wanted pitch and so runs ahead of time or falls behind it;
      when it has gone too far it is put back, at the nearest place where the wave looks the same. Attacks are always played from their very start. */
   stretch(v, p, n, ratio) {
-    const { l, r, sr } = this, s = v.sample, two = s.channels === 2, back = p.back > .5, loop = p.mode === LOOP, len = v.to - v.from, fit = FIT_BEATS[Math.round(p.fit)] || 0;
+    const { l, r, sr } = this, q = this.quick[v.pad].pitch, s = v.sample, two = s.channels === 2, back = p.back > .5, loop = p.mode === LOOP, len = v.to - v.from, fit = FIT_BEATS[Math.round(p.fit)] || 0;
     const plain = s.rate / sr, pace = plain * (fit ? Math.max(.05, Math.min(20, len / s.rate / (fit * 60 / this.bpm))) : paceOf(p.pace)), pitch = plain * ratio;
     const base = back ? v.to - 1 : v.from, dir = back ? -1 : 1, slack = s.rate * .008, hop = sr * .038, soft = sr * .016, quick = sr * .002;
     for (let i = 0; i < n; i++) {
@@ -127,10 +129,10 @@ export class Sampler {
       const at = base + dir * v.head; let x = this.read(s, at, 0), y = two ? this.read(s, at, 1) : x;
       if (v.mix < 1) {
         const old = base + dir * v.old, g = v.mix * v.mix * (3 - 2 * v.mix), k = 1 - g, z = this.read(s, old, 0);
-        x = x * g + z * k; y = two ? y * g + this.read(s, old, 1) * k : x; v.old += pitch; v.mix += v.mixUp;
+        x = x * g + z * k; y = two ? y * g + this.read(s, old, 1) * k : x; v.old += q ? pitch * q[i] : pitch; v.mix += v.mixUp;
       }
       const rest = (len - v.now) / pace, ease = !loop && rest < this.edge ? rest / this.edge : 1;
-      l[i] = x * ease; r[i] = y * ease; v.head += pitch; v.now += pace; v.wait--;
+      l[i] = x * ease; r[i] = y * ease; v.head += q ? pitch * q[i] : pitch; v.now += pace; v.wait--;
     }
     return n;
   }
@@ -155,7 +157,7 @@ export class Sampler {
   }
 
   grains(v, p, n, ratio) {
-    const { l, r, sr } = this, s = v.sample, two = s.channels === 2, back = p.back > .5, len = v.to - v.from, pitch = s.rate / sr * ratio;
+    const { l, r, sr } = this, q = this.quick[v.pad].pitch, s = v.sample, two = s.channels === 2, back = p.back > .5, len = v.to - v.from, pitch = s.rate / sr * ratio;
     const overlap = overlapOf(p.dense), time = grainTime(p.size) * sr, level = Math.pow(Math.max(1, overlap * .5), -.7) * 1.15, travel = travelOf(p.travel) * s.rate / sr * (back ? -1 : 1);
     l.fill(0, 0, n); r.fill(0, 0, n);
     for (let i = 0; i < n;) {
@@ -177,7 +179,7 @@ export class Sampler {
         const step = pitch * v.gOct[k] * (back ? -1 : 1), inc = v.gInc[k], a = v.gL[k], b = v.gR[k]; let at = v.gAt[k], pos = v.gPos[k];
         for (let j = i; j < to; j++) {
           if (pos >= 1024) { v.gOn[k] = 0; break; }
-          const w = pos | 0, g = HANN[w] + (HANN[w + 1] - HANN[w]) * (pos - w), x = this.read(s, at, 0) * g; l[j] += x * a; r[j] += (two ? this.read(s, at, 1) * g : x) * b; at += step; pos += inc;
+          const w = pos | 0, g = HANN[w] + (HANN[w + 1] - HANN[w]) * (pos - w), x = this.read(s, at, 0) * g; l[j] += x * a; r[j] += (two ? this.read(s, at, 1) * g : x) * b; at += q ? step * q[j] : step; pos += inc;
         }
         v.gAt[k] = at; v.gPos[k] = pos;
       }
@@ -195,7 +197,7 @@ export class Sampler {
   voice(v, left, right, from, n) {
     const p = this.pads[v.pad], sr = this.sr, two = v.sample.channels === 2 || v.way === GRAINS;
     const ratio = Math.pow(2, (Math.round(p.tune * 24) + v.pitch + p.fine * .5 + this.bendS * 2) / 12), made = (v.way === GRAINS ? this.grains(v, p, n, ratio) : v.way === STRETCH ? this.stretch(v, p, n, ratio) : this.tape(v, p, n, ratio));
-    const open = p.tone > .985, g = Math.tan(Math.PI * Math.min(180 * Math.pow(2, 6.8 * p.tone), sr * .45) / sr), d = 1 / (1 + g * (g + 1.2));
+    const byTone = this.quick[v.pad].tone, open = p.tone > .985 && !byTone, g0 = Math.tan(Math.PI * Math.min(180 * Math.pow(2, 6.8 * p.tone), sr * .45) / sr); let g = g0, d = 1 / (1 + g * (g + 1.2));
     const falls = p.decay <= .985, slow = sr * (.01 + 2.5 * p.decay * p.decay * p.decay), fall = falls ? Math.exp(-1 / slow) : 1; let decay = falls ? Math.exp(-v.t / slow) : 1;
     const up = 1 / (sr * attackTime(p.atk)), down = Math.exp(-1 / (sr * (v.choked ? .004 : Math.max(v.way === GRAINS ? .03 : 0, releaseTime(p.rel)))));
     const { l: L, r: R } = this;
@@ -203,6 +205,7 @@ export class Sampler {
       if (v.releasing) { v.env *= down; if (v.env < 1e-4) { this.silence(v); return; } } else if (v.env < 1) v.env = Math.min(1, v.env + up);
       const amp = v.env * decay * v.gain; let l = L[i], r = R[i];
       if (!open) {
+        if (byTone) { g = Math.min(6.3, g0 * byTone[from + i]); d = 1 / (1 + g * (g + 1.2)); }
         let h = (l - (g + 1.2) * v.a1 - v.b1) * d, b = g * h + v.a1; v.a1 = g * h + b; l = g * b + v.b1; v.b1 = g * b + l;
         if (two) { h = (r - (g + 1.2) * v.a2 - v.b2) * d; b = g * h + v.a2; v.a2 = g * h + b; r = g * b + v.b2; v.b2 = g * b + r; } else r = l;
       }

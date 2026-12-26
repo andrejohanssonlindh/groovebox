@@ -375,6 +375,10 @@ Song timeline, cloud sync, sharing between users, plugin formats, more than five
 | 2026-12-26 | Ghost sits beside Accent: one tap halves the level knob for that step |
 | 2026-12-26 | Any knob on a track's page can have one LFO, its way through the mix and note length included: hold the knob. It moves around where the knob stands, on top of everything else. A red dot shows where it is. Glöd, Plåt and Kör keep their own built-in one |
 | 2026-12-26 | LFOs stay when another sound is chosen, unless that sound was saved with its own. At most 16 on a track |
+| 2026-12-26 | An LFO's speed can be multiplied by up to 128, which takes it to about 4 kHz. Pitch, filter (Cutoff on Glöd and Kör, Tone on Plåt and pads), level and pan follow it at every sample, so it works as FM and the like. Other knobs are smoothed and the sheet says when an LFO is too fast for them |
+| 2026-12-26 | Pitch is something only an LFO can move, up to two octaves each way; a clap has none. Slow, it moves evenly in semitones. Above 12 to 24 Hz it moves the frequency itself, through zero, so the note stays in tune |
+| 2026-12-26 | An LFO can move the speed or the reach of another one, two deep at most. LFOs are numbered in the order they came. Removing one also removes those on it, and undo brings all back |
+| 2026-12-26 | The effects on Mix have LFOs too, which belong to the whole jam. Holding a track's amount there opens the LFO of that track |
 
 ---
 

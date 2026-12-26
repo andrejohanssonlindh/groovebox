@@ -1,8 +1,8 @@
 /* Ties the project to the audio engine: sends every change, records what is played, and keeps `live`,
    the engine's own account of where it is. The screens call these functions and read `live`. */
 import { audio } from './audio.js';
-import { MOST_LFOS } from '../audio/lfo.js';
-import { canMove, controlOf, CONTROLS, fullName, groupOf, TRACKS } from './controls.js';
+import { MOST_LFOS, parentOf, RATE } from '../audio/lfo.js';
+import { canMove, controlOf, CONTROLS, fullName, groupOf, TRACKS, targetOf } from './controls.js';
 import * as P from './patterns.js';
 import { FACTORY, hasGroove, makeTrack, MOST_TRACKS, newProject, pipesOf, unshaped } from './patches.js';
 import { PAD_FIELDS } from '../audio/instruments/sampler.js';
@@ -11,7 +11,7 @@ import { findNote, makeId, marksOf } from './sampling.js';
 
 let store = null;
 const watchers = [], grabs = new Map();
-export const live = { playing: false, step: -1, slots: [], queued: [], steps: [], scene: -1, borrowed: [], peaks: [], waves: null, recording: false, plain: false };
+export const live = { playing: false, step: -1, slots: [], queued: [], steps: [], scene: -1, borrowed: [], peaks: [], waves: null, mixWaves: null, recording: false, plain: false };
 export const watch = fn => watchers.push(fn);
 const tell = what => watchers.forEach(fn => fn(what));
 
@@ -43,7 +43,7 @@ function sendPads(i) {
 }
 const keepSamples = () => { for (const id of padIds.keys()) if (!store.project.tracks.some(t => t.id === id)) padIds.delete(id); sentSamples = new Set([...padIds.values()].flat().filter(Boolean)); }; // as the engine does
 const sendPatch = i => send({ t: 'patch', track: i, values: track(i).patch });
-const sendLfos = i => send({ t: 'lfos', track: i, list: track(i).lfos.map(l => { const { low, high } = controlOf(track(i).type, l.to); return { ...l, low, high }; }) });
+const sendLfos = i => send({ t: 'lfos', track: i ?? undefined, list: lfosAt(i).map(l => { const { low, high } = targetOf(kindAt(i), l.to); return { ...l, low, high }; }) });
 const sendVariation = (i, slot) => send({ t: 'pattern', track: i, slot, pattern: track(i).variations[slot] });
 
 function sendTrack(t, i) { sendPatch(i); sendMix(i); sendLfos(i); if (t.samples) sendPads(i); for (let s = 0; s < P.SLOTS; s++) sendVariation(i, s); send({ t: 'jump', track: i, slot: t.slot }); }
@@ -59,7 +59,7 @@ function sendTracks() {
 }
 function sendProject() {
   const had = known; sendTracks(); store.project.tracks.forEach((t, i) => { if (had.includes(t.id)) sendTrack(t, i); });
-  sendMutes(); sendEffects(); sendClock(); send({ t: 'plain', on: live.plain });
+  sendMutes(); sendEffects(); sendLfos(null); sendClock(); send({ t: 'plain', on: live.plain });
 }
 
 export function initBox(theStore) {
@@ -80,7 +80,7 @@ export function initBox(theStore) {
   audio.onstart(() => { if (capture) { capture.done(null); capture = null; } known = []; padIds.clear(); sentSamples.clear(); sendProject(); }); // a fresh engine knows nothing yet
   audio.onevent(m => {
     if (m.rev !== undefined && m.rev !== rev) return; // from before a track was added or removed
-    if (m.t === 'levels') { live.peaks = m.peaks; live.waves = m.waves; tell('levels'); }
+    if (m.t === 'levels') { live.peaks = m.peaks; live.waves = m.waves; live.mixWaves = m.mixWaves; tell('levels'); }
     else if (m.t === 'recorded') recorded(m);
     else if (m.t === 'scene') store.project.scenes[m.index]?.mutes.forEach((muted, i) => { if (track(i).muted !== muted || track(i).solo) store.setMix(i, { muted, solo: false }); });
     else if (m.t === 'capture') captureBegins(m);
@@ -280,12 +280,20 @@ export function tryStep(i, at) {
   send({ t: 'try', track: i, step: s, notes, accent: hitsAt(i, at)[0].a }); setTimeout(() => { for (const n of notes) noteOff(i, n); }, 300);
 }
 
-// LFOs: at most one on each knob. Without a depth there is none.
-export const lfoOf = (i, name) => track(i).lfos.find(l => l.to === name);
-export function setLfo(i, name, lfo, merge = null) {
-  const { lfos, type } = track(i), had = lfos.some(l => l.to === name); if (!lfo && !had) return true;
-  if (lfo && !had && lfos.length >= MOST_LFOS) { say(`${MOST_LFOS} LFOs are in use`, 'Remove one first'); return false; }
-  store.change(`LFO ${fullName(controlOf(type, name))}`, [{ kind: 'lfos', track: i, value: !lfo ? lfos.filter(l => l.to !== name) : had ? lfos.map(l => l.to === name ? { ...lfo, to: name } : l) : [...lfos, { ...lfo, to: name }] }], merge && `lfo ${i} ${name} ${merge}`); return true;
+// LFOs: at most one on each knob. Without a depth there is none. Where i is null, they are those on the effects of the whole box.
+export const lfosAt = i => i === null ? store.project.lfos || [] : track(i).lfos;
+export const kindAt = i => i === null ? 'box' : track(i).type;
+export const lfoOf = (i, name) => lfosAt(i).find(l => l.to === name);
+/* They are numbered in the order they came */
+export const lfoNumber = (i, name) => lfosAt(i).findIndex(l => l.to === name) + 1;
+/* What an LFO is on: a knob, or the speed or reach of another one */
+export function lfoTarget(i, name) { const up = parentOf(name); return up ? `LFO ${lfoNumber(i, up) || ''} ${name.endsWith(RATE) ? 'speed' : 'reach'}` : fullName(targetOf(kindAt(i), name)); }
+/* The LFOs that move this one go when it goes. more: LFOs to put back along with it */
+export const lfosOn = (i, name) => lfosAt(i).filter(l => l.to.startsWith(`${name}@`));
+export function setLfo(i, name, lfo, merge = null, more = []) {
+  const lfos = lfosAt(i), had = lfos.some(l => l.to === name); if (!lfo && !had) return true;
+  if (lfo && !had && lfos.length + more.length >= MOST_LFOS) { say(`${MOST_LFOS} LFOs are in use`, 'Remove one first'); return false; }
+  store.change(`LFO ${lfoTarget(i, name)}`, [{ kind: 'lfos', track: i, value: !lfo ? lfos.filter(l => l.to !== name && !l.to.startsWith(`${name}@`)) : had ? lfos.map(l => l.to === name ? { ...lfo, to: name } : l) : [...lfos, { ...lfo, to: name }, ...more] }], merge && `lfo ${i} ${name} ${merge}`); return true;
 }
 
 // Capture: the engine hands over what it has kept, slice by slice
@@ -353,5 +361,5 @@ export function redo() { const label = store.redo(); say(label ? 'Did again' : '
 export function newJam(example = false) {
   const fresh = newProject(example), old = store.project;
   if (example) { fresh.tracks.pop(); for (const s of fresh.scenes) if (s) { s.pick.pop(); s.mutes.pop(); } } // the example has no sounds for the sampler
-  store.change(example ? 'Example jam' : 'New jam', [{ kind: 'project', value: { ...fresh, bpm: old.bpm, swing: old.swing, age: old.age, when: old.when, key: old.key, scale: old.scale, lock: old.lock, chord: old.chord, effects: old.effects } }]);
+  store.change(example ? 'Example jam' : 'New jam', [{ kind: 'project', value: { ...fresh, bpm: old.bpm, swing: old.swing, age: old.age, when: old.when, key: old.key, scale: old.scale, lock: old.lock, chord: old.chord, effects: old.effects, lfos: old.lfos || [] } }]);
 }

@@ -5,7 +5,7 @@ import { Glod } from './instruments/glod.js';
 import { PADS, Sampler } from './instruments/sampler.js';
 import { Fold } from './instruments/fold.js';
 import { Poly } from './instruments/poly.js';
-import { lfoHertz, reachOf, spanOf, waveAt } from './lfo.js';
+import { bendBy, DEPTH, nesting, parentOf, RATE, Wave } from './lfo.js';
 import { Limiter } from './limiter.js';
 import { CHUNK, Sequencer } from './sequencer.js';
 import { Recorder } from './recorder.js';
@@ -28,20 +28,29 @@ const belongs = (name, group) => group === null || name.startsWith(group) || nam
 
 const FADE = 300; // chunks a removed track gets to fade out, about a tenth of a second
 
-class Track {
-  constructor(type, sampleRate, id) {
-    this.type = type; this.id = id; this.left = FADE; this.samples = [];
-    this.instrument = new INSTRUMENTS[type](sampleRate);
-    // What the mix is told, and the same values gliding after it, once for the track or once for each of its sounds
-    this.mix = { level: .8, pan: .5, drive: 0, duck: 0, delay: 0, reverb: 0 }; this.peak = 0;
-    this.strips = Array.from({ length: this.instrument.pipes?.length || 1 }, () => ({ now: { ...this.mix }, warm: 0, warmR: 0 }));
+/* A set of knobs and what moves them. The effects of the whole box are one; every track is one with an instrument. */
+class Knobs {
+  constructor() {
     this.patch = {};          // what the knobs say, to return to when recorded movement ends
     this.grabbed = new Set(); // knobs under a finger, which recorded movement leaves alone
     this.moving = null;       // the movement now in charge of some knobs
     // Where a knob really is: under a finger, or else set for the step that sounds, or else moved by a recording, or else as in the patch. An LFO comes on top.
     this.touched = new Map(); this.locks = new Map(); this.gliding = new Map(); this.lfos = new Map(); this.waves = [];
-    this.groups = GROUPS[type] || null;
   }
+  quickFor() { return null; }
+}
+class Track extends Knobs {
+  constructor(type, sampleRate, id) {
+    super(); this.type = type; this.id = id; this.left = FADE; this.samples = [];
+    this.instrument = new INSTRUMENTS[type](sampleRate);
+    // What the mix is told, and the same values gliding after it, once for the track or once for each of its sounds
+    this.mix = { level: .8, pan: .5, drive: 0, duck: 0, delay: 0, reverb: 0 }; this.peak = 0;
+    this.strips = Array.from({ length: this.instrument.pipes?.length || 1 }, () => ({ now: { ...this.mix }, warm: 0, warmR: 0 }));
+    this.groups = GROUPS[type] || null; this.quick = { level: null, pan: null };
+  }
+  /* Some knobs can be moved at every single sample, fast enough to be heard as a tone: pitch, filter, level and pan. Says where to put
+     the values: { at, key, as }, as being 'pitch' for a factor on the speed, a number for a factor of so many octaves, or null for the values as they are. */
+  quickFor(name) { return name === 'mix.level' || name === 'mix.pan' ? { at: this.quick, key: name.slice(IN_MIX.length), as: null } : this.instrument.quickFor?.(name) || null; }
   groupOf(note) { return this.groups && this.groups[note % this.groups.length]; }
 }
 
@@ -52,7 +61,7 @@ export class Engine {
     this.parts = Array.from({ length: blockSize / CHUNK }, (_, i) => this.buf.subarray(i * CHUNK, (i + 1) * CHUNK));
     this.right = new Float32Array(CHUNK); // second channel of a stereo instrument
     this.tracks = types.map((t, i) => new Track(t, sampleRate, `${i}`)); this.leaving = []; this.rev = 0;
-    this.samples = new Map(); this.hush = 0; this.hushS = 0;
+    this.box = new Knobs(); this.samples = new Map(); this.hush = 0; this.hushS = 0;
     this.limiter = new Limiter(sampleRate);
     this.rig = null;
     const chunk = () => new Float32Array(CHUNK);
@@ -95,7 +104,7 @@ export class Engine {
     this.seq.arrange(from);
     this.tracks = list.map((x, k) => from[k] < 0 ? new Track(x.type, this.sr, x.id) : old[from[k]]);
     this.tracks.forEach((t, k) => { this.seq.tracks[k].overlap = t.type === 'sampler'; });
-    for (const t of old) if (!this.tracks.includes(t)) this.leaving.push(t);
+    for (const t of old) if (!this.tracks.includes(t)) { this.setLfos(t, []); this.leaving.push(t); }
     const p = this.place; this.rev = rev; p.slots = list.map(() => 0); p.queued = list.map(() => -1); p.steps = list.map(() => 0); p.borrowed = list.map(() => false);
     this.setTempo(); this.forgetSamples(); this.reportStep();
   }
@@ -112,12 +121,12 @@ export class Engine {
       case 'set': this.setPatch(track, m.name, m.value); break;
       case 'patch': for (const k in m.values) this.setPatch(track, k, m.values[k]); break;
       case 'try': for (const n of m.notes) { this.lock(i, m.step, n); this.strike(i, n, m.accent || 0); } break; // one step, heard while the music stands still
-      case 'lfos': this.setLfos(track, m.list); break;
+      case 'lfos': this.setLfos(m.track === undefined ? this.box : track, m.list); break;
       case 'touch': if (Number.isFinite(m.value)) { track.touched.set(m.name, m.value); this.refresh(track, m.name); } break; // heard now, without changing the patch
       case 'bend': track.instrument.set('bend', m.value); break;
       case 'grab': if (m.on) track.grabbed.add(m.name); else track.grabbed.delete(m.name); track.touched.delete(m.name); this.refresh(track, m.name); break;
       case 'mix': for (const k of MIX) this.setPatch(track, MIX_NAMES[k], m[k]); break;
-      case 'effects': for (const k in m.values) this.setEffect(k, m.values[k]); break;
+      case 'effects': for (const k in m.values) this.setPatch(this.box, k, m.values[k]); break;
       case 'perform': this.perform(m.name, m.amount); break;
       case 'plain': this.plain = m.on ? 1 : 0; break;
       case 'sample': this.samples.set(m.id, m.sample); break;
@@ -144,7 +153,7 @@ export class Engine {
   strike(i, note, accent) {
     if (this.tracks[i].type === 'drums' && note === KICK) this.kick = 1;
     const t = this.tracks[i];
-    for (let k = 0; k < t.waves.length; k++) { const l = t.waves[k]; if (l.again && belongs(l.to, t.groupOf(note))) { l.turns = 0; l.from = this.now(); l.hits++; this.wave(t, l, true); } }
+    for (let k = 0; k < t.waves.length; k++) { const l = t.waves[k]; if (l.again && belongs(l.to, t.groupOf(note))) { l.restart(this.now()); this.wave(t, l, true); } }
     t.instrument.noteOn(note, accent);
   }
 
@@ -159,15 +168,29 @@ export class Engine {
 
   /* list: LFOs as in lfo.js, each with the low and high end of its knob. One that was there already keeps its place in the wave. */
   setLfos(t, list) {
-    const old = t.lfos; t.lfos = new Map(list.map((l, k) => [l.to, Object.assign(old.get(l.to) || { turns: 0, from: 0, hits: 0, now: 0, value: 0, seed: k }, l)])); t.waves = [...t.lfos.values()];
-    for (const l of t.waves) if (!l.again) l.from = 0;
-    for (const name of old.keys()) if (!t.lfos.has(name)) this.refresh(t, name);
+    const old = t.lfos; t.lfos = new Map(list.map((l, k) => [l.to, Object.assign(old.get(l.to) || new Wave(CHUNK, k), { times: 1 }, l)]));
+    t.waves = [...t.lfos.values()].sort((a, b) => nesting(b.to) - nesting(a.to)); // those that move others go first
+    for (const l of t.waves) {
+      if (!l.again) l.from = 0; l.byRate = t.lfos.get(l.to + RATE) || null; l.byDepth = t.lfos.get(l.to + DEPTH) || null; l.parent = t.lfos.get(parentOf(l.to)) || null;
+      if (!old.has(l.to)) l.quick = t.quickFor(l.to); l.fine = !!(l.quick || l.parent || l.byRate || l.byDepth);
+    }
+    for (const [name, l] of old) if (!t.lfos.has(name)) {
+      if (l.quick) { l.quick.at[l.quick.key] = null; if (name.startsWith(IN_MIX)) for (const s of t.strips) s.now[name.slice(IN_MIX.length)] = Math.max(0, Math.min(1, s.now[name.slice(IN_MIX.length)] + l.now)); } // from where the wave was, it glides back
+      this.refresh(t, name);
+    }
   }
   now() { const q = this.seq; return q.playing && q.step >= 0 ? q.step + q.pos : this.position; }
   wave(t, l, atOnce = false) {
-    const at = l.sync ? (this.now() - l.from) / spanOf(l.rate) : l.turns, goal = waveAt(l.shape, at, l.seed + l.hits * 31) * reachOf(l.depth) * (l.high - l.low);
-    l.now += (goal - l.now) * (atOnce ? 1 : .2); this.refresh(t, l.to); // corners are rounded over 2 ms, so that they do not click
+    l.run(this.now(), this.seq.bpm / 15, this.sr, atOnce); if (l.parent) { l.value = Math.max(0, Math.min(1, (l.to.endsWith(RATE) ? l.parent.rate : l.parent.depth) + l.now)); return; }
+    this.refresh(t, l.to); if (!l.quick || atOnce) return;
+    const { out, factor, quick } = l, { as } = quick, base = this.standing(t, l.to) ?? 0, semis = Math.max(.001, l.reach);
+    for (let j = 0; j < CHUNK; j++) {
+      if (as === 'pitch') { factor[j] = bendBy(out[j] / semis, semis, l.hertz); continue; }
+      const by = Math.max(l.low, Math.min(l.high, base + out[j])) - base; factor[j] = as === null ? by : Math.pow(2, as * by);
+    }
+    quick.at[quick.key] = factor;
   }
+  waves(t) { for (let k = 0; k < t.waves.length; k++) this.wave(t, t.waves[k]); }
 
   setEffect(name, value) {
     if (!Number.isFinite(value)) return;
@@ -192,12 +215,14 @@ export class Engine {
     track.patch[name] = value; this.refresh(track, name);
   }
 
+  /* Where a knob stands before its LFO */
+  standing(t, name) { const v = t.grabbed.has(name) ? t.touched.get(name) : t.locks.get(name) ?? t.gliding.get(name); return v === undefined ? t.patch[name] : v; }
   /* Works out where a knob is now, and tells whoever it belongs to */
   refresh(t, name) {
-    let v = t.grabbed.has(name) ? t.touched.get(name) : t.locks.get(name) ?? t.gliding.get(name); if (v === undefined) v = t.patch[name];
-    if (v === undefined) return;
-    const l = t.lfos.get(name); if (l) v = l.value = Math.max(l.low, Math.min(l.high, v + l.now));
-    if (name === 'gate') { const at = this.tracks.indexOf(t); if (at >= 0) this.seq.tracks[at].gate = v; }
+    let v = this.standing(t, name); if (v === undefined) return;
+    const l = t.lfos.get(name); if (l) { l.value = Math.max(l.low, Math.min(l.high, v + l.now)); if (!l.quick) v = l.value; } // a quick knob gets the wave by itself
+    if (t === this.box) this.setEffect(name, v);
+    else if (name === 'gate') { const at = this.tracks.indexOf(t); if (at >= 0) this.seq.tracks[at].gate = v; }
     else if (name.startsWith(IN_MIX)) t.mix[name.slice(IN_MIX.length)] = v;
     else t.instrument.set(name, v);
   }
@@ -236,8 +261,9 @@ export class Engine {
       this.kick *= this.kickFall; this.dip += (this.kick * this.kick - this.dip) * (this.kick * this.kick > this.dip ? .12 : .06); // about 3 ms down, a fifth of a second back
       this.throwS += (this.throwing - this.throwS) * .06; this.dropS += (this.dropping - this.dropS) * .08;
       const open = 1 - this.dropS, sag = 1 - this.dip * this.age * .05; // the supply sags a little under each kick
-      for (let i = 0; i < this.tracks.length; i++) { this.move(i); const t = this.tracks[i]; for (let k = 0; k < t.waves.length; k++) { const l = t.waves[k]; l.turns += lfoHertz(l.rate) * CHUNK / this.sr; this.wave(t, l); } this.renderTrack(this.tracks[i], this.parts[c], sag * open); }
+      for (let i = 0; i < this.tracks.length; i++) { this.move(i); this.waves(this.tracks[i]); this.renderTrack(this.tracks[i], this.parts[c], sag * open); }
       for (let i = this.leaving.length - 1; i >= 0; i--) { const t = this.leaving[i]; t.left--; this.renderTrack(t, this.parts[c], sag * open); if (!t.left) this.leaving.splice(i, 1); }
+      this.waves(this.box);
       this.delay.process(echoL, echoR, mixL, mixR, CHUNK);
       this.reverb.process(roomL, roomR, mixL, mixR, CHUNK);
       this.performance.process(mixL, mixR, CHUNK);
@@ -272,11 +298,12 @@ export class Engine {
     const { mixL, mixR, plainL, plainR, echoL, echoR, roomL, roomR } = this, v = s.now;
     if (t.left < FADE) for (let j = 0; j < CHUNK; j++) { const g = (t.left + 1 - j / CHUNK) / FADE; part[j] *= g; if (other !== part) other[j] *= g; }
     for (let k = 0; k < MIX.length; k++) v[MIX[k]] += (goal[MIX[k]] - v[MIX[k]]) * .03;
-    const g = v.level * v.level * 1.5, pl = Math.cos(v.pan * Math.PI / 2) * g, pr = Math.sin(v.pan * Math.PI / 2) * g;
+    const byLevel = t.quick.level, byPan = t.quick.pan, moved = byLevel || byPan; let g = v.level * v.level * 1.5, pl = Math.cos(v.pan * Math.PI / 2) * g, pr = Math.sin(v.pan * Math.PI / 2) * g;
     const pre = 1 + v.drive * v.drive * 11, post = Math.pow(pre, .27 * v.drive - .8), soft = 1 - .45 * v.drive, wet = Math.min(1, v.drive * 6);
     const duck = (1 - v.duck * this.dip) * open, echo = v.delay * v.delay * 1.8 + this.throwS * .8, room = v.reverb * v.reverb * 1.3 + this.age * .012; // tracks leak into the room
     let peak = 0;
     for (let j = 0; j < CHUNK; j++) {
+      if (moved) { const at = Math.max(0, Math.min(1, v.pan + (byPan ? byPan[j] : 0))) * Math.PI / 2; g = Math.max(0, v.level + (byLevel ? byLevel[j] : 0)); g *= g * 1.5; pl = Math.cos(at) * g; pr = Math.sin(at) * g; }
       const x = part[j], z = other[j], a = x < 0 ? -x : x; if (a > peak) peak = a;
       plainL[j] += x * pl; plainR[j] += z * pr;
       s.warm += (sat(x * pre + .08 * v.drive) * post - s.warm) * soft;

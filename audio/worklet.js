@@ -35,6 +35,7 @@ registerProcessor('groovebox', class extends AudioWorkletProcessor {
       if (this.meters.rev !== rev) this.meters = { t: 'levels', rev, peaks: tracks.map(() => 0) };
       tracks.forEach((t, i) => { if (t.peak > .001 || this.meters.peaks[i] > 0) any = true; this.meters.peaks[i] = t.peak > .001 ? t.peak : 0; t.peak = 0; });
       this.meters.waves = null; if (tracks.some(t => t.waves.length)) { any = true; this.meters.waves = tracks.map(t => Object.fromEntries(t.waves.map(l => [l.to, l.value]))); } // where the LFOs have their knobs
+      const { waves } = this.engine.box; this.meters.mixWaves = waves.length ? Object.fromEntries(waves.map(l => [l.to, l.value])) : null; if (waves.length) any = true;
       if (any) this.port.postMessage(this.meters);
     }
     if (this.frames >= sampleRate) {
