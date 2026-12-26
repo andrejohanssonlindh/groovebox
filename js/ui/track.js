@@ -25,7 +25,7 @@ export function makeTrackPage(i, openSheet, go) {
   function setKnobs(step) {
     if (step === null && !chosen.at) return; const rows = ['drums', 'sampler'].includes(type), was = chosen.at;
     chosen.at = step === null ? null : { slot: box.slotOf(i), step, sound: rows ? chosen.sound : null }; head.hidden = !!chosen.at; stepHead.hidden = !chosen.at; el.classList.toggle('stepping', !!chosen.at);
-    if (chosen.at) which.textContent = `Step ${step + 1}${rows ? `, ${rowName(box.track(i), chosen.sound)}` : ''}`; panel.build(); if (!was !== !chosen.at) panel.el.scrollTop = 0; surface.show(); if (chosen.at) box.tryStep(i, chosen.at);
+    if (chosen.at) which.textContent = `${P.stepName(step)}${rows ? `, ${rowName(box.track(i), chosen.sound)}` : ''}`; panel.build(); if (!was !== !chosen.at) panel.el.scrollTop = 0; surface.show(); if (chosen.at) box.tryStep(i, chosen.at);
   }
   const stillThere = () => { if (chosen.at && (chosen.at.slot !== box.slotOf(i) || !box.hitsAt(i, chosen.at).length)) setKnobs(null); };
   const showHead = () => { const t = box.track(i); patch.textContent = type === 'sampler' ? 'Your own sounds ▾' : `${t.patchName} ▾`; pressed(mute, t.muted); mute.textContent = t.solo ? 'Solo' : t.muted ? 'Muted' : 'Mute'; mute.classList.toggle('solo', t.solo); };
@@ -51,8 +51,8 @@ export function trackSheet(i, openSheet, go) {
 export function editSheet(i) {
   const rows = ['drums', 'sampler'].includes(box.track(i).type), edit = (label, fn) => () => { if (P.isEmpty(box.patternOf(i))) return box.say('This one is empty'); box.editPattern(i, label, fn); box.say(label); };
   const b = (label, onclick) => h('button', { type: 'button', onclick }, label), paste = b('Paste', () => box.pastePattern(i)), title = h('h2'), remove = b('', () => { close(); box.removeVariation(i); });
-  const bars = choices('Length', [['1', '1 bar'], ['2', '2 bars'], ['4', '4 bars']], v => { box.editPattern(i, 'Length', p => P.setBars(p, +v)); box.say('Length', `${v} bar${v > 1 ? 's' : ''}`); });
-  const el = h('div', { class: `tools hue${box.track(i).colour}` }, title, bars,
+  const bars = choices('Length in bars', P.BARS.map(n => [n, String(n)]), v => { box.editPattern(i, 'Length', p => P.setBars(p, +v)); box.say('Length', `${v} bar${v > 1 ? 's' : ''}`); });
+  const el = h('div', { class: `tools hue${box.track(i).colour}` }, title, h('div', { class: 'length' }, h('span', {}, 'Bars long'), bars),
     h('div', { class: 'toolgrid' }, b('Copy', () => { box.copyPattern(i); show(); }), paste, b('Clear', edit('Clear', () => null)), b('Shift left', edit('Shift left', p => P.shift(p, -1))), b('Shift right', edit('Shift right', p => P.shift(p, 1))), b('Thin out', edit('Thin out', p => P.thin(p))),
       b('Stir a little', edit('Stir', p => P.stir(p, rows))), b('New empty one', () => { box.startEmpty(i); show(); })), remove);
   const show = () => { if (!box.track(i)) return; title.textContent = `Variation ${P.LETTERS[box.slotOf(i)]}`; bars.show(box.patternOf(i)?.bars || 1); paste.disabled = !box.canPaste(i); remove.textContent = `Remove variation ${P.LETTERS[box.slotOf(i)]}`; remove.disabled = !box.canRemove(i); };

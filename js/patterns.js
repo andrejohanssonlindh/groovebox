@@ -1,5 +1,10 @@
 /* Everything that can be done to a variation. Pure functions: they return a new pattern and never change the old one. */
 export const SLOTS = 8, LETTERS = 'ABCDEFGH';
+export const BARS = [1, 2, 3, 4, 6, 8, 12, 16], LONGEST = 256; // how long a variation can be, in bars, and a note, in steps
+
+/* What a step and a length are called. Beyond the first bar, counting steps from the start says little. */
+export const stepName = step => step < 16 ? `Step ${step + 1}` : `Bar ${Math.floor(step / 16) + 1}, step ${step % 16 + 1}`;
+export const lengthName = l => l % 16 ? `${l} long` : `${l / 16} bar${l > 16 ? 's' : ''}`;
 
 const copyStep = s => ({ tie: s.tie, notes: s.notes.map(x => ({ ...x })), ...(s.k && { k: { ...s.k } }) }); // k: knobs set for this step alone, by name
 const emptyStep = () => ({ tie: 0, notes: [] });
@@ -21,10 +26,12 @@ export const addNote = (p, step, n, limit = 8) => edit(p, q => {
 const among = (n, x) => Array.isArray(n) ? n.includes(x.n) : x.n === n;
 export const removeNote = (p, step, n) => edit(p, q => { const s = q.steps[step]; s.notes = s.notes.filter(x => !among(n, x)); if (!s.notes.length) s.tie = 0; });
 export const setStep = (p, step, notes, tie = 0) => edit(p, q => { q.steps[step] = { tie, notes: notes.map(x => ({ ...x })) }; });
+/* The steps tied to this one, in order. A long note goes on from the last step to the first. */
+const tail = (q, step) => { const out = [], len = q.steps.length; for (let k = 1; k < len && q.steps[(step + k) % len].tie; k++) out.push((step + k) % len); return out; };
 /* Puts a chord in a step. Steps tied to it follow along, or are emptied when `ties` is false or the chord is. */
 export const setChord = (p, step, notes, ties = true) => edit(p, q => {
   const { k } = q.steps[step]; q.steps[step] = { tie: 0, notes: notes.map(n => hit(n)), ...(k && { k }) };
-  for (let i = step + 1; i < q.steps.length && q.steps[i].tie; i++) q.steps[i] = ties && notes.length ? { tie: 1, notes: notes.map(n => hit(n)) } : emptyStep();
+  for (const i of tail(q, step)) q.steps[i] = ties && notes.length ? { tie: 1, notes: notes.map(n => hit(n)) } : emptyStep();
 });
 
 /* Holds a note over the steps that follow, up to but not including a full lap */
@@ -36,21 +43,29 @@ export const holdNote = (p, step, n, length) => edit(p, q => {
   }
 });
 
-/* How many steps the note in this step is held for, and changing it. Notes in the way are replaced. */
-export const spanAt = (p, step) => { let k = 1; while (p?.steps[step + k]?.tie) k++; return k; };
+/* How many steps the note in this step is held for, and changing it, up to a full lap. Notes in the way are replaced. */
+export const spanAt = (p, step) => p ? tail(p, step).length + 1 : 1;
 export const setSpan = (p, step, length) => edit(p, q => {
   const s = q.steps[step]; if (!s.notes.length) return;
-  const own = q.steps.map((x, i) => i > step && x.tie ? x.k : null);
-  for (let i = step + 1; q.steps[i]?.tie; i++) q.steps[i] = emptyStep();
-  for (let i = step + 1; i < Math.min(step + length, q.steps.length); i++) q.steps[i] = { tie: 1, notes: s.notes.map(x => hit(x.n)), ...(own[i] && { k: own[i] }) };
+  const len = q.steps.length, own = q.steps.map(x => x.tie ? x.k : null);
+  for (const i of tail(q, step)) q.steps[i] = emptyStep();
+  for (let k = 1; k < Math.min(length, len); k++) { const i = (step + k) % len; q.steps[i] = { tie: 1, notes: s.notes.map(x => hit(x.n)), ...(own[i] && { k: own[i] }) }; }
 });
+/* Makes the variation long enough for a note of this length in this step. What was there repeats, but the note itself would
+   be cut off by its own copies, so those go: drop(pattern, step) takes one out. */
+export function makeRoom(p, step, length, drop) {
+  const old = p.steps.length; if (length <= old) return p;
+  let q = setBars(p, BARS.find(b => b * 16 >= length) || BARS.at(-1));
+  for (let i = step + old; i < step + Math.min(length, q.steps.length); i += old) q = drop(q, i % q.steps.length);
+  return q;
+}
 
 // Brushes: each acts on one step, for one note or for all of them when n is null
 const each = (s, n, fn) => s.notes.forEach(x => { if (n === null || among(n, x)) fn(x); });
 export const toggleAccent = (p, step, n = null) => edit(p, q => { const s = q.steps[step], on = s.notes.some(x => (n === null || among(n, x)) && x.a); each(s, n, x => { x.a = on ? 0 : 1; }); });
 export const nextChance = (p, step, n = null) => edit(p, q => each(q.steps[step], n, x => { x.c = x.c > .75 ? .75 : x.c > .5 ? .5 : x.c > .25 ? .25 : 1; }));
 export const nextRepeat = (p, step, n = null) => edit(p, q => each(q.steps[step], n, x => { x.r = x.r % 4 + 1; }));
-export const setLength = (p, step, n, l) => edit(p, q => each(q.steps[step], n, x => { if (l > 1) x.l = Math.min(64, l); else delete x.l; }));
+export const setLength = (p, step, n, l) => edit(p, q => each(q.steps[step], n, x => { if (l > 1) x.l = Math.min(LONGEST, l); else delete x.l; }));
 /* a accent, c chance, r repeats */
 export const setHit = (p, step, n, values) => edit(p, q => each(q.steps[step], n, x => Object.assign(x, values)));
 export const nextLength = (p, step, n = null) => edit(p, q => each(q.steps[step], n, x => { const l = x.l || 1; if (l >= 16) delete x.l; else x.l = l < 2 ? 2 : l < 4 ? 4 : l < 8 ? 8 : 16; }));
@@ -66,7 +81,7 @@ export const setLock = (p, step, name, value) => edit(p, q => { (q.steps[step].k
 /* Gives knobs back: the ones `which` says yes to, or all of them */
 export const clearLocks = (p, step, which = () => true) => edit(p, q => { const s = q.steps[step]; for (const name in s.k) if (which(name)) delete s.k[name]; if (s.k && !Object.keys(s.k).length) delete s.k; });
 /* What a knob is set to in a step, or undefined. A tied step carries on with what the steps before it have. */
-export const lockAt = (p, step, name) => { for (let i = step; i >= 0; i--) { const s = p?.steps[i]; if (!s) return undefined; if (s.k && name in s.k) return s.k[name]; if (!s.tie) return undefined; } };
+export const lockAt = (p, step, name) => { const len = p?.steps.length || 0; for (let k = 0; k < len; k++) { const s = p.steps[(step - k + len) % len]; if (s.k && name in s.k) return s.k[name]; if (!s.tie) return undefined; } return undefined; };
 
 export const setMotion = (p, name, step, value) => edit(p, q => { (q.motion[name] ||= Array(q.steps.length).fill(null))[step] = value; });
 export const clearMotion = (p, name) => edit(p, q => { if (name) delete q.motion[name]; else q.motion = {}; });

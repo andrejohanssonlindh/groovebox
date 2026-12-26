@@ -6,7 +6,7 @@ import { OWN } from '../audio/own.js';
 import { ARP_AT_FIRST, defaultsFor, FACTORY, makeTrack, MOST_TRACKS, newProject } from './patches.js';
 import { ARP_SPEEDS, ARPS } from '../audio/arp.js';
 import { CHORDS, SCALES } from './harmony.js';
-import { SLOTS } from './patterns.js';
+import { BARS, LONGEST as LONGEST_NOTE, SLOTS } from './patterns.js';
 import { LONGEST } from './sampling.js';
 import { upgrade } from './upgrade.js';
 import { cleanWave, MOST_WAVES } from './waves.js';
@@ -51,9 +51,9 @@ const choice = (v, c, waves, other) => c?.own && v >= FIRST ? waves.has(v) ? v :
 
 function pattern(p, type, waves) {
   if (!p || typeof p !== 'object') return null;
-  const bars = [1, 2, 4].includes(p.bars) ? p.bars : 1, length = bars * 16, top = (TRACKS[type].notes || TRACKS[type].rows || 128) - 1;
+  const bars = BARS.includes(p.bars) ? p.bars : 1, length = bars * 16, top = (TRACKS[type].notes || TRACKS[type].rows || 128) - 1;
   const steps = Array.from({ length }, (_, i) => {
-    const s = p.steps?.[i], notes = Array.isArray(s?.notes) ? s.notes.slice(0, 8).filter(x => Number.isInteger(x?.n) && x.n >= 0 && x.n <= top).map(x => ({ n: x.n, a: x.a ? 1 : 0, c: number(x.c, 0, 1, 1), r: whole(x.r, 1, 4, 1), ...(whole(x.l, 1, 64, 1) > 1 && { l: whole(x.l, 1, 64, 1) }) })) : [];
+    const s = p.steps?.[i], notes = Array.isArray(s?.notes) ? s.notes.slice(0, 8).filter(x => Number.isInteger(x?.n) && x.n >= 0 && x.n <= top).map(x => ({ n: x.n, a: x.a ? 1 : 0, c: number(x.c, 0, 1, 1), r: whole(x.r, 1, 4, 1), ...(whole(x.l, 1, LONGEST_NOTE, 1) > 1 && { l: whole(x.l, 1, LONGEST_NOTE, 1) }) })) : [];
     const k = {}; if (notes.length && s.k && typeof s.k === 'object') for (const [name, v] of Object.entries(s.k)) if (canLock(type, name) && Number.isFinite(v)) { const c = controlOf(type, name), x = choice(v, c, waves, 0); k[name] = c.kind === 'knob' ? x : Math.round(x); }
     return { tie: s?.tie ? 1 : 0, notes, ...(Object.keys(k).length && { k }) };
   });

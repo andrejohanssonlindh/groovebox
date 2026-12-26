@@ -10,12 +10,26 @@ import { allowed, keyName, keySheet, keySignature, keyRows, notesFor } from './k
 import { makeKeyboard } from './keyboard.js';
 import { makeSampling } from './sampling-sheet.js';
 import { stepSheet } from './step-sheet.js';
+import { drawMini } from './mini.js';
 import { makeVariations } from './variations.js';
 import { drawSample } from './wave.js';
 
 const wide = matchMedia('(orientation: landscape) and (max-height: 500px)');
 const shown = { steps: true, hands: true, keys: false }; // keys: a sampler shows the chosen pad on keys instead of all the pads. // the same on every track, for as long as the app is open
+const FEW = 4; // up to so many bars a tap leads to the next one; with more of them they are picked from a sheet
 const START = { glod: 45, fold: 69, poly: 57, veck: 57 };
+
+/* All bars of a long variation, drawn small, to go to one of them */
+function barSheet(i, page, go) {
+  const slot = box.slotOf(i), grid = h('div', { class: 'toolgrid bars' }), title = h('h2'); let tiles = [];
+  const mark = () => { const now = box.live.playing && box.slotOf(i) === slot ? Math.floor(box.live.steps[i] / 16) : -1; tiles.forEach((t, n) => { pressed(t, n === page()); t.classList.toggle('now', n === now); }); };
+  const show = () => {
+    const t = box.track(i), p = t?.variations[slot]; if (!p) return; title.textContent = `Variation ${P.LETTERS[slot]}, ${p.bars} bars`;
+    if (tiles.length !== p.bars) { tiles = Array.from({ length: p.bars }, (_, n) => { const art = h('canvas'); return Object.assign(h('button', { type: 'button', 'aria-label': `Bar ${n + 1}`, onclick: () => { go(n); document.dispatchEvent(new Event('close-sheet')); } }, h('b', {}, String(n + 1)), art), { art }); }); grid.replaceChildren(...tiles); }
+    mark(); requestAnimationFrame(() => tiles.forEach((b, n) => drawMini(b.art, { steps: p.steps.slice(n * 16, n * 16 + 16) }, t.type, getComputedStyle(b).color)));
+  };
+  show(); return { el: h('div', { class: `tools hue${box.track(i).colour}` }, title, grid), show, mark };
+}
 
 /* choose() is asked when another drum or pad is struck; it says no while a knob is held, so that the knob stays put.
    While chosen.at is set, the knobs are about one step, and a tap on another step moves them there: setKnobs(step). */
@@ -33,10 +47,10 @@ export function makeSurface(i, chosen, openSheet, edit, choose, setKnobs) {
   const put = step => {
     if (notesAt(step).length > 0 === adding && (grid || !adding)) return;
     if (grid) box.editPattern(i, adding ? 'Hit' : 'Remove hit', p => adding ? toWrite().reduce((q, n) => P.addNote(q, step, n, mostOf(box.track(i))), p) : box.withoutHit(i, p, step, chosen.sound, notesAt(step).map(x => x.n)), `paint ${stroke}`);
-    else { const notes = adding ? toWrite() : []; box.editPattern(i, adding ? 'Note' : 'Remove note', p => P.setChord(p, step, notes), `paint ${stroke}`); if (adding) box.say(`Step ${step + 1}`, chordName(notes) || notes.map(noteName).join(' ')); }
+    else { const notes = adding ? toWrite() : []; box.editPattern(i, adding ? 'Note' : 'Remove note', p => P.setChord(p, step, notes), `paint ${stroke}`); if (adding) box.say(P.stepName(step), chordName(notes) || notes.map(noteName).join(' ')); }
     if (adding && !box.live.playing) { const notes = toWrite(); for (const n of notes) box.noteOn(i, n); setTimeout(() => { for (const n of notes) box.noteOff(i, n); }, 200); }
   };
-  const begin = step => { if (chosen.at) { if (notesAt(step).length) setKnobs(step); else box.say(`Step ${step + 1} is empty`, 'Tap Done to write'); return; } adding = !notesAt(step).length; stroke = `${Date.now()} ${step}`; put(step); };
+  const begin = step => { if (chosen.at) { if (notesAt(step).length) setKnobs(step); else box.say(`${P.stepName(step)} is empty`, 'Tap Done to write'); return; } adding = !notesAt(step).length; stroke = `${Date.now()} ${step}`; put(step); };
   steps.onpointerdown = e => {
     const c = e.target.closest('.step'); if (!c || finger !== null) return; finger = e.pointerId; steps.setPointerCapture(finger); from = page * 16 + +c.dataset.col; painting = held = false;
     timer = setTimeout(() => { if (notesAt(from).length) { held = true; buzz(12); openSheet(stepSheet(i, from, grid ? chosen.sound : null, () => setKnobs(from))); } }, 380);
@@ -48,7 +62,7 @@ export function makeSurface(i, chosen, openSheet, edit, choose, setKnobs) {
   steps.onpointerup = steps.onpointercancel = e => { if (e.pointerId !== finger) return; finger = null; clearTimeout(timer); if (!held && !painting && e.type === 'pointerup') { begin(from); buzz(6); } };
   steps.onkeydown = e => { const c = e.target.closest('.step'); if (c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); begin(page * 16 + +c.dataset.col); } };
 
-  const bar = h('button', { type: 'button', class: 'bar', onclick: () => { page = (page + 1) % bars(); showSteps(); } });
+  const bar = h('button', { type: 'button', class: 'bar', onclick: () => { if (bars() > FEW) return openSheet(picker = barSheet(i, () => page, n => { page = n; showSteps(); })); page = (page + 1) % bars(); showSteps(); } }); let picker = null;
   const bin = h('button', { type: 'button', class: 'bin', onclick: () => box.removeVariation(i) }, icon('<path d="M5 7h14M10 7V4.5h4V7M7 7l.8 12.5h8.4L17 7M10.3 10.5v5.5M13.7 10.5v5.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>'));
   const flip = (key, label) => { const b = h('button', { type: 'button', class: 'show', 'aria-label': `Show ${label.toLowerCase()}`, onclick: () => { shown[key] = !shown[key]; arrange(); } }, label); b.on = () => shown[key]; return b; };
   // On a sampler the pads and the keys take turns in the same place
@@ -59,15 +73,15 @@ export function makeSurface(i, chosen, openSheet, edit, choose, setKnobs) {
 
   function showSteps() {
     if (page >= bars()) page = 0; const now = box.live.steps[i];
-    bar.hidden = bars() < 2 || !shown.steps; bar.textContent = `Bar ${page + 1}/${bars()}`; bar.classList.toggle('now', box.live.playing && now >= 0 && Math.floor(now / 16) !== page);
+    bar.hidden = bars() < 2 || !shown.steps; bar.textContent = `Bar ${page + 1}/${bars()}${bars() > FEW ? ' ▾' : ''}`; picker?.mark(); bar.classList.toggle('now', box.live.playing && now >= 0 && Math.floor(now / 16) !== page);
     hint.hidden = !shown.steps || !P.isEmpty(pattern()); if (!shown.steps) return;
     cells.forEach((cell, c) => {
       const step = page * 16 + c, notes = notesAt(step), x = notes[0], tied = !grid && !!x && !!pattern().steps[step].tie;
       for (const [k, on] of [['full', x], ['tied', tied], ['accent', x?.a], ['maybe', x && x.c < 1], ['own', x && box.locksOf(i, { slot: box.slotOf(i), step, sound: grid ? chosen.sound : null }).length], ['chosen', chosen.at?.step === step], ['now', box.live.playing && now === step]]) cell.classList.toggle(k, !!on);
-      const tuned = sampler && notes.some(y => pitchOf(y.n)), root = tuned ? box.rootOf(i, chosen.sound) : 0, name = sampler ? tuned ? chordName(notes.map(y => root + pitchOf(y.n))) || noteName(root + Math.min(...notes.map(y => pitchOf(y.n)))) + (notes.length > 1 ? '+' : '') : '' : !x || grid || tied ? '' : (notes.length > 1 && chordName(notes.map(y => y.n))) || noteName(Math.min(...notes.map(y => y.n)));
-      const extra = !x ? '' : [x.c < 1 ? `${Math.round(x.c * 100)}%` : '', x.r > 1 ? `×${x.r}` : '', x.l ? `${x.l} long` : ''].filter(Boolean)[0] || '';
+      const tuned = sampler && notes.some(y => pitchOf(y.n)), root = tuned ? box.rootOf(i, chosen.sound) : 0, name = sampler ? tuned ? chordName(notes.map(y => root + pitchOf(y.n))) || noteName(root + Math.min(...notes.map(y => pitchOf(y.n)))) + (notes.length > 1 ? '+' : '') : '' : !x || grid || tied && c ? '' : (notes.length > 1 && chordName(notes.map(y => y.n))) || noteName(Math.min(...notes.map(y => y.n)));
+      const extra = !x ? '' : [x.c < 1 ? `${Math.round(x.c * 100)}%` : '', x.r > 1 ? `×${x.r}` : '', x.l ? P.lengthName(x.l) : ''].filter(Boolean)[0] || '';
       if (cell.children[0].textContent !== name) cell.children[0].textContent = name; if (cell.children[1].textContent !== extra) cell.children[1].textContent = extra;
-      cell.setAttribute('aria-label', `Step ${step + 1}${x ? grid ? ', on' : `, ${notes.map(y => noteName(y.n)).join(' ')}` : ', empty'}`);
+      cell.setAttribute('aria-label', `${P.stepName(step)}${x ? grid ? ', on' : `, ${notes.map(y => noteName(y.n)).join(' ')}` : ', empty'}`);
     });
   }
   const showBin = () => { bin.hidden = !box.canRemove(i); bin.setAttribute('aria-label', `Remove variation ${P.LETTERS[box.slotOf(i)]}`); };

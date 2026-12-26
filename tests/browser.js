@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { extname } from 'node:path';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const only = process.argv[2]; // a size such as 412x760, or "waves", "chords", "gear" or "app"; everything when left out. After a size: "dark"
+const only = process.argv[2]; // a size such as 412x760, or "waves", "chords", "long", "gear" or "app"; everything when left out. After a size: "dark"
 const root = new URL('../', import.meta.url).pathname, shots = process.env.SHOTS;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 let swSuffix = '';
@@ -244,7 +244,7 @@ async function theApp() {
   // Steps take what was played last, on every instrument
   const steps = page.locator('.step'), blank = () => steps.evaluateAll(a => a.findIndex(x => !x.classList.contains('full'))), written = (i, k) => jam().then(s => s.project.tracks[i].variations[s.slots[i]].steps[k].notes.map(n => n.n));
   await page.locator('[data-note="43"]').click(); let at = await blank(); await steps.nth(at).click(); assert.deepEqual(await written(1, at), [43]); assert.equal(await steps.nth(at).locator('b').textContent(), 'G2');
-  await press(page, steps.nth(at), 600); await page.mouse.up(); await page.locator('#sheet .choice').first().getByText('3', { exact: true }).click(); assert.deepEqual(await written(1, at + 2), [43], 'held for three steps'); await page.locator('#sheet .choice').nth(1).getByText('50%').click(); assert.equal((await jam()).project.tracks[1].variations[(await jam()).slots[1]].steps[at].notes[0].c, .5); await page.click('#sheet-close');
+  await press(page, steps.nth(at), 600); await page.mouse.up(); await page.locator('#sheet .choice').first().getByText('3', { exact: true }).click(); assert.deepEqual(await written(1, at + 2), [43], 'held for three steps'); await page.locator('#sheet .choice', { hasText: 'Chance' }).getByText('50%').click(); assert.equal((await jam()).project.tracks[1].variations[(await jam()).slots[1]].steps[at].notes[0].c, .5); await page.click('#sheet-close');
   await steps.nth(at).click(); assert.deepEqual([await written(1, at), await written(1, at + 1)], [[], []], 'a tap takes it away whole');
   await track(page, 3).click(); await page.locator('[data-note="50"]').click(); at = await blank(); await steps.nth(at).click(); assert.deepEqual(await written(3, at), [50, 53, 57], 'a whole chord'); assert.equal(await steps.nth(at).locator('b').textContent(), 'Dm');
   await track(page, 0).click(); await page.locator('.pad').nth(7).click(); assert.ok(await page.getByText('Metal', { exact: true }).first().isVisible()); const a = await steps.nth(0).boundingBox(), z = await steps.nth(7).boundingBox();
@@ -394,11 +394,32 @@ async function theChords(width, height, colorScheme = 'light') {
   assert.equal((await written(3, 15)).filter(n => n % 12 === 0).length, 3); assert.deepEqual(errors, []); await context.close(); console.log(`ok chords ${size}`);
 }
 
+// Long variations and long notes: bars are picked from a sheet, a note makes room for itself, movement is drawn a few bars at a time
+async function theLong(width, height, colorScheme = 'light') {
+  const size = `${width}x${height}${colorScheme === 'dark' ? '-dark' : ''}`, context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, colorScheme }), page = await context.newPage(), errors = [];
+  page.on('pageerror', e => { errors.push(e.message); console.log('page error:', e.stack); }); await page.goto(url); await page.click('#power'); await page.waitForSelector('#start', { state: 'hidden' });
+  await page.locator('.picker section', { hasText: 'Glöd' }).getByText('Empty', { exact: true }).click(); await waitLive(page, s => s.project.tracks.length === 1, 'Glöd');
+  const steps = page.locator('.step'), bar = page.locator('.surface .bar'), now = async (i = 0) => (await live(page)).project.tracks[i].variations[0], choose = (group, name) => page.getByRole('radiogroup', { name: group }).getByRole('radio', { name, exact: true }).click(), tied = p => p.steps.filter(s => s.tie).length;
+  await page.locator('.surface [data-note="45"]').click(); await steps.nth(12).click(); await page.click('#playing'); await waitLive(page, s => s.step > 3, 'plays'); const { step } = await live(page);
+  // Over the end of one bar, then so long that the variation grows
+  await press(page, steps.nth(12), 600); await page.mouse.up(); await fits(page, `${size}-long-step`); await choose('Steps long', '8'); let p = await now(); assert.equal(p.bars, 1); assert.ok(p.steps[3].tie && !p.steps[4].tie, 'over the end');
+  await choose('Bars long', '2'); p = await now(); assert.equal(p.bars, 2); assert.equal(tied(p), 31); await page.click('#sheet-close'); await bar.click(); assert.equal(await bar.textContent(), 'Bar 2/2'); await fits(page, `${size}-long-tied`);
+  await page.getByText('Edit', { exact: true }).click(); await choose('Length in bars', '16'); await fits(page, `${size}-long-edit`); await page.click('#sheet-close'); assert.equal((await now()).steps.length, 256);
+  await bar.click(); await fits(page, `${size}-long-bars`); await page.getByRole('button', { name: 'Bar 16', exact: true }).click(); assert.equal(await bar.textContent(), 'Bar 16/16 ▾'); assert.ok(await page.locator('#sheet').isHidden()); await fits(page, `${size}-long-last`);
+  await steps.nth(15).click(); assert.equal((await now()).steps[255].notes.length, 0, 'the last bar can be written');
+  // Movement in the last bars
+  await page.evaluate(async () => { const box = await import('./js/box.js'), P = await import('./js/patterns.js'); box.editPattern(0, 'Test', p => P.setMotion(p, 'cut', 0, .1)); }); await page.locator('.moved button').first().click(); await choose('Bars', '13–16'); await fits(page, `${size}-long-lane`);
+  const lane = await page.locator('.lane').boundingBox(); await page.mouse.move(lane.x + lane.width - 7, lane.y + 12); await page.mouse.down(); await page.mouse.up(); assert.ok((await now()).motion.cut[255] > .8); await page.click('#sheet-close');
+  const after = await live(page); assert.ok(after.playing); assert.ok(after.step > step + 8, 'it never started over');
+  assert.deepEqual(errors, []); await context.close(); console.log(`ok long ${size}`);
+}
+
 try {
   // Each part has its own page and storage, so they can run side by side; the last one changes what the server sends
   await Promise.all([[412, 760], [412, 891], [891, 350]].filter(([w, height]) => !only || only === `${w}x${height}`).map(([w, height]) => atSize(w, height, process.argv[3])));
   if (!only || only === 'waves') await Promise.all([[360, 780], [412, 760], [412, 891], [891, 350]].map(([w, h]) => theWaves(w, h, process.argv[3])));
   if (!only || only === 'chords') await Promise.all([[412, 760], [412, 891], [891, 350]].map(([w, h]) => theChords(w, h, process.argv[3])));
+  if (!only || only === 'long') await Promise.all([[360, 780], [412, 760], [412, 891], [891, 350]].map(([w, h]) => theLong(w, h, process.argv[3])));
   if (!only || only === 'gear') await Promise.all([[360, 780], [412, 760], [412, 891], [891, 350]].map(([w, h]) => theGear(w, h, process.argv[3])));
   if (!only || only === 'app') await theApp();
   assert.deepEqual(problems, [], 'everything fits');

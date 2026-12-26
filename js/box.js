@@ -329,7 +329,7 @@ export const stepAt = (i, at) => track(i)?.variations[at.slot]?.steps[at.step];
 export const hitsAt = (i, at) => (stepAt(i, at)?.notes || []).filter(x => at.sound === null || x.n % TRACKS[track(i).type].rows === at.sound);
 export const locksOf = (i, at) => Object.keys(stepAt(i, at)?.k || {}).filter(mine(i, at));
 export const stepValue = (i, at, name) => P.lockAt(track(i).variations[at.slot], at.step, name) ?? base(i, name);
-export function setLock(i, at, name, value) { editPattern(i, `Step ${at.step + 1} ${controlOf(track(i).type, name).label.toLowerCase()}`, p => P.setLock(p, at.step, name, value), `lock ${i} ${at.slot} ${at.step} ${name}`, at.slot); }
+export function setLock(i, at, name, value) { editPattern(i, `${P.stepName(at.step)} ${controlOf(track(i).type, name).label.toLowerCase()}`, p => P.setLock(p, at.step, name, value), `lock ${i} ${at.slot} ${at.step} ${name}`, at.slot); }
 /* Gives one knob of a step back to the track, or all of them */
 export function clearLocks(i, at, name = null) { if (name === null ? locksOf(i, at).length : name in (stepAt(i, at)?.k || {})) editPattern(i, name ? 'Reset knob' : 'Reset step', p => P.clearLocks(p, at.step, name ? n => n === name : mine(i, at)), null, at.slot); }
 /* Taking a drum or pad out of a step takes its knobs along */

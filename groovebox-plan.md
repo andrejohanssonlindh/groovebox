@@ -413,6 +413,10 @@ Song timeline, cloud sync, sharing between users, plugin formats, more than five
 | 2026-12-26 | By hand the first note sounds at once and the next ones fall in with the beat. The arp starts over when the lowest note changes or after a pause of more than a step, so the same chord in step after step is gone through. Speeds in steps swing, those in thirds stay even, and each bar begins afresh |
 | 2026-12-26 | On a sampler the arp is for one pad, the one on the keys when it was chosen, so that a beat on the others stays as it is. Drums have none |
 | 2026-12-26 | With one row, the keys are exactly as long as with two. The place that is left goes to the knobs |
+| 2026-12-26 | A variation is 1, 2, 3, 4, 6, 8, 12 or 16 bars long. A longer one starts out repeating what was there. Up to 4 bars a tap on "Bar" leads to the next one; with more, it opens all bars drawn small, to pick one |
+| 2026-12-26 | A note lasts up to 16 bars. On the synths it goes on over the end of the variation into its start, up to a full lap, and notes in the way are replaced. The first time round, that part at the start is struck once |
+| 2026-12-26 | Choosing a note length that is longer than the variation makes the variation longer. What was there repeats, except the note itself |
+| 2026-12-26 | Beyond the first bar a step is called by its bar, as in "Bar 3, step 5" |
 
 ---
 
