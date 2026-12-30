@@ -68,6 +68,29 @@ export const moveHit = (p, from, to, mine, knob, limit = 8) => edit(p, q => {
   b.notes = [...b.notes.filter(x => !mine(x.n)), ...notes].slice(-limit); b.tie = 0;
   const k = { ...Object.fromEntries(Object.entries(b.k || {}).filter(([name]) => !knob(name))), ...own }; if (Object.keys(k).length) b.k = k; else delete b.k;
 });
+/* Many steps at once. On a synth a long note counts as one, chosen by any step it sounds in: `held` says so. */
+const heads = (p, steps, held) => [...new Set([...steps].filter(k => k < p.steps.length).map(k => held && p.steps[k].notes.length ? headOf(p, k) : k))].sort((a, b) => a - b);
+export const withNotes = (p, steps, held = false) => p ? heads(p, steps, held).filter(k => p.steps[k].notes.length) : [];
+export const wholeSteps = (p, steps, held = false) => new Set(!p ? steps : !held ? [...steps].filter(k => k < p.steps.length) : heads(p, steps, held).flatMap(k => p.steps[k].notes.length ? [k, ...tail(p, k)] : [k]));
+/* Holds each of these notes this long, or until the next one of them begins */
+export const setSpans = (p, steps, length) => { const at = withNotes(p, steps, true), len = p.steps.length; return at.reduce((q, k, j) => setSpan(q, k, Math.min(length, (at[(j + 1) % at.length] - k + len) % len || len)), p); };
+/* A copy of these steps, each with its distance from the first one. Empty ones count, so that they empty the place they are put in.
+   part(step) picks what is taken out of a step, for one drum or pad. */
+export const takeSteps = (p, steps, held = false, part = null) => { const at = heads(p, steps, held); return at.map(k => ({ d: k - at[0], run: (held ? [k, ...tail(p, k)] : [k]).map(j => copyStep(part ? part(p.steps[j]) : p.steps[j])) })); };
+/* Puts them in from step `to` on. What is there is replaced, and what would come after the last step is left out.
+   With `mine` and `knob`, as in moveHit, only that drum or pad is replaced. */
+export const putSteps = (p, taken, to, limit = 8, mine = null, knob = null) => edit(p, q => {
+  const len = q.steps.length;
+  for (const { d, run } of taken) {
+    const k = to + d; if (k >= len) break; const long = Math.min(run.length, len);
+    if (mine) {
+      const s = q.steps[k], own = { ...Object.fromEntries(Object.entries(s.k || {}).filter(([name]) => !knob(name))), ...run[0].k };
+      s.notes = [...s.notes.filter(x => !mine(x.n)), ...copyStep(run[0]).notes].slice(-limit); s.tie = 0; if (Object.keys(own).length) s.k = own; else delete s.k; continue;
+    }
+    if (long < len) for (const i of tail(q, (k + long - 1) % len)) q.steps[i] = emptyStep(); // the rest of a note that was cut
+    for (let j = 0; j < long; j++) { const s = copyStep(run[j]); q.steps[(k + j) % len] = { ...s, notes: s.notes.slice(-limit), tie: j ? 1 : 0 }; }
+  }
+});
 /* Makes the variation long enough for a note of this length in this step. What was there repeats, but the note itself would
    be cut off by its own copies, so those go: drop(pattern, step) takes one out. */
 export function makeRoom(p, step, length, drop) {

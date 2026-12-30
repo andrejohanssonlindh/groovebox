@@ -34,6 +34,22 @@ test('a drum moves alone, with its own knobs, and takes the place of the same dr
   assert.deepEqual(q.steps[0].k, { 'closed.level': .4 }); assert.deepEqual(q.steps[5].k, { 'snare.level': .1, 'kick.level': .3 }); assert.deepEqual(go(30).steps[30].k, { 'kick.level': .3 });
 });
 
+test('many steps: a long note counts as one, chosen by any step it sounds in', () => {
+  const p = P.setSpan(P.addNote(P.addNote(P.blank(), 14, 50), 5, 60), 14, 4); assert.deepEqual(P.withNotes(p, [0, 5, 7], true), [5, 14]); assert.deepEqual([...P.wholeSteps(p, [1, 7, 99], true)].sort((a, b) => a - b), [0, 1, 7, 14, 15]); assert.deepEqual(P.withNotes(null, [1]), []);
+  const four = [0, 1, 4, 8].reduce((q, k) => P.addNote(q, k, 40 + k), P.blank()), q = P.setSpans(four, [0, 4, 8], 3); assert.deepEqual(notes(q).slice(0, 12), ['40', '40~', '40~', '', '44', '44~', '44~', '', '48', '48~', '48~', '']);
+  assert.deepEqual(notes(P.setSpans(four, [0, 1, 4, 8], 8)), ['40', '41', '41~', '41~', '44', '44~', '44~', '44~', '48', ...Array(7).fill('48~')], 'up to the next one'); assert.equal(P.spanAt(P.setSpans(P.addNote(P.blank(), 3, 40), [3], 12), 3), 12);
+});
+test('copied steps keep all that was set, empty ones empty their place, and the end is the end', () => {
+  let p = P.setLock(P.setHit(P.setSpan(P.addNote(P.blank(2), 2, 50), 2, 3), 2, null, { c: .5, r: 2 }), 2, 'cut', .3); p = P.setSpan(P.addNote(p, 16, 60), 16, 12); const before = JSON.stringify(p), t = P.takeSteps(p, [3, 5, 6], true); assert.deepEqual(t.map(x => [x.d, x.run.length]), [[0, 3], [3, 1], [4, 1]]);
+  const q = P.putSteps(p, t, 20); assert.equal(JSON.stringify(p), before); assert.deepEqual(q.steps.slice(20, 23), p.steps.slice(2, 5)); assert.equal(P.spanAt(q, 16), 4, 'the long one ends there'); assert.deepEqual(notes(q).slice(23), Array(9).fill('')); assert.deepEqual(q.steps.slice(0, 16), p.steps.slice(0, 16));
+  assert.deepEqual(notes(P.putSteps(P.blank(), t, 14)).filter(Boolean), ['50~', '50', '50~']); assert.deepEqual(P.putSteps(null, t, 0).steps.slice(0, 3), p.steps.slice(2, 5)); q.steps[20].notes[0].c = 1; assert.equal(t[0].run[0].notes[0].c, .5);
+});
+test('one drum is pasted among the others', () => {
+  let p = [[0, 0], [0, 3], [8, 1], [9, 0]].reduce((q, [s, n]) => P.addNote(q, s, n), P.blank()); p = P.setLock(P.setLock(p, 8, 'snare.level', .1), 9, 'kick.tune', .9);
+  const kick = n => n === 0, t = P.takeSteps(p, [0, 1], false, s => ({ tie: 0, notes: s.notes.filter(x => kick(x.n)) })), q = P.putSteps(p, t, 8, 8, kick, k => k.startsWith('kick.'));
+  assert.deepEqual(notes(q).slice(8, 10), ['1+0', '']); assert.deepEqual(q.steps[8].k, { 'snare.level': .1 }); assert.equal(q.steps[9].k, undefined);
+});
+
 test('undo and redo walk through every change', () => {
   const s = new Store(), all = () => JSON.stringify({ ...s.project, at: 0 }), states = [all()];
   const fn = [P.shift, (p) => P.addNote(p, 1, 60), () => null, p => P.addNote(p, 2, 61)];

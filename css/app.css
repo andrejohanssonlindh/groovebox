@@ -210,7 +210,8 @@ output,dd,#tempo b{font-variant-numeric:tabular-nums}
 .step.accent::before{content:"";position:absolute;inset:0 0 auto;height:6px;background:var(--iron)}
 .step.tied{border-radius:0 6px 6px 0;margin-left:-4px;opacity:.8}
 .step.own::after{content:"";position:absolute;right:4px;bottom:4px;width:9px;height:9px;border-radius:50%;border:2px solid currentColor}
-.step.chosen{outline:3px solid var(--iron);outline-offset:-3px}
+.step.chosen::before{content:"";position:absolute;inset:0;border-radius:6px;background:none;height:auto;border:3px solid var(--iron);box-shadow:inset 0 0 0 2.5px var(--glaze)}
+.step.chosen.accent::before{border-top-width:7px}
 .step.now{box-shadow:inset 0 0 0 2px var(--soft)}
 .step.now.full{background:var(--ember);color:var(--on-ember);box-shadow:none}
 .step.left{outline:2px dashed var(--soft);outline-offset:-3px}
@@ -223,7 +224,13 @@ output,dd,#tempo b{font-variant-numeric:tabular-nums}
 .step b{font-size:15px}
 .step em{font-style:normal;font-size:13px}
 .step em:empty,.step b:empty{display:none}
+/* Choosing many steps: what can be done to them is where the knobs were */
+.quickpicks{display:flex;gap:5px}
+.quickpicks button{flex:1 1 auto;padding:0 4px;font-size:15px;background:none;box-shadow:inset 0 0 0 1.5px var(--line)}
+.many-steps .toolgrid button{min-height:46px}
 .choice{display:grid;grid-template-columns:76px minmax(0,1fr);align-items:center}
+.many-steps .choice{grid-template-columns:58px minmax(0,1fr)}
+.many-steps .choice>span{font-size:14px}
 .length{display:grid;gap:4px}
 .tools .holder{height:130px}
 .tools .holder.two{height:210px}

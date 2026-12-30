@@ -439,6 +439,10 @@ Song timeline, cloud sync, sharing between users, plugin formats, more than five
 | 2026-12-30 | Notes, step by step: Edit has "Show its notes", a chart of what a variation really plays, to be read and keyed into other gear by hand. Chords and the arp are written out as single notes, worked out by the same sequencer and arp that play them. A test compares it with the engine |
 | 2026-12-30 | An arp that does not fit the variation is shown until it comes round, 16 bars at most, and the chart says after how many boxes the line repeats. Notes between the steps get finer boxes, as many as the Syntakt has at 2X or 3/2X; where those do not fit either, a box says how late its note is. A random arp is shown as one way it can go |
 | 2026-12-30 | The chart names octaves as the Syntakt does, where the middle C is C5, unless Härd's own names are chosen there. The rest of Härd and the K.O. II call it C4 |
+| 2026-12-30 | Many steps at once: "Choose steps" under Edit, or "Choose more steps" in the menu of a step. While choosing, a tap or a finger that slides marks steps instead of writing them, and what can be done to them is where the knobs were, so the steps and pads stay in reach. Done or Android's back leaves it |
+| 2026-12-30 | The chosen steps get the same chance, repeats, length, accent, ghost or knobs, or are removed, and one undo takes it back. Notes, Bar, Every 2 and Every 4 choose at once; the last two count from the first chosen step |
+| 2026-12-30 | Copy takes the chosen steps with all that was set for them, empty ones too, and then each tap on a step puts them in from there: in another bar, another variation, or a track that takes the same notes. What is there is replaced, and what goes past the end is left out |
+| 2026-12-30 | On drums and pads choosing is about the one hit last, or about all of them with "All drums". One drum can be pasted onto another. On a synth a long note counts as one, and a new length ends where the next chosen note begins |
 
 ---
 
