@@ -433,6 +433,9 @@ Song timeline, cloud sync, sharing between users, plugin formats, more than five
 | 2026-12-30 | A cut of 1 beat to 4 bars on a pad follows the tempo. Without a free pad, a sampler is added |
 | 2026-12-30 | Into the K.O. II a cut is played over the USB cable, which that box records by itself from OS 2.5 on: 20 s in stereo, 40 s in mono. Its own sample tool does not run on phones |
 | 2026-12-30 | A Syntakt has samples from OS 1.40 on: 64 of them, 5 s each, mono, 48 kHz. It cannot record, and only Elektron's Transfer on Windows or Mac puts them there, so from a phone Härd can only save a file that fits |
+| 2026-12-30 | A page that only plays other gear, asked for by André for the Syntakt: keys, one-finger chords and an arp, under "Play other gear" in the menu. The phone stays silent, and nothing on it is part of the jam; its settings belong to the phone. It takes no track |
+| 2026-12-30 | What Hold keeps sounding there goes on while other pages are open. Stop silences it. Keys and pads on other gear go through its chords and arp while the page is open |
+| 2026-12-30 | A Syntakt track plays one note at a time, so the notes of a chord can go to a channel each, up to four. The guide for connecting a Syntakt is in the app, so it is there offline |
 
 ---
 
