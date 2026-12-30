@@ -13,6 +13,7 @@ import { Limiter } from './limiter.js';
 import { MidiOut, Route } from './midi-out.js';
 import { CHUNK, Sequencer } from './sequencer.js';
 import { Recorder } from './recorder.js';
+import { Side } from './side.js';
 import { StressRig } from './stress-rig.js';
 import { Bus } from './effects/bus.js';
 import { Ducker } from './effects/duck.js';
@@ -106,7 +107,7 @@ export class Engine {
       click: first => { this.clickLevel = .25; this.clickPhase = 0; this.clickHz = first ? 1900 : 1300; },
       recorded: (kind, track, slot, note, step, length, accent) => { Object.assign(this.event, { kind, track, slot, note, step, length, accent }); this.onevent(this.event); }
     });
-    this.seq.tracks.forEach((t, k) => { t.overlap = types[k] === 'sampler'; });
+    this.seq.tracks.forEach((t, k) => { t.overlap = types[k] === 'sampler'; }); this.side = new Side(this);
   }
 
   get dip() { return this.ducker.dip; }
@@ -142,6 +143,8 @@ export class Engine {
       case 'try': for (const n of m.notes) { this.lock(i, m.step, n); this.press(i, n, m.accent || 0, HAND); } break; // one step, heard while the music stands still
       case 'lfos': this.setLfos(m.track === undefined ? this.box : track, m.list); break;
       case 'touch': if (Number.isFinite(m.value)) { track.touched.set(m.name, m.value); this.refresh(track, m.name); } break; // heard now, without changing the patch
+      case 'side': this.side.set(m); break;
+      case 'sidenote': if (m.accent === null) this.side.letGo(m.note); else this.side.press(m.note, m.accent); break;
       case 'arp': track.arp?.set(this, i, m); break;
       case 'bend': track.instrument.set('bend', m.value); break;
       case 'grab': if (m.on) track.grabbed.add(m.name); else track.grabbed.delete(m.name); track.touched.delete(m.name); this.refresh(track, m.name); break;
@@ -271,7 +274,7 @@ export class Engine {
     else if (name === 'drop') this.dropping = off ? 0 : 1;
   }
 
-  allNotesOff() { this.tryout.stop(); for (const t of this.tracks) { t.instrument.allNotesOff(); t.arp?.clear(); this.midi.allOff(t.route, this.moment()); } }
+  allNotesOff() { this.tryout.stop(); for (const t of this.tracks) { t.instrument.allNotesOff(); t.arp?.clear(); this.midi.allOff(t.route, this.moment()); } this.side.silence(); }
 
   setPatch(track, name, value) {
     if (!Number.isFinite(value)) return;
@@ -322,7 +325,7 @@ export class Engine {
     const { mixL, mixR, plainL, plainR, echoL, echoR, roomL, roomR, cutL, cutR } = this;
     for (let from = 0, c = 0; from < n; from += CHUNK, c++) {
       this.offset = from; this.seq.advance(CHUNK); this.midi.run(this.seq, this.moment(), CHUNK / this.sr); this.position = this.seq.playing ? this.now() : this.position + CHUNK * this.seq.bpm / (15 * this.sr);
-      for (let i = 0; i < this.tracks.length; i++) this.tracks[i].arp?.run(this, i, CHUNK * this.seq.bpm / (15 * this.sr));
+      for (let i = 0; i < this.tracks.length; i++) this.tracks[i].arp?.run(this, i, CHUNK * this.seq.bpm / (15 * this.sr)); this.side.run(CHUNK * this.seq.bpm / (15 * this.sr));
       mixL.fill(0); mixR.fill(0); plainL.fill(0); plainR.fill(0); echoL.fill(0); echoR.fill(0); roomL.fill(0); roomR.fill(0); cutL.fill(0); cutR.fill(0);
       if (this.seq.step !== this.beat) { this.beat = this.seq.step; if (this.seq.playing) { this.ducker.beat(this.beat); for (const t of this.tracks) t.own.duck?.beat(this.beat); } }
       this.ducker.run();

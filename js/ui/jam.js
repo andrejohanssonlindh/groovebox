@@ -11,7 +11,7 @@ export function makeJam(openSheet, go) {
   const { tracks } = box.project();
   if (!tracks.length) return { el: h('div', { class: 'view first' }, h('h2', {}, 'What do you want to start with?'), makePicker(go), h('button', { type: 'button', class: 'quiet', onclick: () => box.newJam(true) }, 'Or open the example jam')), show() {}, update() {} };
   const rows = tracks.map((t, i) => {
-    const sound = h('small'), name = h('button', { type: 'button', class: 'name', 'aria-label': `Open ${box.titleOf(i)}. Hold to swap, copy or remove it` }, h('b', {}, box.titleOf(i)), sound), mute = h('button', { type: 'button', class: 'mute' }), variations = makeVariations(i, () => openSheet(editSheet(i)));
+    const sound = h('small'), name = h('button', { type: 'button', class: 'name', 'aria-label': `Open ${box.titleOf(i)}. Hold to swap, copy or remove it` }, h('b', {}, box.titleOf(i)), sound), mute = h('button', { type: 'button', class: 'mute' }), variations = makeVariations(i, () => openSheet(editSheet(i, openSheet)));
     tapOrHold(name, { tap: () => go(i), hold: () => openSheet(trackSheet(i, openSheet, go)), ms: 380 });
     tapOrHold(mute, { tap: () => box.toggleMute(i), hold: () => { box.toggleSolo(i); box.say(box.titleOf(i), box.track(i).solo ? 'Solo' : 'Solo off'); }, ms: 380 });
     return { el: h('section', { class: `block hue${t.colour}`, 'aria-label': box.titleOf(i) }, name, mute, variations.el), sound, mute, variations };

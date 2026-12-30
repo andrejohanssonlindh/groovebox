@@ -353,6 +353,17 @@ background:radial-gradient(circle,var(--tile) 0 55%,transparent 56%),conic-gradi
 .toolgrid.bars .now{box-shadow:inset 0 -5px 0 var(--ember)}
 .toolgrid.two{grid-template-columns:repeat(2,1fr)}
 .toolgrid button{min-height:52px;padding:0 6px}
+.notechart{display:grid;gap:6px}
+.notechart h3{margin-top:6px}
+.boxes{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px}
+.boxes>div{min-height:50px;padding:2px 1px 5px;display:flex;flex-direction:column;align-items:center;border-radius:6px;background:color-mix(in srgb,var(--glaze) 55%,var(--tile));line-height:1.15;text-align:center;overflow:hidden}
+.boxes>.beat:not(.full,.held){background:var(--glaze)}
+.boxes>.full{background:var(--hue);color:#fff}
+.boxes>.held{background:color-mix(in srgb,var(--hue) 38%,var(--glaze))}
+.boxes>.now{box-shadow:inset 0 0 0 3px var(--ember)}
+.boxes small{font-size:12px;align-self:flex-start;padding-left:4px}
+.boxes b{font-size:16px}
+.boxes em{font-style:normal;font-size:12px}
 .temporow{display:flex;gap:8px;align-items:center}
 .temporow .slider{flex:1;height:56px;font-size:20px}
 .temporow>button{min-width:64px;min-height:56px;font-size:20px}
@@ -368,6 +379,18 @@ background:radial-gradient(circle,var(--tile) 0 55%,transparent 56%),conic-gradi
 .lamps i{display:inline-block;width:10px;height:10px;margin-right:3px;border-radius:3px;background:var(--lit)}
 .lamps:not(:empty){margin-right:7px}
 .dots3{flex:none;width:52px;padding:0;font-size:22px}
+/* The page that only plays other gear */
+.side .head h2{line-height:1.1;align-self:center}
+.side{--hue:var(--cobalt)}
+.side .knoblist{gap:14px}
+.side .knoblist h3{font-size:15px}
+.side .knoblist>*{flex:none}
+.side .slider{height:48px}
+.side .where{grid-template-columns:repeat(2,minmax(0,1fr));padding:0;border:0}
+.side .choices{display:flex}
+.side .choices button{flex:1 1 auto;min-width:0;min-height:46px;font-size:15px}
+.out{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.guide{padding-left:1.3em;display:grid;gap:6px;font-size:15px;line-height:1.3}
 /* Tracks that are sent to other gear */
 .sends{display:grid;gap:6px}
 .send{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1fr);gap:6px;align-items:center;padding:6px 0 6px 10px;border-left:4px solid var(--lit)}
@@ -458,6 +481,8 @@ dd{margin:0;font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
   .tools .holder{height:96px}
   .toolgrid.bars{grid-template-columns:repeat(8,minmax(0,1fr))}
   .tools .holder.two{height:120px}
+  .boxes.wide{grid-template-columns:repeat(16,minmax(0,1fr))}
+  .boxes>div{min-height:44px}
   #start{gap:10px}
   #start img{display:none}
   .sheet{gap:10px;padding-block:14px}

@@ -17,6 +17,7 @@ import { addSheet } from './ui/add.js';
 import { makeJam } from './ui/jam.js';
 import { jamsSheet } from './ui/jams.js';
 import { keyName, keySheet } from './ui/key.js';
+import { makeSide } from './ui/side.js';
 import { midiSheet } from './ui/midi-sheet.js';
 import { makeSlider } from './ui/slider.js';
 import { makeMix } from './ui/mix.js';
@@ -65,7 +66,7 @@ box.onReadout((label, value) => { $('say-label').textContent = label; $('say-val
 // Pages. Jam and Mix are the whole box; every other page is one track, in that track's colour.
 let place = 'jam', shownId = null, current = null, made = {}, chips = [];
 const wholes = { jam: $('jam'), mix: $('mix') }, places = $('places');
-const makers = { jam: () => makeJam(openSheet, go), mix: () => makeMix(openSheet) };
+const makers = { jam: () => makeJam(openSheet, go), mix: () => makeMix(openSheet), side: () => makeSide(openSheet) };
 function go(where) {
   if (where === 'add') return openSheet(addSheet(go));
   if (sheet) closeSheet(); place = where; if (sayUntil) sayUntil = 1; showPage(); // the readout steps aside, so that the way back is in sight
@@ -95,7 +96,7 @@ addEventListener('resize', () => current?.show());
 
 // Sheets slide over the lower part and never stop anything
 let sheet = null;
-function openSheet(s) { closePicker(); sheet?.close?.(); sheet = s; $('sheet-body').replaceChildren(s.el); $('sheet').hidden = false; $('shade').hidden = false; $('sheet-close').focus({ preventScroll: true }); }
+function openSheet(s) { closePicker(); sheet?.close?.(); sheet = s; $('sheet-body').replaceChildren(s.el); $('sheet').hidden = false; $('shade').hidden = false; $('sheet').scrollTop = $('sheet-body').scrollTop = 0; $('sheet-close').focus({ preventScroll: true }); }
 function closeSheet() { closePicker(); sheet?.close?.(); sheet = null; $('sheet').hidden = $('shade').hidden = true; }
 $('shade').onclick = $('sheet-close').onclick = closeSheet;
 document.addEventListener('close-sheet', closeSheet);
@@ -123,7 +124,7 @@ function menuSheet() {
     swing, h('div', { class: 'toolgrid two' }, click, key), h('h3', {}, 'Variations and scenes take over on'), when,
     h('h2', {}, 'Save what you just played'), h('div', { class: 'toolgrid' }, [1, 2, 4, 8, 16].map(n => b(n > 1 ? `Last ${n} bars` : 'Last bar', () => capture(n))), b('Last 4 minutes', () => capture())),
     h('h2', {}, 'Make a sound of your own'), h('button', { type: 'button', onclick: () => openSheet(designer(openSheet)) }, 'Wave designer'),
-    h('h2', {}, 'Other gear'), gear,
+    h('h2', {}, 'Other gear'), h('div', { class: 'toolgrid two' }, gear, b('Play other gear', () => go('side'))),
     h('h2', {}, 'This phone'), h('div', { class: 'toolgrid two' }, b('Stress test', close(() => { box.play(false); $('box').hidden = true; openStress(version); })), installer ? b('Install', install) : null),
     h('h2', {}, 'Look'), looks, line);
   const show = () => { bpm.querySelector('span').textContent = live.tempo ? `${live.tempo.toFixed(1)} bpm, from your gear` : `${p().bpm} bpm`; bpm.show(); swing.show(); when.show(p().when); pressed(click, p().click); key.textContent = `Key: ${keyName()}`; looks.show(look()); jam.textContent = `Open now: ${p().name}`; gear.textContent = `MIDI: ${midi.state !== 'on' ? 'off' : midi.inputs.length || midi.outputs.length ? 'connected' : 'on, nothing connected'}`; line.textContent = `${offlineText}. Version ${version}.`; };
@@ -142,6 +143,7 @@ box.watch(what => {
   if (what === 'levels') { chips.forEach((b, i) => { b.lamp.style.opacity = Math.min(1, live.peaks[i] * 2.2); }); current?.wave?.(); return; }
   if (what === 'recording' || (what === 'step' && live.playing !== wasPlaying)) { wasPlaying = live.playing; showTransport(); }
   if (what === 'step' && live.playing) { playing.style.setProperty('--beat', live.step % 4 === 0 ? 1 : .55); }
+  if (what === 'step') sheet?.mark?.();
   if (what === 'mix') showMutes();
   if (what === 'tracks' || what === 'project') showTracks();
   if (what === 'project' || what === 'patches' || what === 'name') sheet?.show?.();
