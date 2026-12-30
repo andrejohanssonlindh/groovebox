@@ -428,6 +428,9 @@ Song timeline, cloud sync, sharing between users, plugin formats, more than five
 | 2026-12-26 | Dragging a note on the steps moves it, with its length, accent, chance, repeats and own knobs. On drums and pads only the chosen one moves. Nothing changes until the finger lets go, and one undo takes it back. What is in the way is replaced; a long note that it lands in ends there |
 | 2026-12-26 | While a note is dragged, all bars lie beside the steps: above them upright, below them sideways. A finger over a bar opens it; letting go right there keeps the same place in that bar. With more than 8 bars there are two rows of them, and on the way back from the far one to the steps the near one only opens a bar if the finger rests on it |
 | 2026-12-26 | Dragging from an empty step still paints. Dragging no longer wipes a row of notes, since that is now moving; a tap removes one |
+| 2026-12-30 | A page that only plays other gear, asked for by André for the Syntakt: keys, one-finger chords and an arp, under "Play other gear" in the menu. The phone stays silent, and nothing on it is part of the jam; its settings belong to the phone. It takes no track |
+| 2026-12-30 | What Hold keeps sounding there goes on while other pages are open. Stop silences it. Keys and pads on other gear go through its chords and arp while the page is open |
+| 2026-12-30 | A Syntakt track plays one note at a time, so the notes of a chord can go to a channel each, up to four. The guide for connecting a Syntakt is in the app, so it is there offline |
 
 ---
 

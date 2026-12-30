@@ -36,6 +36,10 @@ const sendArp = i => { if (hasChords(track(i).type)) send({ t: 'arp', track: i, 
 let sync = 'own', routeOf = () => null, gear = () => {};
 const sendRoute = i => { const r = routeOf(track(i).midi); send({ t: 'route', track: i, channel: r ? r.channel : 0, way: r?.way || 'standard', here: r ? r.here !== false : true, port: r?.port || 0 }); };
 export function setGear(leads, route) { if (sync === 'follow' && leads !== sync) keepTempo(); sync = leads; routeOf = route; sendClock(); store.project.tracks.forEach((_, i) => sendRoute(i)); }
+/* Keys that play other gear only, as side.js has them. An accent of null lets go. */
+let sideNow = null;
+export const setSide = v => { sideNow = v; send({ t: 'side', ...v }); };
+export const sideNote = (note, accent) => send({ t: 'sidenote', note, accent });
 export const onGear = fn => { gear = fn; };
 export const tick = at => send({ t: 'tick', at });
 export const other = (does, step = null) => send({ t: 'other', does, step });
@@ -86,7 +90,7 @@ function sendTracks() {
 }
 function sendProject() {
   const had = known; sendTracks(); store.project.tracks.forEach((t, i) => { if (had.includes(t.id)) sendTrack(t, i); });
-  sendMutes(); sendEffects(); sendLfos(null); sendClock(); send({ t: 'plain', on: live.plain });
+  sendMutes(); sendEffects(); sendLfos(null); sendClock(); send({ t: 'plain', on: live.plain }); if (sideNow) setSide(sideNow);
 }
 
 export function initBox(theStore) {

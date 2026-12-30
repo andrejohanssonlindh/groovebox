@@ -224,6 +224,36 @@ async function theJams(width, height, colorScheme = 'light') {
   assert.deepEqual(errors, []); await other.context().close(); await page.context().close(); console.log(`ok ${size}`);
 }
 
+/* The page that only plays other gear, with a pretend Syntakt and a pretend K.O. II */
+async function theSide(width, height, colorScheme = 'light') {
+  const size = `${width}x${height}-side`, context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, colorScheme }), page = await context.newPage(), errors = [];
+  page.setDefaultTimeout(8000); page.on('pageerror', e => { errors.push(e.message); console.log('page error:', e.stack); }); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.addInitScript(() => {
+    const device = name => { const input = { name, state: 'connected', onmidimessage: null }, sent = []; return { input, sent, output: { name, state: 'connected', send: (b, at) => sent.push({ b: [...b], at: at ?? performance.now() }) }, play: (...b) => input.onmidimessage?.({ data: Uint8Array.from(b), timeStamp: performance.now() }) }; };
+    window.gear = [device('Elektron Syntakt'), device('EP-133')]; const access = { inputs: new Map(), outputs: new Map(), onstatechange: null };
+    window.plug = n => { access.inputs.set(n, gear[n].input); access.outputs.set(n, gear[n].output); access.onstatechange?.(); }; navigator.requestMIDIAccess = async () => access; navigator.permissions.query = async () => ({ state: 'granted' });
+  });
+  const play = (n, ...b) => page.evaluate(([n, b]) => gear[n].play(...b), [n, b]), sent = async (n = 0) => (await page.evaluate(n => gear[n].sent.splice(0), n)).filter(m => m.b[0] < 0xF0), ons = list => list.filter(m => (m.b[0] & 0xF0) === 0x90), key = n => page.locator(`[data-note="${n}"]`), list = page.locator('.knoblist');
+  const open = async () => { await page.click('#menu'); await page.locator('#sheet').getByText('Play other gear', { exact: true }).click(); }, radio = (group, name) => page.getByRole('radiogroup', { name: group }).getByRole('radio', { name, exact: true }).click(), wait = ms => page.waitForTimeout(ms), tap = async n => { await press(page, key(n), 90); await page.mouse.up(); };
+  await page.goto(url); await page.click('#power'); await page.waitForSelector('#start', { state: 'hidden' }); await open(); await fits(page, `${size}-off`);
+  await page.getByText('How to connect a Syntakt').click(); await fits(page, `${size}-guide`); await page.locator('#sheet').evaluate(e => { for (const x of [e, ...e.querySelectorAll('*')]) x.scrollTop = 9999; }); await fits(page, `${size}-guide-2`); await page.click('#sheet-close');
+  await page.getByText('Use MIDI', { exact: true }).click(); await page.evaluate(() => { plug(1); plug(0); }); await page.getByText('These keys play Elektron Syntakt').waitFor(); await fits(page, `${size}-on`);
+  // One key, to the Syntakt only
+  await tap(48); await wait(120); assert.deepEqual((await sent()).map(m => m.b), [[0x90, 48, 96], [0x80, 48, 0]]); assert.deepEqual(await sent(1), []); assert.match(await page.locator('.out').textContent(), /Out: C3$/);
+  // A chord, spread over channels 5 to 7
+  await page.getByLabel('Channel').selectOption('5'); await radio('One finger plays', 'Triad'); await radio('Notes of a chord go to', 'A channel each'); await page.getByText('on channels 5 to 8').waitFor(); await sent(); await tap(57); await wait(120); let got = await sent(); assert.deepEqual(ons(got).map(m => m.b.slice(0, 2)), [[0x94, 57], [0x95, 60], [0x96, 64]]); assert.equal(got.length, 6);
+  // The arp with Hold goes on over the pages, evenly, and stops when it is told to
+  await radio('Notes of a chord go to', 'One channel'); await page.locator('.side .toolgrid button', { hasText: /^Up$/ }).click(); await page.getByRole('radiogroup', { name: 'Octaves' }).getByText('1', { exact: true }).click(); await list.evaluate(e => e.scrollTo(0, 200)); await fits(page, `${size}-arp`); await list.evaluate(e => e.scrollTo(0, 9999)); await fits(page, `${size}-arp-2`); for (const name of ['Note length', 'How hard']) assert.ok((await knob(page, name).boundingBox()).height >= 44, name);
+  await page.getByText('Hold', { exact: true }).click(); await tap(57); await wait(900); await fits(page, `${size}-held`); await jamPage(page); await wait(900); got = ons(await sent()); assert.ok(got.length >= 10, `${got.length} notes`); assert.deepEqual(got.slice(0, 6).map(m => m.b[1]), [57, 60, 64, 57, 60, 64]); assert.ok(got.every(m => m.b[0] === 0x94));
+  for (let k = 2; k < got.length; k++) assert.ok(Math.abs(got[k].at - got[k - 1].at - 15000 / 104) < 2.5, `${got[k].at - got[k - 1].at} ms`);
+  await open(); assert.ok(await key(57).evaluate(e => e.classList.contains('down')), 'the held key shows'); await tap(57); await wait(400); await sent(); await wait(400); assert.deepEqual(await sent(), [], 'silent');
+  // Pads on the K.O. II go through the chord and the arp. What the Syntakt sends back on the same channel does not.
+  await page.getByText('Hold', { exact: true }).click(); await play(1, 0x90, 45, 127); await wait(500); await play(1, 0x80, 45, 0); await wait(300); got = await sent(); assert.deepEqual(ons(got).slice(0, 3).map(m => m.b), [[0x94, 45, 127], [0x94, 48, 127], [0x94, 52, 127]]); assert.equal(got.length, 2 * ons(got).length); await play(0, 0x94, 45, 100); await wait(200); assert.deepEqual(await sent(), []);
+  // Nothing of it is in the jam; the settings are there the next time
+  assert.equal((await live(page)).project.tracks.length, 0); await page.reload(); await page.click('#power'); await page.waitForSelector('#start', { state: 'hidden' }); await page.evaluate(() => { plug(0); }); await open(); assert.equal(await page.getByLabel('Channel').inputValue(), '5'); await tap(57); await wait(200); assert.ok(ons(await sent()).length >= 1);
+  assert.deepEqual(errors, []); await context.close(); console.log(`ok ${size}`);
+}
+
 async function theApp() {
   const context = await browser.newContext({ viewport: { width: 412, height: 891 }, hasTouch: true }); let page = await context.newPage();
   const errors = []; page.on('pageerror', e => { errors.push(e.message); console.log('page error:', e.stack); });
@@ -506,6 +536,7 @@ try {
   if (!only || only === 'moves') await Promise.all([[360, 780], [412, 760], [412, 891], [891, 350]].map(([w, h]) => theMoves(w, h, process.argv[3])));
   if (!only || only === 'gear') await Promise.all([[360, 780], [412, 760], [412, 891], [891, 350]].map(([w, h]) => theGear(w, h, process.argv[3])));
   if (!only || only === 'jams') await Promise.all([[360, 780], [412, 760], [412, 891], [891, 350]].map(([w, h]) => theJams(w, h, process.argv[3])));
+  if (!only || only === 'side') await Promise.all([[360, 780], [412, 760], [412, 891], [891, 350]].map(([w, h]) => theSide(w, h, process.argv[3])));
   if (!only || only === 'app') await theApp();
   assert.deepEqual(problems, [], 'everything fits');
 } finally { await browser.close(); server.close(); }
