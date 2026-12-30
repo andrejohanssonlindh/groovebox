@@ -436,6 +436,9 @@ Song timeline, cloud sync, sharing between users, plugin formats, more than five
 | 2026-12-30 | A page that only plays other gear, asked for by André for the Syntakt: keys, one-finger chords and an arp, under "Play other gear" in the menu. The phone stays silent, and nothing on it is part of the jam; its settings belong to the phone. It takes no track |
 | 2026-12-30 | What Hold keeps sounding there goes on while other pages are open. Stop silences it. Keys and pads on other gear go through its chords and arp while the page is open |
 | 2026-12-30 | A Syntakt track plays one note at a time, so the notes of a chord can go to a channel each, up to four. The guide for connecting a Syntakt is in the app, so it is there offline |
+| 2026-12-30 | Notes, step by step: Edit has "Show its notes", a chart of what a variation really plays, to be read and keyed into other gear by hand. Chords and the arp are written out as single notes, worked out by the same sequencer and arp that play them. A test compares it with the engine |
+| 2026-12-30 | An arp that does not fit the variation is shown until it comes round, 16 bars at most, and the chart says after how many boxes the line repeats. Notes between the steps get finer boxes, as many as the Syntakt has at 2X or 3/2X; where those do not fit either, a box says how late its note is. A random arp is shown as one way it can go |
+| 2026-12-30 | The chart names octaves as the Syntakt does, where the middle C is C5, unless Härd's own names are chosen there. The rest of Härd and the K.O. II call it C4 |
 
 ---
 

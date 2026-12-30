@@ -144,6 +144,7 @@ box.watch(what => {
   if (what === 'levels') { chips.forEach((b, i) => { b.lamp.style.opacity = Math.min(1, live.peaks[i] * 2.2); }); current?.wave?.(); return; }
   if (what === 'recording' || (what === 'step' && live.playing !== wasPlaying)) { wasPlaying = live.playing; showTransport(); }
   if (what === 'step' && live.playing) { playing.style.setProperty('--beat', live.step % 4 === 0 ? 1 : .55); }
+  if (what === 'step') sheet?.mark?.();
   if (what === 'mix') showMutes();
   if (what === 'tracks' || what === 'project') showTracks();
   if (what === 'project' || what === 'patches' || what === 'name') sheet?.show?.();

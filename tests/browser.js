@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { extname } from 'node:path';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const only = process.argv[2]; // a size such as 412x760, or "waves", "chords", "long", "moves", "gear", "jams", "cuts" or "app"; everything when left out. After a size: "dark"
+const only = process.argv[2]; // a size such as 412x760, or "waves", "chords", "long", "moves", "chart", "gear", "jams", "cuts" or "app"; everything when left out. After a size: "dark"
 const root = new URL('../', import.meta.url).pathname, shots = process.env.SHOTS;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 let swSuffix = '';
@@ -553,6 +553,24 @@ async function theCuts(width, height, colorScheme = 'light') {
   const end = await jam(); assert.ok(end.playing && end.step > start + 100, 'it never stopped'); assert.deepEqual(errors, []); await context.close(); console.log(`ok ${size}`);
 }
 
+/* The notes that play, box by box: the arp and chords taken apart, drums, and names as on other gear */
+async function theChart(width, height, colorScheme = 'light') {
+  const size = `${width}x${height}${colorScheme === 'dark' ? '-dark' : ''}`, context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, colorScheme }), page = await context.newPage(), errors = [];
+  page.on('pageerror', e => { errors.push(e.message); console.log('page error:', e.stack); }); await page.goto(url); await page.click('#power'); await page.waitForSelector('#start', { state: 'hidden' });
+  await page.locator('.picker section', { hasText: 'Kör' }).getByText('Empty', { exact: true }).click(); await waitLive(page, s => s.project.tracks.length === 1, 'Kör');
+  const change = (steps, arp) => page.evaluate(async ([steps, arp]) => { const box = await import('./js/box.js'), P = await import('./js/patterns.js'); box.editPattern(0, 'Test', () => steps.reduce((p, [at, long, notes]) => P.setSpan(P.setChord(p, at, notes), at, long), P.blank(1))); box.setArp(0, arp); }, [steps, arp]);
+  const open = async () => { await page.getByText('Edit', { exact: true }).click(); await page.getByText('Show its notes, step by step', { exact: true }).click(); }, full = page.locator('.boxes .full'), sheet = page.locator('#sheet-body');
+  await page.click('#playing'); await waitLive(page, s => s.step > 3, 'plays'); const { step } = await live(page);
+  await change([[0, 16, [57, 60, 64]]], { on: true, way: 'up', speed: 4, octaves: 1 }); await open(); assert.equal(await page.locator('.boxes').count(), 3); assert.equal(await full.first().locator('b').textContent(), 'A4'); assert.match(await sheet.textContent(), /Shortcut: boxes 1 to 6 .*/); assert.match(await sheet.textContent(), /chord Am/); await fits(page, `${size}-chart-arp`);
+  await page.getByRole('radio', { name: 'As in Härd' }).click(); assert.equal(await full.first().locator('b').textContent(), 'A3'); await page.getByRole('radio', { name: 'Octaves as on Syntakt' }).click();
+  // It follows what is changed while it is open, and shows where the music is when it can know
+  await change([[0, 4, [57, 60, 64, 67]], [8, 6, [53, 57, 60, 64]]], { on: false }); await page.evaluate(async () => { const box = await import('./js/box.js'); box.setClock({ bpm: box.project().bpm }); }); await page.waitForFunction(() => document.querySelectorAll('.boxes .full').length === 2 && document.querySelector('.boxes .now')); await fits(page, `${size}-chart-chords`); await page.click('#sheet-close');
+  await change([[0, 16, [58, 61, 66, 68]]], { on: true, way: 'chord', speed: 1, octaves: 2 }); await open(); await fits(page, `${size}-chart-thirds`); await page.click('#sheet-close');
+  await page.locator('.chips .more').click(); const drums = page.locator('#sheet .picker section', { hasText: 'Drums' }); await drums.getByRole('button').last().click(); await waitLive(page, s => s.project.tracks.length === 2, 'drums'); if (await page.locator('#sheet').isVisible()) await page.click('#sheet-close');
+  await page.evaluate(async () => { const box = await import('./js/box.js'), P = await import('./js/patterns.js'); box.editPattern(1, 'Test', () => P.setHit([[0, 0], [4, 1], [8, 0], [12, 1], [6, 3], [14, 3]].reduce((p, [s, n]) => P.addNote(p, s, n), P.blank(2)), 6, 3, { c: .75, r: 2, a: 1 })); }); await open(); assert.equal(await page.locator('.notechart').count(), 3); await fits(page, `${size}-chart-drums`); await page.click('#sheet-close');
+  const after = await live(page); assert.ok(after.playing); assert.ok(after.step > step + 8, 'it never started over'); assert.deepEqual(errors, []); await context.close(); console.log(`ok chart ${size}`);
+}
+
 try {
   // Each part has its own page and storage, so they can run side by side; the last one changes what the server sends
   await Promise.all([[412, 760], [412, 891], [891, 350]].filter(([w, height]) => !only || only === `${w}x${height}`).map(([w, height]) => atSize(w, height, process.argv[3])));
@@ -560,6 +578,7 @@ try {
   if (!only || only === 'chords') await Promise.all([[412, 760], [412, 891], [891, 350]].map(([w, h]) => theChords(w, h, process.argv[3])));
   if (!only || only === 'long') await Promise.all([[360, 780], [412, 760], [412, 891], [891, 350]].map(([w, h]) => theLong(w, h, process.argv[3])));
   if (!only || only === 'moves') await Promise.all([[360, 780], [412, 760], [412, 891], [891, 350]].map(([w, h]) => theMoves(w, h, process.argv[3])));
+  if (!only || only === 'chart') await Promise.all([[360, 780], [412, 760], [412, 891], [891, 350]].map(([w, h]) => theChart(w, h, process.argv[3])));
   if (!only || only === 'gear') await Promise.all([[360, 780], [412, 760], [412, 891], [891, 350]].map(([w, h]) => theGear(w, h, process.argv[3])));
   if (!only || only === 'jams') await Promise.all([[360, 780], [412, 760], [412, 891], [891, 350]].map(([w, h]) => theJams(w, h, process.argv[3])));
   if (!only || only === 'cuts') await Promise.all([[360, 780], [412, 760], [412, 891], [891, 350]].map(([w, h]) => theCuts(w, h, process.argv[3])));
