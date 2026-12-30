@@ -32,8 +32,9 @@ function barSheet(i, page, go) {
 }
 
 /* choose() is asked when another drum or pad is struck; it says no while a knob is held, so that the knob stays put.
+   While many.on(), a tap or a finger that slides chooses steps instead of writing; see many.js.
    While chosen.at is set, the knobs are about one step, and a tap on another step moves them there: setKnobs(step). */
-export function makeSurface(i, chosen, openSheet, edit, choose, setKnobs) {
+export function makeSurface(i, chosen, openSheet, edit, choose, setKnobs, many) {
   const { type } = box.track(i), grid = TRACKS[type].rows > 0, sampler = type === 'sampler', variations = makeVariations(i, edit); let page = 0, last = null;
   const pattern = () => box.patternOf(i), bars = () => pattern()?.bars || 1;
   const strike = n => { if (sampler) last = [n]; if (n !== chosen.sound) { const was = chosen.sound; chosen.sound = n; if (choose()) showSteps(); else chosen.sound = was; checkMove(); } return chosen.sound; };
@@ -43,7 +44,7 @@ export function makeSurface(i, chosen, openSheet, edit, choose, setKnobs) {
   const cells = Array.from({ length: 16 }, (_, c) => h('button', { class: `step${c % 4 === 0 ? ' beat' : ''}`, type: 'button', data: { col: c } }, h('b'), h('em'))), drops = h('div', { class: 'drops', 'aria-hidden': 'true', hidden: true }), steps = h('div', { class: 'stepgrid', role: 'group', 'aria-label': 'Steps' }, cells, drops);
   let move = null; // the note under way: where it began and would land, how far into it the finger is, and the variation as it would become
   const seen = () => move ? move.after : pattern();
-  const notesAt = step => { const s = seen()?.steps[step]; return !s ? [] : grid ? s.notes.filter(x => padOf(x.n) === chosen.sound) : s.notes; };
+  const notesAt = step => { const s = seen()?.steps[step]; return !s ? [] : grid && !many.every() ? s.notes.filter(x => padOf(x.n) === chosen.sound) : s.notes; };
   const toWrite = () => grid ? sampler && last?.every(n => padOf(n) === chosen.sound) ? last : [chosen.sound] : last || pattern()?.steps.find(s => s.notes.length)?.notes.map(x => x.n) || notesFor(i, START[type]);
   let finger = null, from = 0, painting = false, held = false, adding = false, stroke = 0, timer = 0, down = null;
   const put = step => {
@@ -54,11 +55,13 @@ export function makeSurface(i, chosen, openSheet, edit, choose, setKnobs) {
   };
   const begin = step => { if (chosen.at) { if (notesAt(step).length) setKnobs(step); else box.say(`${P.stepName(step)} is empty`, 'Tap Done to write'); return; } adding = !notesAt(step).length; stroke = `${Date.now()} ${step}`; put(step); };
   steps.onpointerdown = e => {
-    const c = e.target.closest('.step'); if (!c || finger !== null) return; finger = e.pointerId; steps.setPointerCapture(finger); from = page * 16 + +c.dataset.col; painting = held = false; down = e;
-    timer = setTimeout(() => { if (notesAt(from).length) { held = true; buzz(12); openSheet(stepSheet(i, from, grid ? chosen.sound : null, () => setKnobs(from))); } }, 380);
+    const c = e.target.closest('.step'); if (!c || finger !== null) return; finger = e.pointerId; steps.setPointerCapture(finger); from = page * 16 + +c.dataset.col; painting = held = false; down = e; if (many.on()) { held = true; many.begin(from); return; } // held: should choosing end under the finger, it does nothing more
+    timer = setTimeout(() => { if (notesAt(from).length) { held = true; buzz(12); openSheet(stepSheet(i, from, grid ? chosen.sound : null, () => setKnobs(from), () => many.start([from]))); } }, 380);
   };
   steps.onpointermove = e => {
-    if (e.pointerId !== finger || held || chosen.at) return; const under = document.elementFromPoint(e.clientX, e.clientY), c = under?.closest('.step');
+    if (e.pointerId !== finger) return; const under = document.elementFromPoint(e.clientX, e.clientY), c = under?.closest('.step');
+    if (many.on()) { if (c && steps.contains(c)) many.slide(page * 16 + +c.dataset.col); return; }
+    if (held || chosen.at) return;
     if (!painting && !move && notesAt(from).length) { if (Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < 12) return; clearTimeout(timer); if (c === cells[from % 16]) return; lift(); }
     if (move) {
       const drop = under?.closest('.drop'); if (drop && drops.contains(drop)) overBar(+drop.dataset.bar); else rest(null);
@@ -67,7 +70,7 @@ export function makeSurface(i, chosen, openSheet, edit, choose, setKnobs) {
     if (!c || !steps.contains(c)) return;
     const step = page * 16 + +c.dataset.col; if (!painting) { if (step === from) return; painting = true; clearTimeout(timer); begin(from); } put(step);
   };
-  steps.onpointerup = steps.onpointercancel = e => { if (e.pointerId !== finger) return; finger = null; clearTimeout(timer); if (move) { if (e.type === 'pointerup') { if (move.rest !== null) openBar(move.rest); drop(); } else putBack(); return; } if (!held && !painting && e.timeStamp - down.timeStamp > 380 && notesAt(from).length && !chosen.at) return; /* a hold that wandered off is no tap */ if (!held && !painting && e.type === 'pointerup') { begin(from); buzz(6); } };
+  steps.onpointerup = steps.onpointercancel = e => { if (e.pointerId !== finger) return; finger = null; clearTimeout(timer); if (many.on()) return many.end(e.type === 'pointerup'); if (move) { if (e.type === 'pointerup') { if (move.rest !== null) openBar(move.rest); drop(); } else putBack(); return; } if (!held && !painting && e.timeStamp - down.timeStamp > 380 && notesAt(from).length && !chosen.at) return; /* a hold that wandered off is no tap */ if (!held && !painting && e.type === 'pointerup') { begin(from); buzz(6); } };
   steps.addEventListener('touchend', e => { if (held) e.preventDefault(); }); // or the phone taps what has just come up under the finger
   // Moving a note. Nothing changes until the finger lets go; until then the steps show how it would be, and every bar is a place to go to.
   const withMove = (p, to) => to === move.from ? p : grid ? box.withHitMoved(i, p, move.from, to, move.sound) : P.moveNote(p, move.from, to);
@@ -97,7 +100,7 @@ export function makeSurface(i, chosen, openSheet, edit, choose, setKnobs) {
     if (move.slot === box.slotOf(i) && move.sound === chosen.sound && move.to < (p?.steps.length || 0) && s?.notes.some(x => !grid || padOf(x.n) === move.sound) && (grid || P.headOf(p, move.from) === move.from)) { move.span = grid ? 1 : P.spanAt(p, move.from); move.after = withMove(p, move.to); return; }
     held = true; putBack();
   }
-  steps.onkeydown = e => { const c = e.target.closest('.step'); if (c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); begin(page * 16 + +c.dataset.col); } };
+  steps.onkeydown = e => { const c = e.target.closest('.step'); if (c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); const step = page * 16 + +c.dataset.col; if (many.on()) { many.begin(step); many.end(true); } else begin(step); } };
 
   const bar = h('button', { type: 'button', class: 'bar', onclick: () => { if (bars() > FEW) return openSheet(picker = barSheet(i, () => page, n => { page = n; showSteps(); })); page = (page + 1) % bars(); showSteps(); } }); let picker = null;
   const bin = h('button', { type: 'button', class: 'bin', onclick: () => box.removeVariation(i) }, icon('<path d="M5 7h14M10 7V4.5h4V7M7 7l.8 12.5h8.4L17 7M10.3 10.5v5.5M13.7 10.5v5.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>'));
@@ -116,11 +119,11 @@ export function makeSurface(i, chosen, openSheet, edit, choose, setKnobs) {
     const len = bars() * 16, within = (step, start) => (step - start + len) % len < move.span;
     cells.forEach((cell, c) => {
       const step = page * 16 + c, notes = notesAt(step), x = notes[0], tied = !grid && !!x && !!seen().steps[step].tie;
-      for (const [k, on] of [['full', x], ['tied', tied], ['accent', x?.a], ['maybe', x && x.c < 1], ['own', x && box.locksIn(i, seen().steps[step], { sound: grid ? chosen.sound : null }).length], ['lifted', move && x && within(step, move.to)], ['left', move && !x && within(step, move.from)], ['chosen', chosen.at?.step === step], ['now', box.live.playing && now === step]]) cell.classList.toggle(k, !!on);
-      const tuned = sampler && notes.some(y => pitchOf(y.n)), root = tuned ? box.rootOf(i, chosen.sound) : 0, name = sampler ? tuned ? chordName(notes.map(y => root + pitchOf(y.n))) || noteName(root + Math.min(...notes.map(y => pitchOf(y.n)))) + (notes.length > 1 ? '+' : '') : '' : !x || grid || tied && c ? '' : (notes.length > 1 && chordName(notes.map(y => y.n))) || noteName(Math.min(...notes.map(y => y.n)));
+      for (const [k, on] of [['full', x], ['tied', tied], ['accent', x?.a], ['maybe', x && x.c < 1], ['own', x && (many.every() ? Object.keys(seen().steps[step].k || {}) : box.locksIn(i, seen().steps[step], { sound: grid ? chosen.sound : null })).length], ['lifted', move && x && within(step, move.to)], ['left', move && !x && within(step, move.from)], ['chosen', chosen.at ? (chosen.at.steps || [chosen.at.step]).includes(step) : many.has(step)], ['now', box.live.playing && now === step]]) cell.classList.toggle(k, !!on);
+      const tuned = sampler && !many.every() && notes.some(y => pitchOf(y.n)), root = tuned ? box.rootOf(i, chosen.sound) : 0, name = sampler ? tuned ? chordName(notes.map(y => root + pitchOf(y.n))) || noteName(root + Math.min(...notes.map(y => pitchOf(y.n)))) + (notes.length > 1 ? '+' : '') : '' : !x || grid || tied && c ? '' : (notes.length > 1 && chordName(notes.map(y => y.n))) || noteName(Math.min(...notes.map(y => y.n)));
       const extra = !x ? '' : [x.c < 1 ? `${Math.round(x.c * 100)}%` : '', x.r > 1 ? `×${x.r}` : '', x.l ? P.lengthName(x.l) : ''].filter(Boolean)[0] || '';
       if (cell.children[0].textContent !== name) cell.children[0].textContent = name; if (cell.children[1].textContent !== extra) cell.children[1].textContent = extra;
-      cell.setAttribute('aria-label', `${P.stepName(step)}${x ? grid ? ', on' : `, ${notes.map(y => noteName(y.n)).join(' ')}` : ', empty'}`);
+      cell.setAttribute('aria-label', `${P.stepName(step)}${x ? grid ? ', on' : `, ${notes.map(y => noteName(y.n)).join(' ')}` : ', empty'}${many.has(step) ? ', chosen' : ''}`);
     });
   }
   const showBin = () => { bin.hidden = !box.canRemove(i); bin.setAttribute('aria-label', `Remove variation ${P.LETTERS[box.slotOf(i)]}`); };
@@ -132,7 +135,7 @@ export function makeSurface(i, chosen, openSheet, edit, choose, setKnobs) {
     if (sampler && shown.keys) { last = [noteFor(chosen.sound, n - box.rootOf(i, chosen.sound))]; return last[0]; }
     const pad = padFrom(type, n, box.track(i).midi?.way); strike(pad); hands.show(); return pad;
   };
-  return { take,
+  return { take, page: () => page, steps: showSteps,
     el, quiet() { if (move) { held = true; page = endMove().home; } hands.quiet(); }, show: arrange,
     update(what) {
       if (what === 'step') { variations.places(); showSteps(); hands.light(); }

@@ -222,6 +222,21 @@ let clipboard = null;
 export const canPaste = i => clipboard?.type === track(i).type;
 export function copyPattern(i) { const p = patternOf(i); if (P.isEmpty(p)) return say('Nothing to copy'); clipboard = { type: track(i).type, pattern: P.copy(p) }; say('Copied', nameOf(i, slotOf(i))); }
 export function pastePattern(i) { if (canPaste(i)) { editPattern(i, 'Paste', () => P.copy(clipboard.pattern)); say('Pasted', nameOf(i, slotOf(i))); } }
+/* The same for some steps. sound: the drum or pad they are about, or null for all of a step. A drum or pad can be put on another one, and a synth's notes on another synth. */
+const rowIn = (type, n) => n % TRACKS[type].rows;
+let taken = null; const isSynth = i => !TRACKS[track(i).type].rows;
+export const canPut = i => !!taken && (taken.type === track(i).type || taken.synth && isSynth(i));
+export function copySteps(i, steps, sound) {
+  const { type } = track(i), group = groupOf(type, sound ?? 0), part = sound === null ? null : s => ({ tie: 0, notes: s.notes.filter(x => rowIn(type, x.n) === sound), k: Object.fromEntries(Object.entries(s.k || {}).filter(([name]) => name.startsWith(group) || /^(mix|fx)\./.test(name))) });
+  taken = { type, sound, synth: isSynth(i), steps: P.takeSteps(patternOf(i), steps, isSynth(i), part) }; return taken.steps.length;
+}
+/* Returns how many of them had no room */
+export function putSteps(i, to, sound) {
+  if (!canPut(i)) return 0; const { type, patch } = track(i), one = taken.sound !== null, onto = sound ?? taken.sound, was = groupOf(type, taken.sound ?? 0), group = groupOf(type, onto ?? 0), len = (patternOf(i)?.steps.length || 16);
+  const keep = s => ({ tie: s.tie, notes: one ? s.notes.map(x => ({ ...x, n: x.n - taken.sound + onto })) : s.notes, ...(s.k && taken.type === type && { k: one ? Object.fromEntries(Object.entries(s.k).map(([name, v]) => [name.startsWith(was) ? group + name.slice(was.length) : name, v]).filter(([name]) => name in patch || /^(mix|fx)\./.test(name))) : s.k }) });
+  const list = taken.steps.map(({ d, run }) => ({ d, run: run.map(keep) }));
+  editPattern(i, 'Paste steps', p => P.putSteps(p, list, to, mostOf(track(i)), one ? n => rowIn(type, n) === onto : null, name => name.startsWith(group))); return list.filter(({ d }) => to + d >= len).length;
+}
 
 // Mix
 export function toggleMute(i) { const on = !track(i).muted; store.setMix(i, { muted: on }); say(titleOf(i), on ? 'Muted' : 'On'); }
@@ -323,7 +338,8 @@ export function loadPatch(i, patch) {
   say(patch.name);
 }
 
-// Knobs for one step alone. A place is { slot, step, sound }, with sound null on a synth.
+// Knobs for one step alone. A place is { slot, step, sound }, with sound null on a synth. With `steps` it is about several, and what is shown is that of `step`.
+const stepsOf = at => at.steps || [at.step];
 const mine = (i, at) => name => name.startsWith(groupOf(track(i).type, at.sound)) || /^(mix|fx)\./.test(name);
 const base = (i, name) => name.startsWith('fx.') ? fxOf(i)[name.slice(3)] : name.startsWith('mix.') ? track(i)[name.slice(4)] : track(i).patch[name];
 export const stepAt = (i, at) => track(i)?.variations[at.slot]?.steps[at.step];
@@ -331,9 +347,9 @@ export const hitsAt = (i, at) => (stepAt(i, at)?.notes || []).filter(x => at.sou
 export const locksIn = (i, step, at) => Object.keys(step?.k || {}).filter(mine(i, at));
 export const locksOf = (i, at) => locksIn(i, stepAt(i, at), at);
 export const stepValue = (i, at, name) => P.lockAt(track(i).variations[at.slot], at.step, name) ?? base(i, name);
-export function setLock(i, at, name, value) { editPattern(i, `${P.stepName(at.step)} ${controlOf(track(i).type, name).label.toLowerCase()}`, p => P.setLock(p, at.step, name, value), `lock ${i} ${at.slot} ${at.step} ${name}`, at.slot); }
+export function setLock(i, at, name, value) { const all = stepsOf(at); editPattern(i, `${all.length > 1 ? `${all.length} steps` : P.stepName(at.step)} ${controlOf(track(i).type, name).label.toLowerCase()}`, p => all.reduce((q, k) => P.setLock(q, k, name, value), p), `lock ${i} ${at.slot} ${all} ${name}`, at.slot); }
 /* Gives one knob of a step back to the track, or all of them */
-export function clearLocks(i, at, name = null) { if (name === null ? locksOf(i, at).length : name in (stepAt(i, at)?.k || {})) editPattern(i, name ? 'Reset knob' : 'Reset step', p => P.clearLocks(p, at.step, name ? n => n === name : mine(i, at)), null, at.slot); }
+export function clearLocks(i, at, name = null) { const which = name ? n => n === name : mine(i, at), all = stepsOf(at); if (all.some(step => Object.keys(stepAt(i, { ...at, step })?.k || {}).some(which))) editPattern(i, name ? 'Reset knob' : 'Reset step', p => all.reduce((q, k) => P.clearLocks(q, k, which), p), null, at.slot); }
 /* Taking a drum or pad out of a step takes its knobs along */
 export const withoutHit = (i, p, step, sound, notes) => P.removeNote(P.clearLocks(p, step, name => name.startsWith(groupOf(track(i).type, sound))), step, notes);
 /* A drum or pad moves to another step with its own knobs. Mix and effect knobs of the step are shared, so they stay for the others that play there and come along as well. */

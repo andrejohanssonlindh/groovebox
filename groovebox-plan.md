@@ -428,6 +428,10 @@ Song timeline, cloud sync, sharing between users, plugin formats, more than five
 | 2026-12-26 | Dragging a note on the steps moves it, with its length, accent, chance, repeats and own knobs. On drums and pads only the chosen one moves. Nothing changes until the finger lets go, and one undo takes it back. What is in the way is replaced; a long note that it lands in ends there |
 | 2026-12-26 | While a note is dragged, all bars lie beside the steps: above them upright, below them sideways. A finger over a bar opens it; letting go right there keeps the same place in that bar. With more than 8 bars there are two rows of them, and on the way back from the far one to the steps the near one only opens a bar if the finger rests on it |
 | 2026-12-26 | Dragging from an empty step still paints. Dragging no longer wipes a row of notes, since that is now moving; a tap removes one |
+| 2026-12-30 | Many steps at once: "Choose steps" under Edit, or "Choose more steps" in the menu of a step. While choosing, a tap or a finger that slides marks steps instead of writing them, and what can be done to them is where the knobs were, so the steps and pads stay in reach. Done or Android's back leaves it |
+| 2026-12-30 | The chosen steps get the same chance, repeats, length, accent, ghost or knobs, or are removed, and one undo takes it back. Notes, Bar, Every 2 and Every 4 choose at once; the last two count from the first chosen step |
+| 2026-12-30 | Copy takes the chosen steps with all that was set for them, empty ones too, and then each tap on a step puts them in from there: in another bar, another variation, or a track that takes the same notes. What is there is replaced, and what goes past the end is left out |
+| 2026-12-30 | On drums and pads choosing is about the one hit last, or about all of them with "All drums". One drum can be pasted onto another. On a synth a long note counts as one, and a new length ends where the next chosen note begins |
 
 ---
 

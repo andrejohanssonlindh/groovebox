@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { extname } from 'node:path';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const only = process.argv[2]; // a size such as 412x760, or "waves", "chords", "long", "moves", "gear", "jams" or "app"; everything when left out. After a size: "dark"
+const only = process.argv[2]; // a size such as 412x760, or "waves", "chords", "long", "moves", "many", "gear", "jams" or "app"; everything when left out. After a size: "dark"
 const root = new URL('../', import.meta.url).pathname, shots = process.env.SHOTS;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 let swSuffix = '';
@@ -497,6 +497,38 @@ async function theMoves(width, height, colorScheme = 'light') {
   assert.deepEqual(errors, []); await context.close(); console.log(`ok moves ${size}`);
 }
 
+/* Many steps chosen with a real touch, then changed, copied and pasted, while the jam plays */
+async function theMany(width, height, colorScheme = 'light') {
+  const size = `${width}x${height}${colorScheme === 'dark' ? '-dark' : ''}`, context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, colorScheme }), page = await context.newPage(), errors = [], touch = await context.newCDPSession(page);
+  page.setDefaultTimeout(8000); page.on('pageerror', e => { errors.push(e.message); console.log('page error:', e.stack); }); await page.goto(url); await page.click('#power'); await page.waitForSelector('#start', { state: 'hidden' });
+  const steps = page.locator('.track:visible .step'), title = page.locator('.track:visible .stephead:visible b'), now = async (i = 0) => { const s = await live(page); return s.project.tracks[i].variations[s.slots[i]]; }, where = p => p.steps.flatMap((s, k) => s.notes.length ? [k] : []), radio = (group, name) => page.getByRole('radiogroup', { name: group }).getByRole('radio', { name, exact: true }).click(), tap = name => page.locator('.many-steps').getByRole('button', { name, exact: true }).click(), marked = () => steps.evaluateAll(all => all.flatMap((e, k) => e.classList.contains('chosen') ? [k] : []));
+  const mid = async target => { const b = await target.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; }, send = (type, at) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: at ? [at] : [] });
+  const slide = async (a, b) => { const p = await mid(steps.nth(a)), q = await mid(steps.nth(b)); await send('touchStart', p); for (let k = 1; k <= 3; k++) await send('touchMove', { x: p.x + (q.x - p.x) * k / 3, y: p.y + (q.y - p.y) * k / 3 }); await send('touchEnd'); await page.waitForTimeout(60); };
+  const put = (i, list, bars = 1) => page.evaluate(async ([i, list, bars]) => { const box = await import('./js/box.js'), P = await import('./js/patterns.js'); box.editPattern(i, 'Test', () => list.reduce((p, [s, n]) => P.addNote(p, s, n), P.blank(bars))); }, [i, list, bars]);
+  const choosing = async () => { await page.locator('.head:visible').getByText('Edit').click(); await page.getByText('Choose steps').click(); };
+  await page.locator('.picker section', { hasText: 'Trummor' }).or(page.locator('.picker section', { hasText: 'Drums' })).getByText('Empty', { exact: true }).click(); await waitLive(page, s => s.project.tracks.length === 1, 'drums');
+  await put(0, [...Array(16).keys()].map(k => [k, 3]).concat([[0, 0], [8, 0]]), 2); await page.locator('.pad').nth(3).click(); await page.click('#playing'); await waitLive(page, s => s.step > 1, 'plays'); const { step } = await live(page);
+  // The same chance for a number of steps. A flick over the steps misses none, and one undo takes it back
+  await choosing(); await fits(page, `${size}-many-none`); await slide(4, 7); assert.deepEqual(await marked(), [4, 5, 6, 7]); await steps.nth(5).tap(); await steps.nth(1).tap(); assert.deepEqual(await marked(), [1, 4, 6, 7]); assert.equal(await title.textContent(), '4 steps chosen'); await radio('Chance', '50%'); await fits(page, `${size}-many`);
+  const chances = async () => (await now()).steps.flatMap((s, k) => s.notes.some(x => x.n === 3 && x.c === .5) ? [k] : []); assert.deepEqual(await chances(), [1, 4, 6, 7]); assert.equal((await now()).steps.flatMap(s => s.notes).filter(x => x.c < 1).length, 4); await page.click('#undo'); assert.deepEqual(await chances(), [], 'one undo'); assert.deepEqual(await marked(), [1, 4, 6, 7]);
+  // Every second step from the first chosen one on, in all bars; accents, ghosts and knobs of their own
+  await tap('Choose every second step'); assert.equal(await title.textContent(), '16 steps chosen'); await tap('Accent'); assert.equal((await now()).steps.filter(s => s.notes.some(x => x.a)).length, 8); await tap('Ghost'); let p = await now(); assert.equal(p.steps.filter(s => s.k).length, 8); assert.ok(!p.steps.some(s => s.notes.some(x => x.a))); await tap('Ghost'); assert.ok(!(await now()).steps.some(s => s.k));
+  await tap('Set knobs'); assert.match(await title.textContent(), /^8 steps/); await knob(page, 'Decay').first().focus(); for (let k = 0; k < 3; k++) await page.keyboard.press('PageUp'); await fits(page, `${size}-many-knobs`); p = await now(); assert.equal(p.steps.filter(s => s.k).length, 8); await page.locator('.stephead:visible').getByText('Reset', { exact: true }).click(); assert.ok(!(await now()).steps.some(s => s.k)); await page.locator('.stephead:visible').getByText('Done').click(); assert.equal(await title.textContent(), '16 steps chosen', 'back to choosing');
+  // A whole beat goes to the second bar; then one drum alone, onto another drum
+  await radio('Which', 'All drums'); await tap('Choose this whole bar'); await tap('Copy'); await fits(page, `${size}-many-paste`); await page.locator('.surface .bar').tap(); await steps.nth(0).tap(); p = await now(); assert.deepEqual(p.steps.slice(16), p.steps.slice(0, 16)); assert.deepEqual(where(p).length, 32);
+  await steps.nth(10).tap(); p = await now(); assert.deepEqual(p.steps[26].notes.map(x => x.n), [3, 0]); assert.equal(p.steps.length, 32, 'what does not fit is left out'); await page.click('#undo');
+  await page.getByRole('radiogroup', { name: 'Which' }).getByRole('radio').first().click(); await tap('None'); await slide(0, 1); await tap('Copy'); await page.locator('.pad').nth(1).click(); await steps.nth(4).tap(); p = await now(); assert.deepEqual(p.steps[20].notes.map(x => x.n), [3, 1]); assert.deepEqual(p.steps[22].notes.map(x => x.n), [3]);
+  // Another variation: nothing is chosen there, but the copy can be put in it. Then Android's back leaves choosing, and the steps write again
+  await page.locator('.surface .more').first().click(); await waitLive(page, s => s.slots[0] === 1, 'B'); await steps.nth(9).tap(); assert.deepEqual((await now()).steps.filter(s => s.notes.some(x => x.n === 1)).length, 4); await page.goBack(); await page.waitForTimeout(100); assert.ok(await page.locator('.head:visible').isVisible()); const had = (await now()).steps.filter(s => s.notes.some(x => x.n === 1)).length; await steps.nth(2).tap(); assert.equal((await now()).steps.filter(s => s.notes.some(x => x.n === 1)).length, had + 1);
+  // A synth: long notes count as one, begun from the menu of a step
+  await page.locator('.chips .more').click(); await page.locator('#sheet .picker section', { hasText: 'Glöd' }).getByText('Empty', { exact: true }).click(); await waitLive(page, s => s.project.tracks.length === 2, 'Glöd'); await put(1, [[0, 45], [4, 48], [8, 52]]);
+  const p4 = await mid(steps.nth(4)); await send('touchStart', p4); await page.locator('#sheet').waitFor(); await send('touchEnd'); await fits(page, `${size}-many-menu`); await page.getByText('Choose more steps').click(); assert.deepEqual(await marked(), [4]); await tap('Choose all notes'); assert.deepEqual(await marked(), [0, 4, 8]); await radio('Length', '3'); assert.equal((await now(1)).steps.filter(s => s.tie).length, 6); assert.equal((await marked()).length, 9); await radio('Chance', '25%'); await fits(page, `${size}-many-synth`);
+  await tap('None'); await steps.nth(5).tap(); assert.deepEqual(await marked(), [4, 5, 6]); await tap('Copy'); await steps.nth(12).tap(); p = await now(1); assert.deepEqual(p.steps.slice(12, 15), p.steps.slice(4, 7)); assert.equal(p.steps[12].notes[0].c, .25); await tap('Paste'); await tap('Remove'); assert.deepEqual(where(await now(1)), [0, 1, 2, 8, 9, 10, 12, 13, 14]);
+  // Going to another page ends it
+  await track(page, 0).click(); await track(page, 1).click(); assert.ok(await page.locator('.head:visible').isVisible());
+  const after = await live(page); assert.ok(after.playing); assert.ok(after.step > step + 8, 'it never started over'); assert.deepEqual(errors, []); await context.close(); console.log(`ok many ${size}`);
+}
+
 try {
   // Each part has its own page and storage, so they can run side by side; the last one changes what the server sends
   await Promise.all([[412, 760], [412, 891], [891, 350]].filter(([w, height]) => !only || only === `${w}x${height}`).map(([w, height]) => atSize(w, height, process.argv[3])));
@@ -504,6 +536,7 @@ try {
   if (!only || only === 'chords') await Promise.all([[412, 760], [412, 891], [891, 350]].map(([w, h]) => theChords(w, h, process.argv[3])));
   if (!only || only === 'long') await Promise.all([[360, 780], [412, 760], [412, 891], [891, 350]].map(([w, h]) => theLong(w, h, process.argv[3])));
   if (!only || only === 'moves') await Promise.all([[360, 780], [412, 760], [412, 891], [891, 350]].map(([w, h]) => theMoves(w, h, process.argv[3])));
+  if (!only || only === 'many') await Promise.all([[360, 780], [412, 760], [412, 891], [891, 350]].map(([w, h]) => theMany(w, h, process.argv[3])));
   if (!only || only === 'gear') await Promise.all([[360, 780], [412, 760], [412, 891], [891, 350]].map(([w, h]) => theGear(w, h, process.argv[3])));
   if (!only || only === 'jams') await Promise.all([[360, 780], [412, 760], [412, 891], [891, 350]].map(([w, h]) => theJams(w, h, process.argv[3])));
   if (!only || only === 'app') await theApp();
