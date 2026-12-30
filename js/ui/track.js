@@ -23,9 +23,9 @@ export function makeTrackPage(i, openSheet, go) {
   const head = h('div', { class: 'head' }, name, type === 'sampler' ? null : [h('button', { type: 'button', 'aria-label': 'Sound before this one', onclick: () => step(-1) }, '‹'), h('button', { type: 'button', 'aria-label': 'Next sound', onclick: () => step(1) }, '›')], mute, h('button', { type: 'button', class: 'strong', onclick: edit }, 'Edit'));
   // Knobs for one step: the same page, with the head saying what is going on until Done
   const which = h('b'), about = h('small'), stepHead = h('div', { class: 'stephead', hidden: true }, h('p', { class: 'which', role: 'status' }, which, about), h('button', { type: 'button', onclick: () => { box.clearLocks(i, chosen.at); box.say(which.textContent, 'All reset'); } }, 'Reset'), h('button', { type: 'button', class: 'strong', onclick: () => setKnobs(null) }, 'Done'));
-  const el = h('div', { class: 'view track' }, stepHead, many.head, head, panel.el, many.el, surface.el);
+  const el = h('div', { class: 'view track' }, stepHead, head, panel.el, surface.el);
   /* Which head is on top, and whether the knobs or what can be done to many steps is below it */
-  function arrange() { const on = many.on(); head.hidden = !!chosen.at || on; stepHead.hidden = !chosen.at; many.head.hidden = many.el.hidden = !on; panel.el.hidden = on; el.classList.toggle('stepping', !!chosen.at || on); surface.steps(); }
+  function arrange() { const on = many.on(); head.hidden = !!chosen.at || on; stepHead.hidden = !chosen.at; panel.el.hidden = on; if (!on) { many.head.remove(); many.el.remove(); } else if (!many.el.isConnected) { head.before(many.head); panel.el.after(many.el); } el.classList.toggle('stepping', !!chosen.at || on); surface.steps(); }
   function setKnobs(step, steps = null) {
     if (step === null && !chosen.at) return; const rows = ['drums', 'sampler'].includes(type), was = chosen.at;
     chosen.at = step === null ? null : { slot: box.slotOf(i), step, sound: rows ? chosen.sound : null, ...(steps?.length > 1 && { steps }) }; arrange(); about.textContent = `Only ${chosen.at?.steps ? 'these steps' : 'this step'}. Hold a knob to reset it`;

@@ -41,8 +41,8 @@ export function makeMany(i, chosen, { page, knobs, changed }) {
   });
   const turn = b('Set knobs', () => { const at = P.withNotes(pattern(), state().steps, !grid).filter(k => !grid || pattern().steps[k].notes.some(x => padOf(x.n) === chosen.sound)); if (!at.length) return box.say('Nothing plays there', 'Choose steps with notes'); state().placing = false; knobs(at); });
   const about = grid ? choices('Which', [['one', ''], ['all', type === 'drums' ? 'All drums' : 'All pads']], v => { state().every = v === 'all'; changed(); show(); }) : null;
-  const title = h('b'), hint = h('small'), head = h('div', { class: 'stephead', hidden: true }, h('p', { class: 'which', role: 'status' }, title, hint), b('Done', () => stop(), { class: 'strong' }));
-  const el = h('div', { class: 'knoblist many-steps', hidden: true }, about, picks, chance, h('div', { class: 'toolgrid' }, copy, paste, remove, accent, ghost, turn), repeat, long);
+  const title = h('b'), hint = h('small'), head = h('div', { class: 'stephead' }, h('p', { class: 'which', role: 'status' }, title, hint), b('Done', () => stop(), { class: 'strong' }));
+  const el = h('div', { class: 'knoblist many-steps' }, about, picks, chance, h('div', { class: 'toolgrid' }, copy, paste, remove, accent, ghost, turn), repeat, long);
 
   function show() {
     if (!on()) return; const s = state(), at = filled(), same = read => { const all = at.flatMap(k => read(k)); return all.length && all.every(v => v === all[0]) ? all[0] : null; };

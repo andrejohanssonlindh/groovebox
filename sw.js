@@ -2,7 +2,7 @@
    always belong to the same version. A new version is fetched beside it and waits until the app
    has been closed, unless the person asks for it before switching the sound on.
    Run `node tests/stamp.js` after changing any file: it updates VERSION. */
-const VERSION = '1.3.0+a65eac';
+const VERSION = '1.3.0+8c2973';
 const FILES = [
   './', 'manifest.webmanifest', 'css/app.css',
   'fonts/familjen-grotesk.woff2',
