@@ -346,6 +346,17 @@ background:radial-gradient(circle,var(--tile) 0 55%,transparent 56%),conic-gradi
 .toolgrid.bars .now{box-shadow:inset 0 -5px 0 var(--ember)}
 .toolgrid.two{grid-template-columns:repeat(2,1fr)}
 .toolgrid button{min-height:52px;padding:0 6px}
+.notechart{display:grid;gap:6px}
+.notechart h3{margin-top:6px}
+.boxes{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px}
+.boxes>div{min-height:50px;padding:2px 1px 5px;display:flex;flex-direction:column;align-items:center;border-radius:6px;background:color-mix(in srgb,var(--glaze) 55%,var(--tile));line-height:1.15;text-align:center;overflow:hidden}
+.boxes>.beat:not(.full,.held){background:var(--glaze)}
+.boxes>.full{background:var(--hue);color:#fff}
+.boxes>.held{background:color-mix(in srgb,var(--hue) 38%,var(--glaze))}
+.boxes>.now{box-shadow:inset 0 0 0 3px var(--ember)}
+.boxes small{font-size:12px;align-self:flex-start;padding-left:4px}
+.boxes b{font-size:16px}
+.boxes em{font-style:normal;font-size:12px}
 .temporow{display:flex;gap:8px;align-items:center}
 .temporow .slider{flex:1;height:56px;font-size:20px}
 .temporow>button{min-width:64px;min-height:56px;font-size:20px}
@@ -451,6 +462,8 @@ dd{margin:0;font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
   .tools .holder{height:96px}
   .toolgrid.bars{grid-template-columns:repeat(8,minmax(0,1fr))}
   .tools .holder.two{height:120px}
+  .boxes.wide{grid-template-columns:repeat(16,minmax(0,1fr))}
+  .boxes>div{min-height:44px}
   #start{gap:10px}
   #start img{display:none}
   .sheet{gap:10px;padding-block:14px}

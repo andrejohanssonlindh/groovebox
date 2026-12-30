@@ -428,6 +428,9 @@ Song timeline, cloud sync, sharing between users, plugin formats, more than five
 | 2026-12-26 | Dragging a note on the steps moves it, with its length, accent, chance, repeats and own knobs. On drums and pads only the chosen one moves. Nothing changes until the finger lets go, and one undo takes it back. What is in the way is replaced; a long note that it lands in ends there |
 | 2026-12-26 | While a note is dragged, all bars lie beside the steps: above them upright, below them sideways. A finger over a bar opens it; letting go right there keeps the same place in that bar. With more than 8 bars there are two rows of them, and on the way back from the far one to the steps the near one only opens a bar if the finger rests on it |
 | 2026-12-26 | Dragging from an empty step still paints. Dragging no longer wipes a row of notes, since that is now moving; a tap removes one |
+| 2026-12-30 | Notes, step by step: Edit has "Show its notes", a chart of what a variation really plays, to be read and keyed into other gear by hand. Chords and the arp are written out as single notes, worked out by the same sequencer and arp that play them. A test compares it with the engine |
+| 2026-12-30 | An arp that does not fit the variation is shown until it comes round, 16 bars at most, and the chart says after how many boxes the line repeats. Notes between the steps get finer boxes, as many as the Syntakt has at 2X or 3/2X; where those do not fit either, a box says how late its note is. A random arp is shown as one way it can go |
+| 2026-12-30 | The chart names octaves as the Syntakt does, where the middle C is C5, unless Härd's own names are chosen there. The rest of Härd and the K.O. II call it C4 |
 
 ---
 
