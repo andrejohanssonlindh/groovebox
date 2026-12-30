@@ -1,8 +1,10 @@
 /* Other gear. Notes, knobs and the clock come in here and are passed to box.js; what the engine sends goes out here at its exact time.
    Which gear there is and what it does belongs to the phone. Where a track is sent belongs to the jam: track.midi = { channel, way, here, to }. */
 import { accentOf } from '../audio/midi-out.js';
+import { SIDE } from '../audio/side.js';
 import { audio } from './audio.js';
 import * as box from './box.js';
+import * as aside from './side.js';
 import { controlOf, EFFECTS, fullName, noteName, TRACKS } from './controls.js';
 
 const KEPT = 'hard.midi', OTHER_CLOCK = 1000, LET_GO = 400; // ms: until another device may lead, and until a knob that is no longer turned is let go
@@ -18,7 +20,7 @@ const ports = new Map(); // a number for each device, by name
 const numberOf = name => { if (!ports.has(name)) ports.set(name, ports.size + 1); return ports.get(name); };
 function apply() {
   const on = midi.state === 'on', names = midi.outputs.map(o => o.name);
-  box.setGear(!on || (midi.sync === 'lead' && !names.length) ? 'own' : midi.sync, m => !on || !m?.channel || !names.length || (m.to && !names.includes(m.to)) ? null : { ...m, port: m.to ? numberOf(m.to) : 0 }); watcher();
+  box.setGear(!on || (midi.sync === 'lead' && !names.length) ? 'own' : midi.sync, m => !on || !m?.channel || !names.length || (m.to && !names.includes(m.to)) ? null : { ...m, port: m.to ? numberOf(m.to) : 0 }); aside.sideGear(on, names, numberOf); watcher();
 }
 
 /* Asks for access. The browser shows its question once and remembers the answer. */
@@ -54,14 +56,17 @@ export function padFrom(type, note, way) {
 }
 
 function release(key) {
-  const x = down.get(key); if (!x) return; down.delete(key); waiting.delete(key); lifted.set(key, performance.now()); const i = trackAt(x.id); if (i < 0) return;
+  const x = down.get(key); if (!x) return; down.delete(key); waiting.delete(key); lifted.set(key, performance.now()); if (x.side) return aside.lift(x.note); const i = trackAt(x.id); if (i < 0) return;
   if (![...down.values()].some(y => y.id === x.id && y.note === x.note)) { box.hands.get(x.id)?.delete(x.note); box.noteOff(i, x.note); } box.handsMoved();
 }
 function letAllGo(name = null) { for (const [key, x] of [...down]) if (name === null || x.from === name) release(key); if (name === null) pedals.clear(); else for (const p of [...pedals]) if (p.startsWith(`${name} `)) pedals.delete(p); }
 
 function press(from, channel, number, velocity) {
+  if (onScreen === 'side' && midi.keys === 'screen') { // the page for other gear is open: its chords and arp are for these keys too, unless they are what it sent itself
+    const key = `${from} ${channel} ${number}`; if (aside.isOurs(from, channel)) return; release(key); down.set(key, { side: true, note: number, from }); return aside.press(number, velocity);
+  }
   const i = target(channel), key = `${from} ${channel} ${number}`; if (i < 0) return; release(key); const t = box.track(i), { type } = t;
-  const held = [...down.values()].filter(x => x.id === t.id).map(x => x.note), note = i === here && onScreen ? onScreen(number, held) : TRACKS[type].rows ? padFrom(type, number, t.midi?.way) : number;
+  const held = [...down.values()].filter(x => x.id === t.id).map(x => x.note), note = i === here && typeof onScreen === 'function' ? onScreen(number, held) : TRACKS[type].rows ? padFrom(type, number, t.midi?.way) : number;
   down.set(key, { id: t.id, note, from }); if (!box.hands.has(t.id)) box.hands.set(t.id, new Set()); box.hands.get(t.id).add(note);
   box.noteOn(i, note, accentOf(velocity)); box.handsMoved();
 }
@@ -120,10 +125,11 @@ const last = new Map(), used = new Set(); // no message may overtake an earlier 
 function send(m) {
   if (!midi.outputs.length) return; const now = performance.now();
   for (let k = 0; k < m.at.length; k++) {
+    if (m.hand[k] === SIDE && (m.bytes[k * 3] & 0xF0) === 0x90) aside.wentOut(m.bytes[k * 3 + 1]);
     const status = m.bytes[k * 3], clocked = status >= 0xF8, at = audio.toPage(m.at[k]), bytes = clocked ? [status] : [status, m.bytes[k * 3 + 1], m.bytes[k * 3 + 2]];
     for (const { name, port } of midi.outputs) {
       if (m.ports[k] && m.ports[k] !== ports.get(name)) continue;
-      if (m.hand[k] && fromItself(name, status, bytes[1])) continue;
+      if (m.hand[k] === 1 && fromItself(name, status, bytes[1])) continue;
       const when = Math.max(at, last.get(name) || 0); last.set(name, when); if (!clocked) used.add(status & 15);
       try { if (when > now + 1) port.send(bytes, when); else port.send(bytes); } catch { /* it was pulled out this moment */ }
     }
