@@ -14,11 +14,11 @@ import { isNewer, upgrade } from './upgrade.js';
 import { cleanWave, MOST_WAVES } from './waves.js';
 import { FIRST } from '../audio/waves.js';
 
-/* 16-bit stereo WAV */
-export function wav({ slices, rate }) {
+/* 16-bit WAV, stereo unless it says otherwise */
+export function wav({ slices, rate, channels = 2 }) {
   const bytes = slices.reduce((n, s) => n + s.byteLength, 0), v = new DataView(new ArrayBuffer(44)), text = (at, s) => [...s].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
-  text(0, 'RIFF'); v.setUint32(4, 36 + bytes, true); text(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 2, true);
-  v.setUint32(24, rate, true); v.setUint32(28, rate * 4, true); v.setUint16(32, 4, true); v.setUint16(34, 16, true); text(36, 'data'); v.setUint32(40, bytes, true);
+  text(0, 'RIFF'); v.setUint32(4, 36 + bytes, true); text(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, channels, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * channels * 2, true); v.setUint16(32, channels * 2, true); v.setUint16(34, 16, true); text(36, 'data'); v.setUint32(40, bytes, true);
   return new Blob([v.buffer, ...slices], { type: 'audio/wav' });
 }
 

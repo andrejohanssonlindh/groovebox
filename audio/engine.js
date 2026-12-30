@@ -13,6 +13,7 @@ import { Limiter } from './limiter.js';
 import { MidiOut, Route } from './midi-out.js';
 import { CHUNK, Sequencer } from './sequencer.js';
 import { Recorder } from './recorder.js';
+import { Listener } from './listener.js';
 import { StressRig } from './stress-rig.js';
 import { Bus } from './effects/bus.js';
 import { Ducker } from './effects/duck.js';
@@ -74,7 +75,7 @@ export class Engine {
     this.right = new Float32Array(CHUNK); // second channel of a stereo instrument
     this.designed = new Waves(); this.tryout = new Tryout(sampleRate); // designed waves, and the one in the designer
     this.tracks = types.map((t, i) => new Track(t, sampleRate, `${i}`, this.designed)); this.leaving = []; this.tails = []; this.rev = 0;
-    this.box = new Knobs(); this.samples = new Map(); this.hush = 0; this.hushS = 0;
+    this.box = new Knobs(); this.samples = new Map(); this.hush = 0; this.hushS = 0; this.listener = new Listener(sampleRate);
     this.limiter = new Limiter(sampleRate);
     this.rig = null;
     const chunk = () => new Float32Array(CHUNK);
@@ -90,7 +91,7 @@ export class Engine {
     this.throwing = 0; this.throwS = 0; this.dropping = 0; this.dropS = 0;
     this.plain = 0; this.plainS = 0;           // 1 plays the mix without any effects, for comparing
     this.loudWet = this.loudPlain = 1e-4;
-    this.clickLevel = 0; this.clickPhase = 0; this.clickHz = 0;
+    this.clickLevel = 0; this.clickPhase = 0; this.clickHz = 0; this.clickAt = 0;
     this.onevent = () => {};
     this.recorder = new Recorder(sampleRate); this.offset = 0;
     this.time = 0; this.midi = new MidiOut(); this.follower = new Follower(); this.ownBpm = 104; this.toldBpm = 104; this.shownBpm = 0; // time: of the block being made, in seconds
@@ -103,7 +104,7 @@ export class Engine {
       step: () => this.reportStep(),
       scene: index => this.onevent({ t: 'scene', index, rev: this.rev }),
       bar: () => this.recorder.markBar(this.offset),
-      click: first => { this.clickLevel = .25; this.clickPhase = 0; this.clickHz = first ? 1900 : 1300; },
+      click: first => { this.clickLevel = .25; this.clickPhase = 0; this.clickHz = first ? 1900 : 1300; this.clickAt = this.offset; },
       recorded: (kind, track, slot, note, step, length, accent) => { Object.assign(this.event, { kind, track, slot, note, step, length, accent }); this.onevent(this.event); }
     });
     this.seq.tracks.forEach((t, k) => { t.overlap = types[k] === 'sampler'; });
@@ -158,7 +159,8 @@ export class Engine {
       case 'pattern': q.tracks[i].patterns[m.slot] = m.pattern; break;
       case 'queue': q.queue(i, m.slot); break;
       case 'scene': q.queueScene(m.index, m.picks, m.mutes); break;
-      case 'capture': this.onevent({ t: 'capture', length: this.recorder.begin(m.bars), rate: this.sr }); break;
+      case 'capture': this.onevent({ t: 'capture', length: this.recorder.begin(m.bars), rate: this.sr, bpm: this.seq.bpm, lines: this.recorder.barLines() }); break;
+      case 'listen': if (m.sample) this.listener.play(m.sample, m.loop, m.wait); else this.listener.stop(); break; // a piece of sound on its own, while the music runs on unheard
       case 'jump': q.jump(i, m.slot); break;
       case 'borrow': q.borrow(i, m.slot); break;
       case 'giveback': q.giveBack(i); break;
@@ -314,8 +316,20 @@ export class Engine {
     else this.renderTracks(left, right, n);
     this.limiter.process(left, right, n);
     if (!this.rig) this.recorder.write(left, right, n);
-    if (this.hush || this.hushS > .001) for (let i = 0; i < n; i++) { this.hushS += (this.hush - this.hushS) * .002; left[i] *= 1 - this.hushS; right[i] *= 1 - this.hushS; } // quiet for the microphone, while everything runs on
+    this.click(left, right, n);
+    const { listener } = this, hush = this.hush || listener.playing ? 1 : 0;
+    if (hush || this.hushS > .001) for (let i = 0; i < n; i++) { this.hushS += (hush - this.hushS) * .002; left[i] *= 1 - this.hushS; right[i] *= 1 - this.hushS; } // quiet for the microphone, while everything runs on
+    if (listener.busy && listener.render(left, right, n)) this.onevent({ t: 'listened' });
     this.time += n / this.sr; this.offset = 0;
+  }
+
+  /* The metronome comes after the recorder, so that it is heard but never ends up in a capture or a sample */
+  click(left, right, n) {
+    if (this.clickLevel > .001) for (let i = this.clickAt; i < n; i++) {
+      this.clickPhase += this.clickHz / this.sr; const x = Math.sin(6.28318 * this.clickPhase) * this.clickLevel, room = 1 - Math.abs(x); this.clickLevel *= .9975;
+      left[i] = left[i] * room + x; right[i] = right[i] * room + x;
+    }
+    this.clickAt = 0;
   }
 
   renderTracks(left, right, n) {
@@ -345,10 +359,6 @@ export class Engine {
       this.bus.process(mixL, mixR, CHUNK);
       this.compare(left, right, from);
       this.tryout.render(left, right, from, CHUNK);
-      if (this.clickLevel > .001) for (let j = 0; j < CHUNK; j++) {
-        this.clickPhase += this.clickHz / this.sr; const x = Math.sin(6.28318 * this.clickPhase) * this.clickLevel; this.clickLevel *= .9975;
-        left[from + j] += x; right[from + j] += x;
-      }
     }
   }
 

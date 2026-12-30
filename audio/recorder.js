@@ -8,10 +8,21 @@ export class Recorder {
     this.sr = sampleRate; this.size = Math.floor(sampleRate * seconds); this.data = new Int16Array(this.size * 2);
     this.written = 0; this.quiet = Infinity; this.patience = sampleRate * PATIENCE;
     this.bars = new Float64Array(BARS).fill(-1); this.barCount = 0; // where each bar began, to cut exact loops
+    this.lines = new Float64Array(BARS); this.ends = new Uint8Array(BARS); this.lineCount = 0; this.broken = true; // the same for everything that is kept, with an end wherever the music started over or the recorder waited
     this.from = this.to = -1;
   }
-  markBar(offset) { this.bars[this.barCount++ % BARS] = this.written + offset; }
-  clearBars() { this.barCount = 0; }
+  markBar(offset) { this.bars[this.barCount++ % BARS] = this.written + offset; this.line(this.written + offset, 0); this.broken = false; }
+  line(at, end) { const k = this.lineCount++ % BARS; this.lines[k] = at; this.ends[k] = end; }
+  clearBars() {
+    this.barCount = 0; if (this.broken) return; this.broken = true;
+    if (this.lines[(this.lineCount - 1) % BARS] >= this.written) this.lineCount--; // a bar of which nothing was kept
+    if (this.lineCount && !this.ends[(this.lineCount - 1) % BARS]) this.line(this.written, 1);
+  }
+  /* Where the bars lie in what begin() picked, as { at, end } */
+  barLines() {
+    const out = []; for (let k = Math.max(0, this.lineCount - BARS); k < this.lineCount; k++) { const at = this.lines[k % BARS]; if (at >= this.from && at <= this.to) out.push({ at: at - this.from, end: !!this.ends[k % BARS] }); }
+    return out;
+  }
 
   write(left, right, n) {
     let peak = 0; for (let i = 0; i < n; i++) { const a = Math.abs(left[i]) + Math.abs(right[i]); if (a > peak) peak = a; }

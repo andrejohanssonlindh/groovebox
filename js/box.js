@@ -115,6 +115,7 @@ export function initBox(theStore) {
     else if (m.t === 'tempo') { if (m.bpm) live.tempo = m.bpm; else keepTempo(); tell('tempo'); gear(m); }
     else if (m.t === 'scene') store.project.scenes[m.index]?.mutes.forEach((muted, i) => { if (track(i).muted !== muted || track(i).solo) store.setMix(i, { muted, solo: false }); });
     else if (m.t === 'capture') captureBegins(m);
+    else if (m.t === 'listened') heardOut();
     else if (m.t === 'heard') ear?.(m.block);
     else if (m.t === 'slice') captureSlice(m);
     else if (m.t === 'step') {
@@ -379,13 +380,13 @@ export const tryWave = m => send({ t: 'tryout', ...m }, m.tables ? [m.tables.buf
 
 // Capture: the engine hands over what it has kept, slice by slice
 let capture = null;
-/* bars: how many whole bars to cut, or 0 for everything kept. Resolves to { slices, rate, seconds }, or null when there is nothing. */
+/* bars: how many whole bars to cut, or 0 for everything kept. Resolves to { slices, rate, seconds, lines, bpm }, the lines being where bars begin, or null when there is nothing. */
 export function captureMix(bars = 0) {
   if (capture) return Promise.resolve(null);
   return new Promise(done => { capture = { slices: [], done, rate: 0, length: 0 }; send({ t: 'capture', bars }); });
 }
-function captureBegins(m) { if (!capture) return; capture.rate = m.rate; capture.length = m.length; if (m.length < 1) { capture.done(null); capture = null; } }
-function captureSlice(m) { if (!capture) return; capture.slices.push(m.slice); if (m.last) { const { slices, rate, length, done } = capture; capture = null; done({ slices, rate, seconds: length / rate }); } }
+function captureBegins(m) { if (!capture) return; capture.rate = m.rate; capture.length = m.length; capture.lines = m.lines; capture.bpm = m.bpm; if (m.length < 1) { capture.done(null); capture = null; } }
+function captureSlice(m) { if (!capture) return; capture.slices.push(m.slice); if (m.last) { const { slices, rate, length, lines, bpm, done } = capture; capture = null; done({ slices, rate, seconds: length / rate, lines, bpm }); } }
 
 /* Puts another jam in place of this one. Undo brings the old one back. */
 export function openProject(project, waves = []) { joinSounds([], waves, project); store.change(`Open ${project.name}`, [{ kind: 'project', value: project }]); }
@@ -442,6 +443,11 @@ let ear = null;
 export const listen = fn => { ear = fn; return () => { if (ear === fn) ear = null; }; };
 /* Quiet for a recording: the music is only turned down, and runs on underneath */
 export const hush = on => send({ t: 'hush', on });
+
+/* A piece of sound on its own, { rate, channels, data }: round and round, or once after a moment of silence. The jam runs on unheard until it is over. */
+let heardOut = () => {};
+export function listenTo(sample, { loop = false, wait = 0, done = () => {} } = {}) { heardOut = done; send({ t: 'listen', sample, loop, wait }, [sample.data.buffer]); }
+export const stopListening = () => { heardOut = () => {}; send({ t: 'listen' }); };
 
 export function undo() { const label = store.undo(); say(label ? 'Undid' : 'Nothing to undo', label || ''); }
 export function redo() { const label = store.redo(); say(label ? 'Did again' : 'Nothing to redo', label || ''); }

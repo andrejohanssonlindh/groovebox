@@ -428,6 +428,11 @@ Song timeline, cloud sync, sharing between users, plugin formats, more than five
 | 2026-12-26 | Dragging a note on the steps moves it, with its length, accent, chance, repeats and own knobs. On drums and pads only the chosen one moves. Nothing changes until the finger lets go, and one undo takes it back. What is in the way is replaced; a long note that it lands in ends there |
 | 2026-12-26 | While a note is dragged, all bars lie beside the steps: above them upright, below them sideways. A finger over a bar opens it; letting go right there keeps the same place in that bar. With more than 8 bars there are two rows of them, and on the way back from the far one to the steps the near one only opens a bar if the finger rests on it |
 | 2026-12-26 | Dragging from an empty step still paints. Dragging no longer wipes a row of notes, since that is now moving; a tap removes one |
+| 2026-12-30 | Cutting a sample, asked for by André: the last 4 minutes lie on a tape, and a part of 1 beat to 8 bars is dragged into place from beat to beat, or cut freely with a close look at either end. Opened from the menu or from a pad. It works on a copy, so the jam plays on. A part is at most 60 seconds, as on a pad |
+| 2026-12-30 | A cut is listened to alone: the jam runs on unheard and comes back. What is heard that way is not recorded, and neither is the metronome any more |
+| 2026-12-30 | A cut of 1 beat to 4 bars on a pad follows the tempo. Without a free pad, a sampler is added |
+| 2026-12-30 | Into the K.O. II a cut is played over the USB cable, which that box records by itself from OS 2.5 on: 20 s in stereo, 40 s in mono. Its own sample tool does not run on phones |
+| 2026-12-30 | A Syntakt has samples from OS 1.40 on: 64 of them, 5 s each, mono, 48 kHz. It cannot record, and only Elektron's Transfer on Windows or Mac puts them there, so from a phone Härd can only save a file that fits |
 
 ---
 

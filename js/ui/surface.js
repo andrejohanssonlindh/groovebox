@@ -152,7 +152,7 @@ function makePads(i, { openSheet, strike, chosen }) {
     const hit = () => { down.add(n); box.noteOn(i, n); pad.classList.remove('hit'); void pad.offsetWidth; pad.classList.add('hit'); select(); }, lift = () => { if (down.delete(n)) box.noteOff(i, n); };
     pad.onpointerdown = e => { if (empty() || finger !== null) return; finger = e.pointerId; pad.setPointerCapture(finger); hit(); };
     pad.onpointerup = pad.onpointercancel = e => { if (e.pointerId === finger) { finger = null; lift(); } };
-    pad.onclick = () => { if (empty()) { select(); openSheet(makeSampling(i, n)); } };
+    pad.onclick = () => { if (empty()) { select(); openSheet(makeSampling(i, n, openSheet)); } };
     pad.onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat && !empty()) { e.preventDefault(); hit(); } }; pad.onkeyup = e => { if (e.key === 'Enter' || e.key === ' ') lift(); };
     return pad;
   });

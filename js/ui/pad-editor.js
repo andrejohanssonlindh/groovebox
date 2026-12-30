@@ -61,7 +61,7 @@ export function makePadEditor(i, openSheet, control, chosen) {
 
   function build() {
     if (pad !== chosen()) { zoomed = false; pad = chosen(); } way = Math.round(value('way')); look();
-    const fill = h('button', { type: 'button', class: sound() ? '' : 'main', onclick: () => openSheet(makeSampling(i, pad)) }, sound() ? 'New sound' : 'Record or open a sound'), b = (label, onclick) => h('button', { type: 'button', onclick }, label);
+    const fill = h('button', { type: 'button', class: sound() ? '' : 'main', onclick: () => openSheet(makeSampling(i, pad, openSheet)) }, sound() ? 'New sound' : 'Record or open a sound'), b = (label, onclick) => h('button', { type: 'button', onclick }, label);
     if (!sound()) return panel.replaceChildren(fill);
     const [, , about, knobs, picks] = WAYS[way];
     panel.replaceChildren(ways, h('p', { class: 'about' }, about), h('div', { class: 'knobs' }, knobs.map(f => control(key(f)))), h('div', { class: `toolgrid picks${picks.length}` }, picks.map(f => control(key(f)))), noteRow,

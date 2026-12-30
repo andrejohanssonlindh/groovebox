@@ -20,6 +20,7 @@ import { keyName, keySheet } from './ui/key.js';
 import { midiSheet } from './ui/midi-sheet.js';
 import { makeSlider } from './ui/slider.js';
 import { makeMix } from './ui/mix.js';
+import { cutter } from './ui/cut-sheet.js';
 import { designer } from './ui/designer.js';
 import { closePicker } from './ui/wave-picker.js';
 import { makeTrackPage } from './ui/track.js';
@@ -121,7 +122,7 @@ function menuSheet() {
     h('h2', {}, 'Jams'), jam,
     h('h2', {}, 'Tempo'), h('div', { class: 'temporow' }, h('button', { type: 'button', 'aria-label': 'Slower', onclick: () => setTempo(p().bpm - 1) }, '−'), bpm, h('button', { type: 'button', 'aria-label': 'Faster', onclick: () => setTempo(p().bpm + 1) }, '+'), h('button', { type: 'button', class: 'strong', onpointerdown: tapIt }, 'Tap')),
     swing, h('div', { class: 'toolgrid two' }, click, key), h('h3', {}, 'Variations and scenes take over on'), when,
-    h('h2', {}, 'Save what you just played'), h('div', { class: 'toolgrid' }, [1, 2, 4, 8, 16].map(n => b(n > 1 ? `Last ${n} bars` : 'Last bar', () => capture(n))), b('Last 4 minutes', () => capture())),
+    h('h2', {}, 'Save what you just played'), h('div', { class: 'toolgrid' }, [1, 2, 4, 8, 16].map(n => b(n > 1 ? `Last ${n} bars` : 'Last bar', () => capture(n))), b('Last 4 minutes', () => capture())), h('button', { type: 'button', class: 'strong', onclick: () => openSheet(cutter({ go })) }, 'Cut a sample'),
     h('h2', {}, 'Make a sound of your own'), h('button', { type: 'button', onclick: () => openSheet(designer(openSheet)) }, 'Wave designer'),
     h('h2', {}, 'Other gear'), gear,
     h('h2', {}, 'This phone'), h('div', { class: 'toolgrid two' }, b('Stress test', close(() => { box.play(false); $('box').hidden = true; openStress(version); })), installer ? b('Install', install) : null),

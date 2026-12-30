@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { extname } from 'node:path';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const only = process.argv[2]; // a size such as 412x760, or "waves", "chords", "long", "moves", "gear", "jams" or "app"; everything when left out. After a size: "dark"
+const only = process.argv[2]; // a size such as 412x760, or "waves", "chords", "long", "moves", "gear", "jams", "cuts" or "app"; everything when left out. After a size: "dark"
 const root = new URL('../', import.meta.url).pathname, shots = process.env.SHOTS;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 let swSuffix = '';
@@ -497,6 +497,32 @@ async function theMoves(width, height, colorScheme = 'light') {
   assert.deepEqual(errors, []); await context.close(); console.log(`ok moves ${size}`);
 }
 
+/* Cutting a sample out of what was just played, and all that can be done with it */
+async function theCuts(width, height, colorScheme = 'light') {
+  const size = `${width}x${height}-cuts`, context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, colorScheme }), page = await context.newPage(), errors = [], jam = () => live(page);
+  page.setDefaultTimeout(8000); page.on('pageerror', e => { errors.push(e.message); console.log('page error:', e.stack); }); page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  const sheet = page.locator('#sheet'), tap = name => sheet.getByText(name, { exact: true }).click(), says = () => sheet.locator('.about').textContent(), long = async () => +(await says()).match(/([\d.]+) s\./)[1], open = async () => { await page.click('#menu'); await tap('Cut a sample'); };
+  const drag = async (target, from, to) => { const r = await target.boundingBox(); await page.mouse.move(r.x + r.width * from, r.y + 20); await page.mouse.down(); await page.mouse.move(r.x + r.width * to, r.y + 20, { steps: 6 }); await page.mouse.up(); };
+  await page.goto(url); await page.click('#power'); await page.waitForSelector('#start', { state: 'hidden' }); await open(); await page.getByText('Nothing to cut yet').waitFor(); await page.click('#sheet-close');
+  await page.evaluate(async () => (await import('./js/box.js')).setClock({ bpm: 180 })); await page.getByText('With a groove').first().click(); await page.click('#playing'); await waitLive(page, s => s.step > 40, 'some bars'); const start = (await jam()).step, bar = 240 / 180;
+  await open(); await sheet.locator('.tape').waitFor(); await fits(page, `${size}-bar`); assert.ok(Math.abs(await long() - bar) < .011, await says()); await sheet.getByRole('radio', { name: '8 bars' }).click(); assert.ok(Math.abs(await long() - bar) < .011, 'not that much yet');
+  const wave = sheet.locator('.wave').last(), tape = sheet.locator('.tape'), at = () => tape.locator('b').evaluate(e => parseFloat(e.style.left)); await sheet.getByRole('radio', { name: '2 bars' }).click(); assert.ok(Math.abs(await long() - 2 * bar) < .011); const placed = await at(); await drag(wave, .3, .8); assert.ok(await at() < placed); assert.ok(Math.abs(await long() - 2 * bar) < .011, 'still two bars');
+  await drag(tape, .9, 0); assert.ok(await at() < 1);
+  // Alone while it is listened to; the jam runs on and comes back
+  await sheet.getByRole('radio', { name: '1 beat' }).click(); await tap('Listen'); await page.waitForTimeout(300); assert.ok(await sheet.locator('.wave u').isVisible()); assert.ok(await peak(page) > .3, 'heard'); await fits(page, `${size}-listen`); await tap('Stop'); await page.waitForTimeout(200);
+  await sheet.getByRole('radio', { name: 'Free' }).click(); await fits(page, `${size}-free`); const free = await long(); await drag(wave, .85, .6); assert.ok(await long() < free); const less = await long(); await sheet.getByRole('radio', { name: 'Its end' }).click(); await fits(page, `${size}-end`); await drag(wave, .5, .4); assert.ok(Math.abs(less - await long() - .03) < .015, `${less} and ${await long()}`); await sheet.getByRole('radio', { name: 'All of it' }).click();
+  // Files: as it is, and as the Syntakt wants it
+  const save = async name => { const [file] = await Promise.all([page.waitForEvent('download'), tap(name)]), b = await readFile(await file.path()); return { name: file.suggestedFilename(), channels: b.readUInt16LE(22), rate: b.readUInt32LE(24), seconds: b.readUInt32LE(40) / b.readUInt32LE(28) }; };
+  await sheet.getByRole('radio', { name: '2 bars' }).click(); const plain = await save('Save as a file'), small = await save('Save for the Syntakt'); assert.equal(plain.channels, 2); assert.ok(Math.abs(plain.seconds - 2 * bar) < .002); assert.match(plain.name, /^Hard 2 bars/); assert.deepEqual([small.channels, small.rate], [1, 48000]); assert.ok(Math.abs(small.seconds - 2 * bar) < .002); assert.match(small.name, /^Hard Syntakt 2 bars/);
+  await waitLive(page, s => s.step > start + 90, 'more bars'); await page.click('#sheet-close'); await open(); await sheet.getByRole('radio', { name: '4 bars' }).click(); let came = false; page.once('download', () => { came = true; }); await tap('Save for the Syntakt'); assert.match(await page.locator('#readout').textContent(), /Too long/); assert.match(await says(), /Too long/); assert.ok(!came);
+  // Into the K.O. II, once, and back
+  await tap('Play into the K.O. II'); await fits(page, `${size}-ko`); await tap('Play it once'); await page.waitForTimeout(250); assert.ok(await page.evaluate(async () => (await import('./js/audio.js')).audio.scope(new Float32Array(1024)).every(v => Math.abs(v) < .01)), 'silence first'); await page.waitForTimeout(400); assert.ok(await peak(page) > .3, 'played'); await sheet.getByText('Play it once').waitFor({ timeout: 9000 }); await tap('Back'); await fits(page, `${size}-back`);
+  // On a pad: a sampler is added when there is none, and opened; the pad follows the tempo
+  await sheet.getByRole('radio', { name: '1 bar' }).click(); await tap('Put on a pad'); await waitLive(page, s => s.project.tracks[1]?.samples?.[0]?.name === '1 bar', 'on a pad'); await page.locator('.padeditor').waitFor(); await fits(page, `${size}-pad`); assert.equal((await jam()).project.tracks[1].patch['pad1.fit'], 3);
+  await page.locator('.pad').nth(4).click(); await fits(page, `${size}-sampling`); await tap('Cut from the last 4 minutes'); await sheet.locator('.tape').waitFor(); await tap('Listen'); await tap('Put on pad 5'); await waitLive(page, s => s.project.tracks[1].samples[4]?.name === '1 bar no. 2', 'on that pad'); await page.waitForTimeout(300); assert.ok(await peak(page) > .02, 'the jam is back');
+  const end = await jam(); assert.ok(end.playing && end.step > start + 100, 'it never stopped'); assert.deepEqual(errors, []); await context.close(); console.log(`ok ${size}`);
+}
+
 try {
   // Each part has its own page and storage, so they can run side by side; the last one changes what the server sends
   await Promise.all([[412, 760], [412, 891], [891, 350]].filter(([w, height]) => !only || only === `${w}x${height}`).map(([w, height]) => atSize(w, height, process.argv[3])));
@@ -506,6 +532,7 @@ try {
   if (!only || only === 'moves') await Promise.all([[360, 780], [412, 760], [412, 891], [891, 350]].map(([w, h]) => theMoves(w, h, process.argv[3])));
   if (!only || only === 'gear') await Promise.all([[360, 780], [412, 760], [412, 891], [891, 350]].map(([w, h]) => theGear(w, h, process.argv[3])));
   if (!only || only === 'jams') await Promise.all([[360, 780], [412, 760], [412, 891], [891, 350]].map(([w, h]) => theJams(w, h, process.argv[3])));
+  if (!only || only === 'cuts') await Promise.all([[360, 780], [412, 760], [412, 891], [891, 350]].map(([w, h]) => theCuts(w, h, process.argv[3])));
   if (!only || only === 'app') await theApp();
   assert.deepEqual(problems, [], 'everything fits');
 } finally { await browser.close(); server.close(); }

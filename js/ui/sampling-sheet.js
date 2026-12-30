@@ -2,6 +2,7 @@
 import { audio } from '../audio.js';
 import * as box from '../box.js';
 import { findSound, makeSample } from '../sampling.js';
+import { cutter } from './cut-sheet.js';
 import { buzz, h, pressed } from './dom.js';
 
 const MOST = 30; // seconds of microphone
@@ -9,7 +10,7 @@ let quiet = true; // remembered while the app is open
 const done = () => document.dispatchEvent(new Event('close-sheet'));
 const join = blocks => { const x = new Float32Array(blocks.reduce((n, b) => n + b.length, 0)); let at = 0; for (const b of blocks) { x.set(b, at); at += b.length; } return x; };
 
-export function makeSampling(i, pad) {
+export function makeSampling(i, pad, openSheet) {
   const say = h('p', { role: 'status' }), level = h('i'), meter = h('div', { class: 'meter', 'aria-hidden': 'true' }, level);
   const record = h('button', { type: 'button', class: 'main' }, 'Use the microphone');
   const hushing = h('button', { type: 'button', class: 'flip', onclick: () => { quiet = !quiet; pressed(hushing, quiet); if (state === 'ready' || state === 'recording') box.hush(quiet); } }, 'Silence the music while the microphone is on'); pressed(hushing, quiet);
@@ -55,7 +56,7 @@ export function makeSampling(i, pad) {
     put(`${bars} bar${bars > 1 ? 's' : ''}`, { rate: got.rate, channels: 2, data: data.slice(0, 60 * got.rate * 2) });
   };
   const el = h('div', { class: 'tools' }, h('h2', {}, `Pad ${pad + 1}`), record, meter, say, hushing, h('div', { class: 'toolgrid four' },
-    h('button', { type: 'button', onclick: () => file.click() }, 'Sound file'), ...[1, 2, 4].map(n => h('button', { type: 'button', onclick: resample(n) }, `Last ${n > 1 ? `${n} bars` : 'bar'}`))), file);
+    h('button', { type: 'button', onclick: () => file.click() }, 'Sound file'), ...[1, 2, 4].map(n => h('button', { type: 'button', onclick: resample(n) }, `Last ${n > 1 ? `${n} bars` : 'bar'}`))), h('button', { type: 'button', onclick: () => openSheet(cutter({ i, pad })) }, 'Cut from the last 4 minutes'), file);
   say.textContent = 'Record the room, open a file, or take what the box just played.';
   return { el, close() { gone = true; box.hush(false); stopListening(); close(); } };
 }
